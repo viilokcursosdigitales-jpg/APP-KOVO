@@ -1,0 +1,200 @@
+'use strict';
+
+const express = require('express');
+const { encryptShopifyToken, decryptShopifyToken } = require('../shopifyTokenCrypto');
+const { fetchConversationsPage, fetchPosShops, fetchPosOrdersPage } = require('../pancake/pancakeClient');
+const { syncOrganization } = require('../pancake/pancakeSync');
+const { buildFunnel } = require('../pancake/pancakeFunnel');
+
+const DAY_MS = 86400000;
+
+function maskTail(value) {
+  const s = String(value || '');
+  return s ? `…${s.slice(-4)}` : null;
+}
+
+function connectionToJson(row, counts) {
+  if (!row) return { connected: false };
+  return {
+    connected: true,
+    page_id: row.page_id,
+    page_token_hint: '••••',
+    pos_shop_id: row.pos_shop_id,
+    pos_connected: Boolean(row.pos_api_key_enc),
+    default_country_code: row.default_country_code,
+    status: row.status,
+    last_error: row.last_error,
+    last_sync_at: row.last_sync_at,
+    created_at: row.created_at,
+    counts: counts || null,
+  };
+}
+
+/** Rango de fechas desde query: ?days=30 o ?since=YYYY-MM-DD&until=YYYY-MM-DD (until inclusivo). */
+function parseRange(query) {
+  const now = new Date();
+  if (query.since) {
+    const since = new Date(`${query.since}T00:00:00Z`);
+    const until = query.until ? new Date(new Date(`${query.until}T00:00:00Z`).getTime() + DAY_MS) : now;
+    if (!Number.isNaN(since.getTime()) && !Number.isNaN(until.getTime()) && since < until) {
+      return { since, until: until > now ? now : until };
+    }
+  }
+  const days = Math.min(Math.max(Number(query.days) || 30, 1), 365);
+  return { since: new Date(now.getTime() - days * DAY_MS), until: now };
+}
+
+/**
+ * @param {{ pool: import('pg').Pool, verifyToken: Function, scopeToOrganization: Function, requireRole: Function }} deps
+ */
+module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrganization, requireRole }) {
+  const router = express.Router();
+  router.use(verifyToken, scopeToOrganization);
+
+  router.get('/connection', async (req, res) => {
+    try {
+      const q = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+      if (!q.rows[0]) return res.json({ connected: false });
+      const c = await pool.query(
+        `SELECT
+           (SELECT COUNT(*)::int FROM pancake_conversations WHERE organization_id = $1) AS conversations,
+           (SELECT COUNT(*)::int FROM pancake_orders WHERE organization_id = $1) AS orders`,
+        [req.organizationId],
+      );
+      res.json(connectionToJson(q.rows[0], c.rows[0]));
+    } catch (e) {
+      console.error('[pancake] GET connection', e);
+      res.status(500).json({ error: 'No se pudo leer la conexión con Pancake' });
+    }
+  });
+
+  /**
+   * Guarda (o reemplaza) la conexión. Antes de guardar, prueba las credenciales contra Pancake.
+   * Body: { page_id, page_access_token, pos_api_key?, pos_shop_id?, default_country_code? }
+   * Si page_access_token / pos_api_key vienen vacíos y ya hay conexión, se conservan los guardados.
+   */
+  router.post('/connection', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const body = req.body || {};
+      const pageId = String(body.page_id || '').trim();
+      let pageToken = String(body.page_access_token || '').trim();
+      let posApiKey = String(body.pos_api_key || '').trim();
+      let posShopId = String(body.pos_shop_id || '').trim();
+      const cc = String(body.default_country_code || '57').replace(/\D/g, '').slice(0, 4) || '57';
+
+      if (!pageId) return res.status(400).json({ error: 'Falta el ID de la página de Pancake (ej. waba_123…).' });
+
+      const prevQ = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+      const prev = prevQ.rows[0];
+      if (!pageToken && prev && prev.page_id === pageId) pageToken = decryptShopifyToken(prev.page_access_token_enc);
+      if (!posApiKey && prev && prev.pos_api_key_enc) posApiKey = decryptShopifyToken(prev.pos_api_key_enc);
+      if (!pageToken) return res.status(400).json({ error: 'Falta el token de la página (Configuración → Herramientas en Pancake).' });
+
+      // 1) Probar chat
+      let sampleConversations = 0;
+      try {
+        const rows = await fetchConversationsPage({ pageId, token: pageToken });
+        sampleConversations = rows.length;
+      } catch (e) {
+        return res.status(400).json({ error: `El token de la página no funciona: ${e.message}` });
+      }
+
+      // 2) Probar POS (opcional)
+      let shopName = null;
+      if (posApiKey) {
+        try {
+          const shops = await fetchPosShops({ apiKey: posApiKey });
+          if (!shops.length) return res.status(400).json({ error: 'La clave de POS no tiene tiendas asociadas.' });
+          const shop = posShopId ? shops.find((s) => String(s.id) === posShopId) : shops[0];
+          if (!shop) return res.status(400).json({ error: `La clave de POS no tiene acceso a la tienda ${posShopId}.` });
+          posShopId = String(shop.id);
+          shopName = shop.name || null;
+          await fetchPosOrdersPage({ shopId: posShopId, apiKey: posApiKey, pageSize: 1 });
+        } catch (e) {
+          return res.status(400).json({ error: `La clave de Pancake POS no funciona: ${e.message}` });
+        }
+      } else {
+        posShopId = '';
+      }
+
+      let pageTokenEnc;
+      let posKeyEnc = null;
+      try {
+        pageTokenEnc = encryptShopifyToken(pageToken);
+        if (posApiKey) posKeyEnc = encryptShopifyToken(posApiKey);
+      } catch (e) {
+        console.error('[pancake] cifrado', e.message);
+        return res.status(500).json({ error: 'El servidor no tiene configurada la clave de cifrado (SHOPIFY_TOKEN_ENCRYPTION_KEY).' });
+      }
+
+      const changedPage = prev && prev.page_id !== pageId;
+      await pool.query(
+        `INSERT INTO pancake_connections
+           (organization_id, page_id, page_access_token_enc, pos_shop_id, pos_api_key_enc, default_country_code,
+            status, last_error, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,'connected',NULL,now(),now())
+         ON CONFLICT (organization_id) DO UPDATE SET
+           page_id = EXCLUDED.page_id, page_access_token_enc = EXCLUDED.page_access_token_enc,
+           pos_shop_id = EXCLUDED.pos_shop_id, pos_api_key_enc = EXCLUDED.pos_api_key_enc,
+           default_country_code = EXCLUDED.default_country_code, status = 'connected', last_error = NULL,
+           last_conversations_sync_at = CASE WHEN $7 THEN NULL ELSE pancake_connections.last_conversations_sync_at END,
+           last_orders_sync_at = CASE WHEN $7 THEN NULL ELSE pancake_connections.last_orders_sync_at END,
+           updated_at = now()`,
+        [req.organizationId, pageId, pageTokenEnc, posShopId || null, posKeyEnc, cc, Boolean(changedPage)],
+      );
+
+      // Primera carga en segundo plano (puede tardar unos minutos)
+      syncOrganization(pool, req.organizationId).catch((e) => console.error('[pancake] sync inicial', e.message));
+
+      res.json({
+        ok: true,
+        message: 'Conexión guardada. La primera sincronización corre en segundo plano.',
+        test: { conversations_sample: sampleConversations, pos_shop_id: posShopId || null, pos_shop_name: shopName, pos_api_key: maskTail(posApiKey) },
+      });
+    } catch (e) {
+      console.error('[pancake] POST connection', e);
+      res.status(500).json({ error: 'No se pudo guardar la conexión con Pancake' });
+    }
+  });
+
+  router.delete('/connection', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const purge = String(req.query.purge || '') === '1';
+      await pool.query('DELETE FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+      if (purge) {
+        await pool.query('DELETE FROM pancake_conversations WHERE organization_id = $1', [req.organizationId]);
+        await pool.query('DELETE FROM pancake_orders WHERE organization_id = $1', [req.organizationId]);
+      }
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[pancake] DELETE connection', e);
+      res.status(500).json({ error: 'No se pudo desconectar Pancake' });
+    }
+  });
+
+  /** Sincroniza ahora. ?full=1 recarga todo el histórico configurado. */
+  router.post('/sync', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const full = String(req.query.full || '') === '1';
+      const r = await syncOrganization(pool, req.organizationId, { full });
+      if (r.skipped) return res.status(409).json({ error: r.reason });
+      res.json({ ok: true, ...r });
+    } catch (e) {
+      console.error('[pancake] sync', e.message);
+      res.status(502).json({ error: `Error sincronizando con Pancake: ${e.message}` });
+    }
+  });
+
+  router.get('/funnel', async (req, res) => {
+    try {
+      const range = parseRange(req.query);
+      const data = await buildFunnel(pool, req.organizationId, range);
+      res.json(data);
+    } catch (e) {
+      console.error('[pancake] funnel', e);
+      res.status(500).json({ error: 'No se pudo calcular el embudo' });
+    }
+  });
+
+  return router;
+};

@@ -1,0 +1,321 @@
+'use strict';
+
+/**
+ * Sincroniza conversaciones (chat) y pedidos (POS) de Pancake en Postgres.
+ * Incremental: trae lo actualizado desde la última sincronización (con 1 h de margen).
+ * Primera vez: backfill de BACKFILL_DAYS días.
+ */
+
+const { decryptShopifyToken } = require('../shopifyTokenCrypto');
+const { fetchConversationsPage, fetchPosOrdersPage } = require('./pancakeClient');
+
+const BACKFILL_DAYS = Number(process.env.PANCAKE_BACKFILL_DAYS || 120);
+const OVERLAP_SECONDS = 3600;
+const MAX_CONV_PAGES = 400; // 60 por página → 24.000 conversaciones como tope de seguridad
+const MAX_ORDER_PAGES = 300; // 100 por página
+
+/* Estados de Pancake POS (status numérico). */
+const POS_STATUS = {
+  NEW: 0,
+  SUBMITTED: 1, // confirmado
+  SHIPPED: 2,
+  DELIVERED: 3,
+  RETURNING: 4,
+  RETURNED: 5,
+  CANCELED: 6,
+  DELETED: 7,
+  PACKING: 8,
+  WAITING_PICKUP: 9,
+  PARTIAL_RETURN: 15,
+  COLLECTED: 16,
+  ORDERED: 20, // pedido al proveedor
+};
+const CONFIRMED_SET = new Set([1, 2, 3, 4, 5, 8, 9, 15, 16, 20]);
+const SHIPPED_SET = new Set([2, 3, 4, 5, 15, 16]);
+const DELIVERED_SET = new Set([3, 16]);
+const RETURNED_SET = new Set([4, 5, 15]);
+const CANCELED_SET = new Set([6, 7]);
+
+/** Pancake devuelve fechas sin zona; son UTC. */
+function toIso(v) {
+  if (!v) return null;
+  const s = String(v);
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/**
+ * Normaliza un teléfono a solo dígitos con prefijo de país.
+ * 3001234567 → 573001234567 (con país 57); +57 300… → 57300…; 0057… → 57…
+ */
+function normalizePhone(raw, countryCode = '57') {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (!d) return null;
+  if (d.startsWith('00')) d = d.slice(2);
+  const cc = String(countryCode || '').replace(/\D/g, '');
+  if (cc && d.length === 10 && !d.startsWith(cc)) d = cc + d;
+  if (d.length < 8 || d.length > 15) return null;
+  return d;
+}
+
+function phoneFromConversation(c, pageId, cc) {
+  const fromId = c.from && c.from.id ? String(c.from.id) : '';
+  if (/^wa_\d+$/.test(fromId)) return normalizePhone(fromId.slice(3), cc);
+  const id = String(c.id || '');
+  if (pageId && id.startsWith(`${pageId}_`)) {
+    const tail = id.slice(pageId.length + 1);
+    if (/^\d{8,15}$/.test(tail)) return normalizePhone(tail, cc);
+  }
+  return null;
+}
+
+function mapConversation(c, pageId, cc) {
+  const phone = phoneFromConversation(c, pageId, cc);
+  const alt = new Set();
+  for (const p of c.recent_phone_numbers || []) {
+    const n = normalizePhone(p && (p.phone_number || p.captured), cc);
+    if (n && n !== phone) alt.add(n);
+  }
+  const adIds = Array.isArray(c.ad_ids) ? c.ad_ids.map(String) : [];
+  const firstAd =
+    (Array.isArray(c.ads) && c.ads.length
+      ? [...c.ads].sort((a, b) => String(a.inserted_at || '').localeCompare(String(b.inserted_at || '')))[0].ad_id
+      : null) || adIds[0] || null;
+  const tags = (c.tags || []).filter(Boolean).map((t) => ({ id: t.id, text: t.text }));
+  const tagHistory = (c.tag_histories || [])
+    .filter((h) => h && h.payload && h.payload.tag)
+    .map((h) => ({ at: toIso(h.inserted_at), action: h.payload.action, tag_id: h.payload.tag.id, text: h.payload.tag.text }));
+  return {
+    conversation_id: String(c.id),
+    page_id: String(c.page_id || pageId),
+    conv_type: c.type || null,
+    phone,
+    alt_phones: [...alt],
+    customer_name: (c.from && c.from.name) || (c.page_customer && c.page_customer.name) || null,
+    ad_id: firstAd ? String(firstAd) : null,
+    ad_ids: adIds,
+    has_phone: Boolean(c.has_phone) || Boolean((c.recent_phone_numbers || []).length),
+    message_count: Number(c.message_count) || 0,
+    tags,
+    tag_history: tagHistory,
+    first_at: toIso(c.inserted_at),
+    updated_at: toIso(c.updated_at),
+  };
+}
+
+function firstReached(history, set) {
+  let best = null;
+  for (const h of history) {
+    if (h && set.has(Number(h.status)) && h.updated_at) {
+      const iso = toIso(h.updated_at);
+      if (iso && (!best || iso < best)) best = iso;
+    }
+  }
+  return best;
+}
+
+function mapOrder(o, cc) {
+  const history = Array.isArray(o.status_history) ? o.status_history : [];
+  const status = Number(o.status);
+  const reached = (set) => firstReached(history, set) || (set.has(status) ? toIso(o.updated_at) : null);
+  const sa = o.shipping_address || {};
+  return {
+    order_id: String(o.system_id != null ? o.system_id : o.id),
+    shop_id: o.shop_id != null ? String(o.shop_id) : null,
+    phone: normalizePhone(o.bill_phone_number || sa.phone_number, cc),
+    customer_name: o.bill_full_name || sa.full_name || null,
+    source_name: o.order_sources_name || null,
+    conversation_id: o.conversation_id ? String(o.conversation_id) : null,
+    ad_id: o.ad_id ? String(o.ad_id) : null,
+    utm_source: o.p_utm_source || null,
+    utm_campaign: o.p_utm_campaign || null,
+    utm_content: o.p_utm_content || null,
+    status: Number.isFinite(status) ? status : null,
+    status_name: o.status_name || null,
+    total_price: Number(o.total_price_after_sub_discount ?? o.total_price) || 0,
+    currency: o.order_currency || null,
+    status_history: history.map((h) => ({ status: h.status, old_status: h.old_status, at: toIso(h.updated_at) })),
+    confirmed_at: reached(CONFIRMED_SET),
+    shipped_at: reached(SHIPPED_SET),
+    delivered_at: reached(DELIVERED_SET),
+    returned_at: reached(RETURNED_SET),
+    canceled_at: CANCELED_SET.has(status) ? firstReached(history, CANCELED_SET) || toIso(o.updated_at) : null,
+    created_at: toIso(o.inserted_at),
+    updated_at: toIso(o.updated_at),
+  };
+}
+
+async function upsertConversation(pool, orgId, r) {
+  await pool.query(
+    `INSERT INTO pancake_conversations
+       (organization_id, conversation_id, page_id, conv_type, phone, alt_phones, customer_name, ad_id, ad_ids,
+        has_phone, message_count, tags, tag_history, first_at, updated_at, synced_at)
+     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9::jsonb,$10,$11,$12::jsonb,$13::jsonb,$14,$15,now())
+     ON CONFLICT (organization_id, conversation_id) DO UPDATE SET
+       page_id = EXCLUDED.page_id, conv_type = EXCLUDED.conv_type, phone = EXCLUDED.phone,
+       alt_phones = EXCLUDED.alt_phones, customer_name = EXCLUDED.customer_name,
+       ad_id = COALESCE(EXCLUDED.ad_id, pancake_conversations.ad_id),
+       ad_ids = EXCLUDED.ad_ids, has_phone = EXCLUDED.has_phone, message_count = EXCLUDED.message_count,
+       tags = EXCLUDED.tags, tag_history = EXCLUDED.tag_history,
+       first_at = COALESCE(pancake_conversations.first_at, EXCLUDED.first_at),
+       updated_at = EXCLUDED.updated_at, synced_at = now()`,
+    [
+      orgId, r.conversation_id, r.page_id, r.conv_type, r.phone, JSON.stringify(r.alt_phones), r.customer_name,
+      r.ad_id, JSON.stringify(r.ad_ids), r.has_phone, r.message_count, JSON.stringify(r.tags),
+      JSON.stringify(r.tag_history), r.first_at, r.updated_at,
+    ],
+  );
+}
+
+async function upsertOrder(pool, orgId, r) {
+  await pool.query(
+    `INSERT INTO pancake_orders
+       (organization_id, order_id, shop_id, phone, customer_name, source_name, conversation_id, ad_id,
+        utm_source, utm_campaign, utm_content, status, status_name, total_price, currency, status_history,
+        confirmed_at, shipped_at, delivered_at, returned_at, canceled_at, created_at, updated_at, synced_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,now())
+     ON CONFLICT (organization_id, order_id) DO UPDATE SET
+       shop_id = EXCLUDED.shop_id, phone = EXCLUDED.phone, customer_name = EXCLUDED.customer_name,
+       source_name = EXCLUDED.source_name, conversation_id = EXCLUDED.conversation_id, ad_id = EXCLUDED.ad_id,
+       utm_source = EXCLUDED.utm_source, utm_campaign = EXCLUDED.utm_campaign, utm_content = EXCLUDED.utm_content,
+       status = EXCLUDED.status, status_name = EXCLUDED.status_name, total_price = EXCLUDED.total_price,
+       currency = EXCLUDED.currency, status_history = EXCLUDED.status_history,
+       confirmed_at = EXCLUDED.confirmed_at, shipped_at = EXCLUDED.shipped_at, delivered_at = EXCLUDED.delivered_at,
+       returned_at = EXCLUDED.returned_at, canceled_at = EXCLUDED.canceled_at,
+       created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, synced_at = now()`,
+    [
+      orgId, r.order_id, r.shop_id, r.phone, r.customer_name, r.source_name, r.conversation_id, r.ad_id,
+      r.utm_source, r.utm_campaign, r.utm_content, r.status, r.status_name, r.total_price, r.currency,
+      JSON.stringify(r.status_history), r.confirmed_at, r.shipped_at, r.delivered_at, r.returned_at,
+      r.canceled_at, r.created_at, r.updated_at,
+    ],
+  );
+}
+
+function sinceFrom(lastSyncAt, { full } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  if (full || !lastSyncAt) return now - BACKFILL_DAYS * 86400;
+  return Math.floor(new Date(lastSyncAt).getTime() / 1000) - OVERLAP_SECONDS;
+}
+
+async function syncConversations(pool, conn, creds, opts = {}) {
+  const since = sinceFrom(conn.last_conversations_sync_at, opts);
+  const sinceIso = new Date(since * 1000).toISOString();
+  const cc = conn.default_country_code || '57';
+  let last = null;
+  let count = 0;
+  for (let page = 0; page < MAX_CONV_PAGES; page += 1) {
+    const rows = await fetchConversationsPage({
+      pageId: conn.page_id,
+      token: creds.pageToken,
+      lastConversationId: last,
+      orderBy: 'updated_at',
+    });
+    if (!rows.length) break;
+    let reachedOld = false;
+    for (const c of rows) {
+      const m = mapConversation(c, conn.page_id, cc);
+      if (m.updated_at && m.updated_at < sinceIso) {
+        reachedOld = true;
+        continue;
+      }
+      await upsertConversation(pool, conn.organization_id, m);
+      count += 1;
+    }
+    // Pancake a veces devuelve menos de 60 aunque haya más: solo se para al llegar a la fecha de corte o sin filas
+    const nextLast = rows[rows.length - 1].id;
+    if (reachedOld || nextLast === last) break;
+    last = nextLast;
+  }
+  return count;
+}
+
+async function syncOrders(pool, conn, creds, opts = {}) {
+  if (!conn.pos_shop_id || !creds.posApiKey) return 0;
+  const since = sinceFrom(conn.last_orders_sync_at, opts);
+  const cc = conn.default_country_code || '57';
+  let count = 0;
+  for (let p = 1; p <= MAX_ORDER_PAGES; p += 1) {
+    const { orders, totalPages } = await fetchPosOrdersPage({
+      shopId: conn.pos_shop_id,
+      apiKey: creds.posApiKey,
+      pageNumber: p,
+      updatedSince: since,
+    });
+    for (const o of orders) {
+      await upsertOrder(pool, conn.organization_id, mapOrder(o, cc));
+      count += 1;
+    }
+    if (!orders.length || p >= totalPages) break;
+  }
+  return count;
+}
+
+const runningOrgs = new Set();
+
+/**
+ * Sincroniza una organización. Devuelve { conversations, orders } o lanza error.
+ * opts.full = true → vuelve a cargar BACKFILL_DAYS días.
+ */
+async function syncOrganization(pool, organizationId, opts = {}) {
+  if (runningOrgs.has(organizationId)) {
+    return { skipped: true, reason: 'Ya hay una sincronización en curso' };
+  }
+  runningOrgs.add(organizationId);
+  try {
+    const q = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [organizationId]);
+    const conn = q.rows[0];
+    if (!conn) return { skipped: true, reason: 'Sin conexión Pancake' };
+    const creds = {
+      pageToken: decryptShopifyToken(conn.page_access_token_enc),
+      posApiKey: conn.pos_api_key_enc ? decryptShopifyToken(conn.pos_api_key_enc) : '',
+    };
+    const startedAt = new Date().toISOString();
+    try {
+      const conversations = await syncConversations(pool, conn, creds, opts);
+      await pool.query(
+        'UPDATE pancake_connections SET last_conversations_sync_at = $2 WHERE organization_id = $1',
+        [organizationId, startedAt],
+      );
+      const orders = await syncOrders(pool, conn, creds, opts);
+      await pool.query(
+        `UPDATE pancake_connections
+           SET last_orders_sync_at = $2, last_sync_at = $2, status = 'connected', last_error = NULL, updated_at = now()
+         WHERE organization_id = $1`,
+        [organizationId, startedAt],
+      );
+      return { conversations, orders };
+    } catch (e) {
+      await pool.query(
+        `UPDATE pancake_connections SET status = 'error', last_error = $2, updated_at = now() WHERE organization_id = $1`,
+        [organizationId, String(e.message || e).slice(0, 500)],
+      );
+      throw e;
+    }
+  } finally {
+    runningOrgs.delete(organizationId);
+  }
+}
+
+async function syncAllOrganizations(pool) {
+  const q = await pool.query('SELECT organization_id FROM pancake_connections');
+  for (const row of q.rows) {
+    try {
+      const r = await syncOrganization(pool, row.organization_id);
+      if (!r.skipped) {
+        console.log(`[pancake-sync] org ${row.organization_id}: ${r.conversations} conversaciones, ${r.orders} pedidos`);
+      }
+    } catch (e) {
+      console.error(`[pancake-sync] org ${row.organization_id}:`, e.message);
+    }
+  }
+}
+
+module.exports = {
+  POS_STATUS,
+  normalizePhone,
+  mapConversation,
+  mapOrder,
+  syncOrganization,
+  syncAllOrganizations,
+};

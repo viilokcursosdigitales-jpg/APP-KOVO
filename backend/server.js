@@ -94,6 +94,8 @@ const {
 } = require('./mailService');
 const shopifyComplianceRoutes = require('./routes/shopify-compliance');
 const createShopifyV2Router = require('./routes/shopifyV2');
+const createPancakeRouter = require('./routes/pancake');
+const { syncAllOrganizations: syncAllPancakeOrganizations } = require('./pancake/pancakeSync');
 const { getActiveShopifyConnection } = require('./shopifyActiveConnection');
 const staticDir = process.env.STATIC_DIR || path.join(__dirname, '..', 'frontend', 'dist');
 const hasFrontendDist = fs.existsSync(staticDir);
@@ -190,6 +192,7 @@ const CONFIGURABLE_MODULE_IDS = [
   'gasto_publicitario_por_mes',
   'gasto_publicitario_por_producto',
   'reporte_2_dropi',
+  'embudo_whatsapp',
 ];
 
 const MODULE_CATALOG_FOR_API = [
@@ -213,6 +216,7 @@ const MODULE_CATALOG_FOR_API = [
   { id: 'gasto_publicitario_por_mes', label: 'Gasto publicitario por mes', group: 'Marketing' },
   { id: 'gasto_publicitario_por_producto', label: 'Gasto publicitario por producto', group: 'Marketing' },
   { id: 'reporte_2_dropi', label: 'Reporte 2 Dropi', group: 'Logística' },
+  { id: 'embudo_whatsapp', label: 'Embudo WhatsApp (Pancake)', group: 'Marketing' },
 ];
 
 const pool = createPool();
@@ -915,6 +919,11 @@ function scopeToOrganization(req, res, next) {
 app.use(
   '/api/shopify-v2',
   createShopifyV2Router({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
+app.use(
+  '/api/pancake',
+  createPancakeRouter({ pool, verifyToken, scopeToOrganization, requireRole }),
 );
 
 /** Nombre de producto estable para guardar y buscar (minúsculas, sin acentos, espacios colapsados). */
@@ -11262,6 +11271,15 @@ async function start() {
     { timezone: cronTz },
   );
   console.log(`[meta-version-reminder] recordatorio mensual día 1 (${cronTz})`);
+
+  cron.schedule(
+    '*/30 * * * *',
+    () => {
+      syncAllPancakeOrganizations(pool).catch((e) => console.error('[pancake-sync-cron]', e));
+    },
+    { timezone: cronTz },
+  );
+  console.log('[pancake-sync-cron] sincronización de Pancake cada 30 min');
 
   const backfillEnabled = !['0', 'false', 'no', 'off'].includes(
     String(process.env.META_SNAPSHOT_BACKFILL_ON_START || 'true').trim().toLowerCase(),

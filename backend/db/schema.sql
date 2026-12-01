@@ -362,3 +362,77 @@ ALTER TABLE organizations DROP CONSTRAINT IF EXISTS organizations_subscription_s
 ALTER TABLE organizations
   ADD CONSTRAINT organizations_subscription_status_check
   CHECK (subscription_status IN ('trial', 'active', 'expired'));
+
+-- Pancake (chat WhatsApp + Pancake POS): embudo anuncio, conversacion, pedido, entrega
+CREATE TABLE IF NOT EXISTS pancake_connections (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  page_id TEXT NOT NULL,
+  page_access_token_enc TEXT NOT NULL,
+  pos_shop_id TEXT,
+  pos_api_key_enc TEXT,
+  default_country_code VARCHAR(4) NOT NULL DEFAULT '57',
+  status VARCHAR(20) NOT NULL DEFAULT 'connected',
+  last_error TEXT,
+  last_sync_at TIMESTAMPTZ,
+  last_conversations_sync_at TIMESTAMPTZ,
+  last_orders_sync_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (organization_id)
+);
+
+CREATE TABLE IF NOT EXISTS pancake_conversations (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL,
+  page_id TEXT NOT NULL,
+  conv_type VARCHAR(32),
+  phone TEXT,
+  alt_phones JSONB NOT NULL DEFAULT '[]'::jsonb,
+  customer_name TEXT,
+  ad_id TEXT,
+  ad_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  has_phone BOOLEAN NOT NULL DEFAULT false,
+  message_count INTEGER NOT NULL DEFAULT 0,
+  tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  tag_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  first_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, conversation_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pancake_conv_org_first ON pancake_conversations (organization_id, first_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pancake_conv_org_phone ON pancake_conversations (organization_id, phone);
+CREATE INDEX IF NOT EXISTS idx_pancake_conv_org_ad ON pancake_conversations (organization_id, ad_id);
+
+CREATE TABLE IF NOT EXISTS pancake_orders (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  order_id TEXT NOT NULL,
+  shop_id TEXT,
+  phone TEXT,
+  customer_name TEXT,
+  source_name TEXT,
+  conversation_id TEXT,
+  ad_id TEXT,
+  utm_source TEXT,
+  utm_campaign TEXT,
+  utm_content TEXT,
+  status INTEGER,
+  status_name TEXT,
+  total_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+  currency VARCHAR(16),
+  status_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  confirmed_at TIMESTAMPTZ,
+  shipped_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
+  returned_at TIMESTAMPTZ,
+  canceled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, order_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pancake_orders_org_created ON pancake_orders (organization_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pancake_orders_org_phone ON pancake_orders (organization_id, phone);

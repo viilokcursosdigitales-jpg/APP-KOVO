@@ -73,6 +73,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads' },
     { to: '/analisis-producto', label: 'Análisis de productos', icon: <IconProduct />, moduleId: 'analisis_producto' },
     { to: '/gasto-publicitario', label: 'Gasto publicitario', icon: <IconTarget />, moduleId: 'gasto_publicitario' },
+    { to: '/embudo-whatsapp', label: 'Embudo WhatsApp', icon: <IconTrendingUp />, moduleId: 'embudo_whatsapp' },
   ];
   const logistica: NavItem[] = [
     { to: '/reporte-dropi', label: 'Reporte Dropi', icon: <IconTruck />, moduleId: null },
@@ -90,6 +91,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const integraciones: NavItem[] = [
     { to: '/canales?tab=shopify', label: 'Conexión Shopify', icon: <IconShare />, moduleId: 'canales' },
     { to: '/conexion-meta', label: 'Conexión con Meta', icon: <IconMegaphone />, moduleId: 'meta_ads' },
+    { to: '/conexion-pancake', label: 'Conexión Pancake', icon: <IconShare />, moduleId: 'embudo_whatsapp' },
   ];
   const configuracion: NavItem[] = [
     { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
