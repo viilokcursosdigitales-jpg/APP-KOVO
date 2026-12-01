@@ -82,6 +82,10 @@ export default function ConexionPancakePage() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (!/^[a-z]+_\w+$/i.test(pageId.trim()) && !/^\d+$/.test(pageId.trim())) {
+      setMsg({ ok: false, text: 'El ID de la página tiene que ser como waba_860970537089233 (no un correo).' });
+      return;
+    }
     setBusy('save');
     setMsg(null);
     try {
@@ -208,14 +212,22 @@ export default function ConexionPancakePage() {
       ) : null}
 
       {canManageOrg ? (
-        <form style={card} onSubmit={save}>
+        <form style={card} onSubmit={save} autoComplete="off">
           <div style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, marginBottom: 14 }}>
             {connected ? 'Actualizar credenciales' : 'Conectar Pancake'}
           </div>
 
           <div style={{ marginBottom: 14 }}>
             <span style={label}>ID de la página (chat)</span>
-            <input style={input} value={pageId} onChange={(e) => setPageId(e.target.value)} placeholder="waba_860970537089233" required />
+            <input
+              style={input}
+              name="pancake_page_id"
+              autoComplete="off"
+              value={pageId}
+              onChange={(e) => setPageId(e.target.value)}
+              placeholder="waba_860970537089233"
+              required
+            />
             <div style={hint}>En Pancake, el ID aparece en la dirección: pancake.biz/<b>waba_…</b>/setting.</div>
           </div>
 
@@ -224,7 +236,8 @@ export default function ConexionPancakePage() {
             <input
               style={input}
               type="password"
-              autoComplete="off"
+              name="pancake_page_token"
+              autoComplete="new-password"
               value={pageToken}
               onChange={(e) => setPageToken(e.target.value)}
               placeholder={connected ? 'Déjalo vacío para conservar el guardado' : 'Pega el token'}
@@ -238,7 +251,8 @@ export default function ConexionPancakePage() {
             <input
               style={input}
               type="password"
-              autoComplete="off"
+              name="pancake_pos_api_key"
+              autoComplete="new-password"
               value={posKey}
               onChange={(e) => setPosKey(e.target.value)}
               placeholder={conn?.pos_connected ? 'Déjalo vacío para conservar la guardada' : 'Pega la clave de POS'}

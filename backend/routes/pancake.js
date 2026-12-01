@@ -83,6 +83,9 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       const cc = String(body.default_country_code || '57').replace(/\D/g, '').slice(0, 4) || '57';
 
       if (!pageId) return res.status(400).json({ error: 'Falta el ID de la página de Pancake (ej. waba_123…).' });
+      if (!/^([a-z]+_)?\w+$/i.test(pageId) || pageId.includes('@')) {
+        return res.status(400).json({ error: 'El ID de la página no es válido: debe ser como waba_123… (no un correo).' });
+      }
 
       const prevQ = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
       const prev = prevQ.rows[0];
