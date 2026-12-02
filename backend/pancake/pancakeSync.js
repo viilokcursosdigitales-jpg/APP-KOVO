@@ -251,6 +251,38 @@ async function syncOrders(pool, conn, creds, opts = {}) {
   return count;
 }
 
+/**
+ * Redes sociales extra (Facebook, Instagram, TikTok…) de la misma empresa.
+ * Un fallo en una red se guarda en esa red y no corta la sincronización del resto.
+ */
+async function syncExtraPages(pool, conn, opts = {}) {
+  const q = await pool.query('SELECT * FROM pancake_pages WHERE organization_id = $1 ORDER BY created_at', [conn.organization_id]);
+  let total = 0;
+  for (const p of q.rows) {
+    const startedAt = new Date().toISOString();
+    try {
+      const pageConn = {
+        organization_id: conn.organization_id,
+        page_id: p.page_id,
+        default_country_code: conn.default_country_code,
+        last_conversations_sync_at: p.last_conversations_sync_at,
+      };
+      total += await syncConversations(pool, pageConn, { pageToken: decryptShopifyToken(p.page_access_token_enc) }, opts);
+      await pool.query(
+        `UPDATE pancake_pages SET last_conversations_sync_at = $3, status = 'connected', last_error = NULL, updated_at = now()
+         WHERE organization_id = $1 AND page_id = $2`,
+        [conn.organization_id, p.page_id, startedAt],
+      );
+    } catch (e) {
+      await pool.query(
+        `UPDATE pancake_pages SET status = 'error', last_error = $3, updated_at = now() WHERE organization_id = $1 AND page_id = $2`,
+        [conn.organization_id, p.page_id, String(e.message || e).slice(0, 500)],
+      );
+    }
+  }
+  return total;
+}
+
 const runningOrgs = new Set();
 
 /**
@@ -277,6 +309,7 @@ async function syncOrganization(pool, organizationId, opts = {}) {
         'UPDATE pancake_connections SET last_conversations_sync_at = $2 WHERE organization_id = $1',
         [organizationId, startedAt],
       );
+      const extra = await syncExtraPages(pool, conn, opts);
       const orders = await syncOrders(pool, conn, creds, opts);
       await pool.query(
         `UPDATE pancake_connections
@@ -284,7 +317,7 @@ async function syncOrganization(pool, organizationId, opts = {}) {
          WHERE organization_id = $1`,
         [organizationId, startedAt],
       );
-      return { conversations, orders };
+      return { conversations: conversations + extra, orders };
     } catch (e) {
       await pool.query(
         `UPDATE pancake_connections SET status = 'error', last_error = $2, updated_at = now() WHERE organization_id = $1`,

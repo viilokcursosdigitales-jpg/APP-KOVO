@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { StatusBadge } from '../design-system/StatusBadge';
+import { PancakeChannelsCard, type PancakeChannel } from '../components/PancakeChannelsCard';
 
 type Connection = {
   connected: boolean;
@@ -16,6 +17,7 @@ type Connection = {
   last_error?: string | null;
   last_sync_at?: string | null;
   counts?: { conversations: number; orders: number } | null;
+  channels?: PancakeChannel[];
 };
 
 const card: React.CSSProperties = {
@@ -149,7 +151,7 @@ export default function ConexionPancakePage() {
     <>
       <PageHeader
         title="Conexión Pancake"
-        subtitle="Conecta el chat de WhatsApp y Pancake POS para ver el embudo completo: anuncio → conversación → pedido → entrega."
+        subtitle="Conecta el chat de tus redes sociales (WhatsApp, Facebook, Instagram, TikTok) y Pancake POS para ver el embudo completo: anuncio → conversación → pedido → entrega."
       />
 
       {conn && connected ? (
@@ -195,6 +197,17 @@ export default function ConexionPancakePage() {
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {conn && connected && conn.channels?.length ? (
+        <PancakeChannelsCard
+          channels={conn.channels}
+          canManage={canManageOrg}
+          onChanged={async (m) => {
+            setMsg(m);
+            await load();
+          }}
+        />
       ) : null}
 
       {msg ? (

@@ -1,31 +1,24 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
-import { PLAN_COPY, startCheckout } from '../utils/billing';
+import { PlanPickerModal } from './PlanPickerModal';
 
 /**
- * CTA Hotmart: upgrade si el plan es free; badge si ya es Pro (u Enterprise).
+ * Abre la ventana de planes si la empresa no tiene plan; badge si ya es Pro (u Enterprise).
  */
 export function UpgradeButton() {
   const { organization } = useAuth();
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   if (!organization) return null;
 
   if (organization.plan === 'free') {
-    const disabled = opening;
+    const disabled = false;
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+        {pickerOpen ? <PlanPickerModal onClose={() => setPickerOpen(false)} /> : null}
         <button
           type="button"
-          disabled={disabled}
-          onClick={async () => {
-            setOpening(true);
-            setError(null);
-            const err = await startCheckout();
-            if (err) setError(err);
-            setOpening(false);
-          }}
+          onClick={() => setPickerOpen(true)}
           style={{
             padding: '10px 18px',
             borderRadius: 10,
@@ -37,9 +30,8 @@ export function UpgradeButton() {
             cursor: disabled ? 'not-allowed' : 'pointer',
           }}
         >
-          {opening ? 'Abriendo pago…' : `Pasar a plan Pro · ${PLAN_COPY.price}`}
+          Ver planes · desde 15 USD/mes
         </button>
-        {error ? <span style={{ fontSize: 11, color: ds.dangerText }}>{error}</span> : null}
       </div>
     );
   }

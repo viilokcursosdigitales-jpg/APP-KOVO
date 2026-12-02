@@ -48,6 +48,17 @@ type FunnelResponse = {
   byAd: AdRow[];
   byCampaign: ({ campaign: string } & StageCounts)[];
   bySource: ({ source: string } & StageCounts)[];
+  byChannel?: {
+    platform: string;
+    label: string;
+    conversations: number;
+    fromAds: number;
+    pedidos: number;
+    confirmados: number;
+    entregados: number;
+    valorEntregado: number;
+    tasaPedido: number | null;
+  }[];
   attributionDays: number;
 };
 
@@ -350,6 +361,43 @@ export default function EmbudoWhatsappPage() {
               </table>
             </DataTable>
           </div>
+
+          {data.byChannel && data.byChannel.length ? (
+            <DataTable
+              title="Por red social"
+              subtitle="Conversaciones nuevas de cada red y los pedidos que salieron de ellas."
+            >
+              <table style={tableBase}>
+                <thead>
+                  <tr>
+                    <Th>Red social</Th>
+                    <Th>Conversaciones</Th>
+                    <Th>Desde anuncio</Th>
+                    <Th>Pedidos</Th>
+                    <Th>% a pedido</Th>
+                    <Th>Entregados</Th>
+                    <Th>Valor entregado</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.byChannel.map((c, i) => {
+                    const last = i === data.byChannel!.length - 1;
+                    return (
+                      <tr key={c.platform}>
+                        <Td isLast={last}>{c.label}</Td>
+                        <Td isLast={last}>{fmtNum(c.conversations)}</Td>
+                        <Td isLast={last}>{fmtNum(c.fromAds)}</Td>
+                        <Td isLast={last}>{fmtNum(c.pedidos)}</Td>
+                        <Td isLast={last}>{c.tasaPedido == null ? '—' : `${c.tasaPedido} %`}</Td>
+                        <Td isLast={last}>{fmtNum(c.entregados)}</Td>
+                        <Td isLast={last}>{money(c.valorEntregado)}</Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </DataTable>
+          ) : null}
 
           <div style={{ fontSize: 11, color: ds.textHint }}>
             Pedidos y entregas se cuentan por fecha de creación del pedido. Última sincronización:{' '}

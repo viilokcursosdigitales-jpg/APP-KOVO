@@ -163,11 +163,28 @@ const ADMIN_USERS_EMAIL = 'cavimo25@gmail.com';
 const DASHBOARD_CONTENT_TYPES = new Set(['banner', 'alert', 'news']);
 const DASHBOARD_ALERT_COLORS = new Set(['green', 'yellow', 'red', 'blue']);
 
+/**
+ * Oferta Kovo «por empresa»: usuarios ilimitados y 1 BM de Meta (cuentas publicitarias ilimitadas dentro de él).
+ * 1 tienda de Shopify y 1 conexión de Pancake por empresa (ver otherShopifyStoreConnected / pancake_connections).
+ */
 const PLAN_LIMITS = {
-  free: { users: 5, metaConnections: 1 },
-  pro: { users: 10, metaConnections: 5 },
+  free: { users: Infinity, metaConnections: 1 },
+  pro: { users: Infinity, metaConnections: 1 },
   enterprise: { users: Infinity, metaConnections: Infinity },
 };
+const ONE_STORE_PER_COMPANY_MSG =
+  'Tu plan incluye 1 tienda de Shopify por empresa. Para conectar otra tienda, crea otra empresa en Kovo (20 USD/mes).';
+
+/** Devuelve el dominio de otra tienda Shopify ya conectada en la empresa (o null). */
+async function otherShopifyStoreConnected(organizationId, shopDomain) {
+  const r = await pool.query(
+    `SELECT shop_domain FROM shopify_connections
+      WHERE organization_id = $1 AND status = 'connected' AND lower(shop_domain) <> lower($2)
+      LIMIT 1`,
+    [organizationId, String(shopDomain || '')],
+  );
+  return r.rows[0] ? r.rows[0].shop_domain : null;
+}
 const META_SNAPSHOT_TIMEZONE =
   String(process.env.META_SNAPSHOT_TZ || process.env.CRON_TZ || 'Europe/Madrid').trim() || 'Europe/Madrid';
 
@@ -568,8 +585,8 @@ async function checkPlanLimit(organizationId, feature) {
       return {
         ok: false,
         message:
-          plan === 'free'
-            ? 'El plan gratuito permite 1 conexión Meta. Actualiza tu plan para agregar más conexiones.'
+          lim.metaConnections === 1
+            ? 'Tu plan incluye 1 BM de Facebook por empresa (con cuentas publicitarias ilimitadas). Para otro BM, crea otra empresa en Kovo.'
             : `Has alcanzado el límite de ${lim.metaConnections} conexiones Meta en el plan ${plan}.`,
       };
     }
@@ -7800,6 +7817,10 @@ app.get('/api/shopify/callback', async (req, res) => {
     }
     const scopeStr =
       typeof tokenBody.scope === 'string' ? tokenBody.scope : SHOPIFY_SCOPES || '';
+    if (await otherShopifyStoreConnected(stateRow.organization_id, shop)) {
+      console.warn('[shopify callback] bloqueado: ya hay otra tienda en la empresa', stateRow.organization_id);
+      return redirectErr();
+    }
     await pool.query(
       `INSERT INTO shopify_connections (organization_id, shop_domain, access_token, scope, status, installed_at, updated_at)
        VALUES ($1, $2, $3, $4, 'connected', now(), now())
@@ -7866,6 +7887,9 @@ app.post(
       }
 
       const scopeStr = SHOPIFY_SCOPES || '';
+      if (await otherShopifyStoreConnected(organizationId, shop)) {
+        return res.status(409).json({ error: ONE_STORE_PER_COMPANY_MSG, code: 'one_store_per_company' });
+      }
       await pool.query(
         `INSERT INTO shopify_connections (organization_id, shop_domain, access_token, scope, status, installed_at, updated_at)
          VALUES ($1, $2, $3, $4, 'connected', now(), now())
@@ -7945,6 +7969,9 @@ app.post(
 
       const storedAccess = encodeShopifyBasicCredentialsRecord(apiKey, apiSecret);
       const scopeStr = SHOPIFY_SCOPES || '';
+      if (await otherShopifyStoreConnected(organizationId, shop)) {
+        return res.status(409).json({ error: ONE_STORE_PER_COMPANY_MSG, code: 'one_store_per_company' });
+      }
       await pool.query(
         `INSERT INTO shopify_connections (organization_id, shop_domain, access_token, scope, status, installed_at, updated_at)
          VALUES ($1, $2, $3, $4, 'connected', now(), now())
@@ -8209,12 +8236,21 @@ app.post('/api/billing/checkout', verifyToken, async (req, res) => {
       organizationId: orgId,
       userId: req.user.userId,
       email: req.user.email,
+      planKey: String((req.body && req.body.plan) || 'monthly'),
     });
     res.json({ url });
   } catch (e) {
     console.error('[whop checkout]', e.message);
+    if (e && e.code === 'plan_not_available') {
+      return res.status(400).json({ error: e.message, code: 'plan_not_available' });
+    }
     res.status(502).json({ error: 'No se pudo abrir el pago. Inténtalo de nuevo en un momento.' });
   }
+});
+
+/** Planes de la oferta (para la pantalla de precios). Público: no lleva datos de la empresa. */
+app.get('/api/billing/plans', (req, res) => {
+  res.json({ plans: whopBilling.listPlans(), whopConfigured: whopBilling.whopConfigured() });
 });
 
 /** Webhook de Whop (Standard Webhooks, api v1). */

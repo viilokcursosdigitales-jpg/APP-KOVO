@@ -10,6 +10,7 @@
 
 const { decryptShopifyToken } = require('../shopifyTokenCrypto');
 const { fetchAdStats } = require('./pancakeClient');
+const { platformOf, PLATFORM_LABELS } = require('./pancakePlatform');
 
 const ATTRIBUTION_DAYS = Number(process.env.PANCAKE_ATTRIBUTION_DAYS || 30);
 const AD_STATS_TTL_MS = 10 * 60 * 1000;
@@ -93,9 +94,9 @@ async function buildFunnel(pool, organizationId, { since, until }) {
   const untilIso = until.toISOString();
   const attribStart = new Date(since.getTime() - ATTRIBUTION_DAYS * 86400000).toISOString();
 
-  const [convQ, ordQ, adConvQ, ads] = await Promise.all([
+  const [convQ, ordQ, adConvQ, ads, pagesQ] = await Promise.all([
     pool.query(
-      `SELECT conversation_id, phone, alt_phones, ad_id, has_phone, first_at, tags
+      `SELECT conversation_id, page_id, phone, alt_phones, ad_id, has_phone, first_at, tags
          FROM pancake_conversations
         WHERE organization_id = $1 AND first_at >= $2 AND first_at < $3`,
       [organizationId, attribStart, untilIso],
@@ -114,6 +115,7 @@ async function buildFunnel(pool, organizationId, { since, until }) {
       [organizationId, sinceIso, untilIso],
     ),
     loadAdStats(conn, Math.floor(since.getTime() / 1000), Math.floor(until.getTime() / 1000)),
+    pool.query('SELECT page_id FROM pancake_pages WHERE organization_id = $1', [organizationId]),
   ]);
 
   const allConvs = convQ.rows;
@@ -236,6 +238,37 @@ async function buildFunnel(pool, organizationId, { since, until }) {
   }
   const bySource = [...srcMap.entries()].map(([source, list]) => ({ source, ...orderStageCounts(list) }));
 
+  // Por red social (WhatsApp, Facebook, Instagram, TikTok): conversación → pedido → entregado
+  const channelOrder = ['whatsapp', 'facebook', 'instagram', 'tiktok', 'other'];
+  const chan = new Map();
+  const chanRow = (platform) => {
+    if (!chan.has(platform)) chan.set(platform, { conversations: 0, fromAds: 0, orders: [] });
+    return chan.get(platform);
+  };
+  for (const id of [conn.page_id, ...pagesQ.rows.map((r) => r.page_id)]) chanRow(platformOf(id));
+  for (const c of convsInRange) {
+    const r = chanRow(platformOf(c.page_id));
+    r.conversations += 1;
+    if (c.ad_id) r.fromAds += 1;
+  }
+  for (const { o, c } of linked) if (c) chanRow(platformOf(c.page_id)).orders.push(o);
+  const byChannel = [...chan.entries()]
+    .sort((a, b) => channelOrder.indexOf(a[0]) - channelOrder.indexOf(b[0]))
+    .map(([platform, r]) => {
+      const s = orderStageCounts(r.orders);
+      return {
+        platform,
+        label: PLATFORM_LABELS[platform],
+        conversations: r.conversations,
+        fromAds: r.fromAds,
+        pedidos: s.pedidos,
+        confirmados: s.confirmados,
+        entregados: s.entregados,
+        valorEntregado: s.valorEntregado,
+        tasaPedido: pct(s.pedidos, r.conversations),
+      };
+    });
+
   const ordersWithUtm = orders.filter((o) => o.utm_campaign).length;
 
   return {
@@ -269,6 +302,7 @@ async function buildFunnel(pool, organizationId, { since, until }) {
     byAd,
     byCampaign,
     bySource,
+    byChannel,
     attributionDays: ATTRIBUTION_DAYS,
   };
 }

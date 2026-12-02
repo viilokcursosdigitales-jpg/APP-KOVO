@@ -406,6 +406,22 @@ CREATE INDEX IF NOT EXISTS idx_pancake_conv_org_first ON pancake_conversations (
 CREATE INDEX IF NOT EXISTS idx_pancake_conv_org_phone ON pancake_conversations (organization_id, phone);
 CREATE INDEX IF NOT EXISTS idx_pancake_conv_org_ad ON pancake_conversations (organization_id, ad_id);
 
+-- Redes sociales extra de la misma empresa en Pancake (Facebook, Instagram, TikTok, otro WhatsApp).
+-- La página principal sigue en pancake_connections; aquí van las demás, cada una con su token.
+CREATE TABLE IF NOT EXISTS pancake_pages (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  page_id TEXT NOT NULL,
+  page_access_token_enc TEXT NOT NULL,
+  platform VARCHAR(20),
+  name TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'connected',
+  last_error TEXT,
+  last_conversations_sync_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, page_id)
+);
+
 CREATE TABLE IF NOT EXISTS pancake_orders (
   organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   order_id TEXT NOT NULL,
@@ -443,6 +459,8 @@ ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_status TEXT;
 
 -- Marca de la empresa: logo que se ve en el menú lateral (data URL PNG/JPEG/WebP, reducido en el navegador)
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_data_url TEXT;
+-- Plan de Whop contratado (mensual, 3, 6 o 12 meses)
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_plan_id TEXT;
 
 CREATE TABLE IF NOT EXISTS whop_webhook_events (
   webhook_id TEXT PRIMARY KEY,

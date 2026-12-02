@@ -5,17 +5,37 @@ const { encryptShopifyToken, decryptShopifyToken } = require('../shopifyTokenCry
 const { fetchConversationsPage, fetchPosShops, fetchPosOrdersPage } = require('../pancake/pancakeClient');
 const { syncOrganization } = require('../pancake/pancakeSync');
 const { buildFunnel } = require('../pancake/pancakeFunnel');
+const { platformOf, PLATFORM_LABELS } = require('../pancake/pancakePlatform');
 
 const DAY_MS = 86400000;
+/** Redes sociales extra por empresa, además de la principal. */
+const MAX_EXTRA_PAGES = 8;
+const PAGE_ID_RE = /^([a-z]+_)?\w+$/i;
 
 function maskTail(value) {
   const s = String(value || '');
   return s ? `…${s.slice(-4)}` : null;
 }
 
-function connectionToJson(row, counts) {
+function channelToJson(row, isMain, conversations) {
+  const platform = platformOf(row.page_id);
+  return {
+    page_id: row.page_id,
+    platform,
+    platform_label: PLATFORM_LABELS[platform],
+    name: row.name || null,
+    main: isMain,
+    status: row.status,
+    last_error: row.last_error,
+    last_sync_at: isMain ? row.last_conversations_sync_at || row.last_sync_at : row.last_conversations_sync_at,
+    conversations: conversations || 0,
+  };
+}
+
+function connectionToJson(row, counts, channels) {
   if (!row) return { connected: false };
   return {
+    channels: channels || [],
     connected: true,
     page_id: row.page_id,
     page_token_hint: '••••',
@@ -66,7 +86,18 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
            (SELECT COUNT(*)::int FROM pancake_orders WHERE organization_id = $1) AS orders`,
         [req.organizationId],
       );
-      res.json(connectionToJson(q.rows[0], c.rows[0]));
+      const pages = await pool.query('SELECT * FROM pancake_pages WHERE organization_id = $1 ORDER BY created_at', [req.organizationId]);
+      const perPage = await pool.query(
+        'SELECT page_id, COUNT(*)::int AS n FROM pancake_conversations WHERE organization_id = $1 GROUP BY page_id',
+        [req.organizationId],
+      );
+      const convByPage = new Map(perPage.rows.map((r) => [String(r.page_id), r.n]));
+      const main = q.rows[0];
+      const channels = [
+        channelToJson(main, true, convByPage.get(String(main.page_id))),
+        ...pages.rows.map((p) => channelToJson(p, false, convByPage.get(String(p.page_id)))),
+      ];
+      res.json(connectionToJson(main, c.rows[0], channels));
     } catch (e) {
       console.error('[pancake] GET connection', e);
       res.status(500).json({ error: 'No se pudo leer la conexión con Pancake' });
@@ -169,6 +200,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     try {
       const purge = String(req.query.purge || '') === '1';
       await pool.query('DELETE FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+      await pool.query('DELETE FROM pancake_pages WHERE organization_id = $1', [req.organizationId]);
       if (purge) {
         await pool.query('DELETE FROM pancake_conversations WHERE organization_id = $1', [req.organizationId]);
         await pool.query('DELETE FROM pancake_orders WHERE organization_id = $1', [req.organizationId]);
@@ -177,6 +209,90 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     } catch (e) {
       console.error('[pancake] DELETE connection', e);
       res.status(500).json({ error: 'No se pudo desconectar Pancake' });
+    }
+  });
+
+  /**
+   * Añade otra red social de la misma empresa (Facebook, Instagram, TikTok u otro WhatsApp).
+   * Body: { page_id, page_access_token, name? }. Se prueba el token antes de guardar.
+   */
+  router.post('/channels', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const body = req.body || {};
+      const pageId = String(body.page_id || '').trim();
+      const pageToken = String(body.page_access_token || '').trim();
+      const name = String(body.name || '').trim().slice(0, 80) || null;
+
+      const mainQ = await pool.query('SELECT page_id FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+      if (!mainQ.rows[0]) return res.status(409).json({ error: 'Primero conecta tu página principal de Pancake.' });
+      if (!pageId) return res.status(400).json({ error: 'Falta el ID de la página de Pancake.' });
+      if (!PAGE_ID_RE.test(pageId) || pageId.includes('@')) {
+        return res.status(400).json({ error: 'El ID de la página no es válido: cópialo de Pancake (ej. 1234567890, igo_123…, tt_123…).' });
+      }
+      if (String(mainQ.rows[0].page_id) === pageId) {
+        return res.status(400).json({ error: 'Esa página ya es la principal de esta empresa.' });
+      }
+      if (!pageToken) return res.status(400).json({ error: 'Falta el token de la página (Configuración → Herramientas en Pancake).' });
+
+      const existing = await pool.query('SELECT page_id FROM pancake_pages WHERE organization_id = $1', [req.organizationId]);
+      const already = existing.rows.some((r) => String(r.page_id) === pageId);
+      if (!already && existing.rows.length >= MAX_EXTRA_PAGES) {
+        return res.status(409).json({ error: `Puedes conectar hasta ${MAX_EXTRA_PAGES + 1} redes sociales por empresa.` });
+      }
+
+      let sample = 0;
+      try {
+        const rows = await fetchConversationsPage({ pageId, token: pageToken });
+        sample = rows.length;
+      } catch (e) {
+        return res.status(400).json({ error: `El token de esa página no funciona: ${e.message}` });
+      }
+
+      let tokenEnc;
+      try {
+        tokenEnc = encryptShopifyToken(pageToken);
+      } catch (e) {
+        console.error('[pancake] cifrado', e.message);
+        return res.status(500).json({ error: 'El servidor no tiene configurada la clave de cifrado (SHOPIFY_TOKEN_ENCRYPTION_KEY).' });
+      }
+
+      const platform = platformOf(pageId);
+      await pool.query(
+        `INSERT INTO pancake_pages (organization_id, page_id, page_access_token_enc, platform, name, status, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,'connected',now(),now())
+         ON CONFLICT (organization_id, page_id) DO UPDATE SET
+           page_access_token_enc = EXCLUDED.page_access_token_enc, platform = EXCLUDED.platform,
+           name = COALESCE(EXCLUDED.name, pancake_pages.name), status = 'connected', last_error = NULL, updated_at = now()`,
+        [req.organizationId, pageId, tokenEnc, platform, name],
+      );
+
+      syncOrganization(pool, req.organizationId).catch((e) => console.error('[pancake] sync red nueva', e.message));
+
+      res.json({
+        ok: true,
+        message: `${PLATFORM_LABELS[platform]} conectado. Sus conversaciones se cargan en segundo plano.`,
+        channel: { page_id: pageId, platform, platform_label: PLATFORM_LABELS[platform], name },
+        test: { conversations_sample: sample },
+      });
+    } catch (e) {
+      console.error('[pancake] POST channels', e);
+      res.status(500).json({ error: 'No se pudo conectar esa red social' });
+    }
+  });
+
+  /** Quita una red social extra. ?purge=1 borra también sus conversaciones guardadas. */
+  router.delete('/channels/:pageId', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const pageId = String(req.params.pageId || '');
+      const r = await pool.query('DELETE FROM pancake_pages WHERE organization_id = $1 AND page_id = $2', [req.organizationId, pageId]);
+      if (!r.rowCount) return res.status(404).json({ error: 'Esa red social no está conectada.' });
+      if (String(req.query.purge || '') === '1') {
+        await pool.query('DELETE FROM pancake_conversations WHERE organization_id = $1 AND page_id = $2', [req.organizationId, pageId]);
+      }
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[pancake] DELETE channel', e);
+      res.status(500).json({ error: 'No se pudo quitar esa red social' });
     }
   });
 
