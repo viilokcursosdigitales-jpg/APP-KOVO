@@ -1588,7 +1588,7 @@ export default function EstrategiaCreativaPage() {
               const resizeHandleBase: CSSProperties = {
                 position: 'absolute',
                 zIndex: 6,
-                background: 'rgba(108, 71, 255, 0.22)',
+                background: 'rgba(29, 91, 216, 0.22)',
               };
 
               return (

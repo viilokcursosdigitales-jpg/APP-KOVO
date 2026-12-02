@@ -1,101 +1,101 @@
-/* KOVO Design System — tokens (approved) */
+/* KOVO Design System — tokens (estilo Pancake POS: azul, fondo gris claro, tarjetas blancas) */
 
 :root {
-  --color-brand: #6c47ff;
-  --color-brand-soft: #9b80ff;
-  --color-brand-bg: #f3efff;
-  --color-brand-pale: #e8e3ff;
+  --color-brand: #1d5bd8;
+  --color-brand-soft: #5b8def;
+  --color-brand-bg: #e8f0fe;
+  --color-brand-pale: #d4e3fd;
 
-  --color-bg-app: #fafafa;
+  --color-bg-app: #f0f2f5;
   --color-bg-card: #ffffff;
-  --color-bg-subtle: #f5f5f5;
+  --color-bg-subtle: #f4f5f7;
   --color-background-secondary: var(--color-bg-subtle);
 
-  --color-border-card: #eeeeee;
-  --color-border-side: #f0f0f0;
-  --color-border-row: #f9f9f9;
+  --color-border-card: #e6e8ec;
+  --color-border-side: #e6e8ec;
+  --color-border-row: #f0f1f3;
 
-  --color-text-primary: #111111;
-  --color-text-secondary: #333333;
-  --color-text-muted: #777777;
-  --color-text-hint: #999999;
+  --color-text-primary: #1f2329;
+  --color-text-secondary: #3a3f47;
+  --color-text-muted: #6b7280;
+  --color-text-hint: #9aa1ab;
 
-  --color-success-bg: #edfbf4;
-  --color-success-text: #1d9e75;
-  --color-info-bg: #e6f1fb;
-  --color-info-text: #185fa5;
-  --color-warning-bg: #faeeda;
-  --color-warning-text: #854f0b;
-  --color-danger-bg: #fcebeb;
-  --color-danger-text: #a32d2d;
+  --color-success-bg: #ecf8e6;
+  --color-success-text: #2f8a12;
+  --color-info-bg: #e8f0fe;
+  --color-info-text: #1d5bd8;
+  --color-warning-bg: #fff4e5;
+  --color-warning-text: #c25e00;
+  --color-danger-bg: #fdeeee;
+  --color-danger-text: #d93838;
 
   /* Texto sobre fondo de marca (botones primarios, chips activos) */
   --color-text-on-brand: #ffffff;
 
-  --font-base: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+  --font-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  --kpi-sales-bg: #eaf3de;
-  --kpi-sales-icon: #3b6d11;
-  --kpi-traffic-bg: #e6f1fb;
-  --kpi-traffic-icon: #185fa5;
-  --kpi-spend-bg: #faeeda;
-  --kpi-spend-icon: #854f0b;
-  --kpi-conv-bg: #f3efff;
-  --kpi-conv-icon: #6c47ff;
-  --kpi-stock-bg: #f1efe8;
-  --kpi-stock-icon: #5f5e5a;
-  --kpi-alert-bg: #fcebeb;
-  --kpi-alert-icon: #a32d2d;
+  --kpi-sales-bg: #e6f4dd;
+  --kpi-sales-icon: #2f8a12;
+  --kpi-traffic-bg: #e8f0fe;
+  --kpi-traffic-icon: #1d5bd8;
+  --kpi-spend-bg: #fff0e0;
+  --kpi-spend-icon: #ef7d00;
+  --kpi-conv-bg: #e8f0fe;
+  --kpi-conv-icon: #1d5bd8;
+  --kpi-stock-bg: #e3ecfb;
+  --kpi-stock-icon: #1846a8;
+  --kpi-alert-bg: #fdeeee;
+  --kpi-alert-icon: #d93838;
 
-  --sidebar-width: 210px;
-  --main-padding-x: 36px;
-  --main-padding-y: 32px;
+  --sidebar-width: 220px;
+  --main-padding-x: 28px;
+  --main-padding-y: 24px;
   --grid-gap: 14px;
 }
 
 html[data-theme='dark'] {
-  --color-brand: #8b6fff;
-  --color-brand-soft: #b8a3ff;
-  --color-brand-bg: rgba(108, 71, 255, 0.18);
-  --color-brand-pale: rgba(108, 71, 255, 0.12);
+  --color-brand: #4f86f0;
+  --color-brand-soft: #8fb2f5;
+  --color-brand-bg: rgba(79, 134, 240, 0.18);
+  --color-brand-pale: rgba(79, 134, 240, 0.12);
 
-  --color-bg-app: #0f1014;
-  --color-bg-card: #17181f;
-  --color-bg-subtle: #1f2028;
+  --color-bg-app: #0f1217;
+  --color-bg-card: #181c23;
+  --color-bg-subtle: #20252d;
   --color-background-secondary: var(--color-bg-subtle);
 
-  --color-border-card: #2a2b35;
-  --color-border-side: #25262e;
-  --color-border-row: #22232a;
+  --color-border-card: #2a303a;
+  --color-border-side: #252a33;
+  --color-border-row: #222730;
 
   --color-text-primary: #ffffff;
-  --color-text-secondary: #f4f4f5;
-  --color-text-muted: #d4d4d8;
-  --color-text-hint: #a1a1aa;
+  --color-text-secondary: #f1f3f5;
+  --color-text-muted: #c9ced6;
+  --color-text-hint: #9aa1ab;
 
-  --color-success-bg: rgba(29, 158, 117, 0.15);
-  --color-success-text: #5eb88a;
-  --color-info-bg: rgba(24, 95, 165, 0.2);
-  --color-info-text: #6a9ec9;
-  --color-warning-bg: rgba(133, 79, 11, 0.22);
-  --color-warning-text: #c9a227;
-  --color-danger-bg: rgba(163, 45, 45, 0.2);
-  --color-danger-text: #d96666;
+  --color-success-bg: rgba(47, 138, 18, 0.18);
+  --color-success-text: #6cc24a;
+  --color-info-bg: rgba(79, 134, 240, 0.2);
+  --color-info-text: #8fb2f5;
+  --color-warning-bg: rgba(239, 125, 0, 0.2);
+  --color-warning-text: #f5a54a;
+  --color-danger-bg: rgba(217, 56, 56, 0.2);
+  --color-danger-text: #f07272;
 
   --color-text-on-brand: #ffffff;
 
-  --kpi-sales-bg: rgba(59, 109, 17, 0.25);
-  --kpi-sales-icon: #6eb88a;
-  --kpi-traffic-bg: rgba(24, 95, 165, 0.22);
-  --kpi-traffic-icon: #6a9ec9;
-  --kpi-spend-bg: rgba(133, 79, 11, 0.22);
-  --kpi-spend-icon: #c9a227;
-  --kpi-conv-bg: rgba(108, 71, 255, 0.2);
-  --kpi-conv-icon: #9b87d4;
-  --kpi-stock-bg: rgba(95, 94, 90, 0.25);
-  --kpi-stock-icon: #9a9690;
-  --kpi-alert-bg: rgba(163, 45, 45, 0.22);
-  --kpi-alert-icon: #d96666;
+  --kpi-sales-bg: rgba(47, 138, 18, 0.22);
+  --kpi-sales-icon: #6cc24a;
+  --kpi-traffic-bg: rgba(79, 134, 240, 0.22);
+  --kpi-traffic-icon: #8fb2f5;
+  --kpi-spend-bg: rgba(239, 125, 0, 0.22);
+  --kpi-spend-icon: #f5a54a;
+  --kpi-conv-bg: rgba(79, 134, 240, 0.2);
+  --kpi-conv-icon: #8fb2f5;
+  --kpi-stock-bg: rgba(24, 70, 168, 0.3);
+  --kpi-stock-icon: #8fb2f5;
+  --kpi-alert-bg: rgba(217, 56, 56, 0.22);
+  --kpi-alert-icon: #f07272;
 }
 
 .kovo-app {
@@ -150,5 +150,12 @@ textarea::placeholder {
 }
 
 a.kovo-sidebar-link:hover:not([aria-current='page']) {
-  background: var(--color-bg-subtle) !important;
+  background: rgba(127, 140, 160, 0.12) !important;
+  color: var(--color-text-primary) !important;
+}
+
+/* Tarjeta de integración: realce suave al pasar el ratón (estilo Pancake) */
+.kovo-integration-card:hover {
+  border-color: var(--color-brand-soft) !important;
+  box-shadow: 0 2px 10px rgba(29, 91, 216, 0.08);
 }

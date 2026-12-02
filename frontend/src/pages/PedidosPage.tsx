@@ -2257,7 +2257,7 @@ export default function PedidosPage() {
                           padding: '8px 6px',
                           textAlign: 'center',
                           fontWeight: 700,
-                          background: '#6c47ff',
+                          background: '#1d5bd8',
                           color: '#fff',
                           borderBottom: '1px solid #4f29d6',
                           whiteSpace: 'nowrap',

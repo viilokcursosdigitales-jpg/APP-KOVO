@@ -360,7 +360,7 @@ export function TabEmbudo({
                 <g key={stages[i].key}>
                   <polygon
                     points={pts}
-                    fill={dark ? '#6c47ff' : '#e8e3ff'}
+                    fill={dark ? '#1d5bd8' : '#d4e3fd'}
                     stroke={ds.borderSide}
                     strokeWidth={1}
                   />

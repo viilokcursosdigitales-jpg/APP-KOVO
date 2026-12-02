@@ -5,6 +5,7 @@ import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
 import { UpgradeButton } from '../components/UpgradeButton';
+import { OrgLogoUploader } from '../components/OrgLogo';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 
 type MemberRow = {
@@ -688,6 +689,7 @@ export default function Settings() {
           }}
         >
           <h2 style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Mi organización</h2>
+          <OrgLogoUploader organizationId={organization?.id} name={organization?.name} />
           <form onSubmit={saveOrganization}>
             <label style={labelStyle}>
               Nombre de la empresa

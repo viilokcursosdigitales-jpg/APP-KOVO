@@ -2679,6 +2679,52 @@ app.get('/api/organization', verifyToken, scopeToOrganization, async (req, res) 
   }
 });
 
+/** Marca de la empresa para el menú lateral: nombre + logo (propio o, si no hay, el de Motico). */
+app.get('/api/organization/branding', verifyToken, async (req, res) => {
+  try {
+    const orgId = req.user && req.user.organizationId;
+    if (!orgId) return res.json({ name: null, logo_data_url: null, has_own_logo: false });
+    const { rows } = await pool.query(
+      `SELECT o.name, o.logo_data_url AS own_logo, m.logo_data_url AS motico_logo
+         FROM organizations o
+         LEFT JOIN motico_org_settings m ON m.organization_id = o.id
+        WHERE o.id = $1`,
+      [orgId],
+    );
+    const r = rows[0] || {};
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      name: r.name || null,
+      logo_data_url: r.own_logo || r.motico_logo || null,
+      has_own_logo: Boolean(r.own_logo),
+    });
+  } catch (e) {
+    console.error('[organization/branding]', e.message);
+    res.json({ name: null, logo_data_url: null, has_own_logo: false });
+  }
+});
+
+app.put('/api/organization/logo', verifyToken, scopeToOrganization, requireRole('owner', 'admin'), async (req, res) => {
+  try {
+    const raw = req.body ? req.body.logo_data_url : undefined;
+    let logo = null;
+    if (raw !== null && raw !== undefined && raw !== '') {
+      if (typeof raw !== 'string' || raw.length > 600000) {
+        return res.status(400).json({ error: 'El logo es demasiado grande (máx. ~450 KB).' });
+      }
+      if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(raw)) {
+        return res.status(400).json({ error: 'Formato no válido: usa PNG, JPG o WebP.' });
+      }
+      logo = raw;
+    }
+    await pool.query('UPDATE organizations SET logo_data_url = $2 WHERE id = $1', [req.organizationId, logo]);
+    res.json({ ok: true, logo_data_url: logo });
+  } catch (e) {
+    console.error('[organization/logo]', e.message);
+    res.status(500).json({ error: 'No se pudo guardar el logo' });
+  }
+});
+
 app.post(
   '/api/organizations/:id/ingest-token',
   verifyToken,

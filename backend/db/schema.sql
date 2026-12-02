@@ -441,6 +441,9 @@ CREATE INDEX IF NOT EXISTS idx_pancake_orders_org_phone ON pancake_orders (organ
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_membership_id TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_status TEXT;
 
+-- Marca de la empresa: logo que se ve en el menú lateral (data URL PNG/JPEG/WebP, reducido en el navegador)
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_data_url TEXT;
+
 CREATE TABLE IF NOT EXISTS whop_webhook_events (
   webhook_id TEXT PRIMARY KEY,
   event_type TEXT,

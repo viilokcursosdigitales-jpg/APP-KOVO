@@ -17,7 +17,7 @@ const DEMO_TOP_PRODUCTS = [
 ];
 
 const CHART_COLORS = [
-  '#6c47ff',
+  '#1d5bd8',
   '#22c55e',
   '#3b82f6',
   '#f97316',

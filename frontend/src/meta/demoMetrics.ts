@@ -88,7 +88,7 @@ export type AdRow = {
   cpa: number;
 };
 
-const DEMO_THUMB = ['#6c47ff', '#9b80ff', '#e8e3ff', '#185fa5', '#3b6d11'];
+const DEMO_THUMB = ['#1d5bd8', '#5b8def', '#d4e3fd', '#185fa5', '#3b6d11'];
 
 export function computeCreativeData(period: PeriodKey, product: ProductKey) {
   const f = periodFactor(period) * productFactor(product);

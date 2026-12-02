@@ -60,7 +60,7 @@ const MOTICO_PAYMENT_META: Record<
   pending: { bg: '#ffedd5', fg: '#9a3412', border: '#fdba74' },
   refunded: { bg: '#fee2e2', fg: '#7f1d1d', border: '#fca5a5' },
   double_freight: { bg: '#dbeafe', fg: '#1e3a8a', border: '#93c5fd', fontWeight: 700 },
-  paid: { bg: '#6c47ff', fg: '#ffffff', border: '#6c47ff', fontWeight: 700 },
+  paid: { bg: '#1d5bd8', fg: '#ffffff', border: '#1d5bd8', fontWeight: 700 },
   cancelado: { bg: '#f3f4f6', fg: '#374151', border: '#d1d5db', fontWeight: 600 },
 };
 const COLOMBIA_LOCATIONS_URL =
@@ -2673,7 +2673,7 @@ export default function MoticoPage() {
                           padding: '8px 6px',
                           textAlign: 'center',
                           fontWeight: 700,
-                          background: '#6c47ff',
+                          background: '#1d5bd8',
                           color: '#fff',
                           borderBottom: '1px solid #4f29d6',
                           whiteSpace: 'nowrap',
