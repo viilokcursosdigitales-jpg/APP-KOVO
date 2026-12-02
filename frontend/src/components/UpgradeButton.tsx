@@ -1,26 +1,30 @@
+import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
-
-const CHECKOUT_URL = (import.meta.env.VITE_HOTMART_CHECKOUT_URL || '').trim();
+import { PLAN_COPY, startCheckout } from '../utils/billing';
 
 /**
  * CTA Hotmart: upgrade si el plan es free; badge si ya es Pro (u Enterprise).
  */
 export function UpgradeButton() {
   const { organization } = useAuth();
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (!organization) return null;
 
   if (organization.plan === 'free') {
-    const disabled = !CHECKOUT_URL;
+    const disabled = opening;
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
         <button
           type="button"
           disabled={disabled}
-          title={disabled ? 'Falta VITE_HOTMART_CHECKOUT_URL en el entorno del frontend' : undefined}
-          onClick={() => {
-            if (!CHECKOUT_URL) return;
-            window.open(CHECKOUT_URL, '_blank', 'noopener,noreferrer');
+          onClick={async () => {
+            setOpening(true);
+            setError(null);
+            const err = await startCheckout();
+            if (err) setError(err);
+            setOpening(false);
           }}
           style={{
             padding: '10px 18px',
@@ -33,13 +37,9 @@ export function UpgradeButton() {
             cursor: disabled ? 'not-allowed' : 'pointer',
           }}
         >
-          Pasar a plan Pro
+          {opening ? 'Abriendo pago…' : `Pasar a plan Pro · ${PLAN_COPY.price}`}
         </button>
-        {disabled ? (
-          <span style={{ fontSize: 11, color: ds.textHint }}>
-            Define <code style={{ fontSize: 10 }}>VITE_HOTMART_CHECKOUT_URL</code> para abrir la página de pago.
-          </span>
-        ) : null}
+        {error ? <span style={{ fontSize: 11, color: ds.dangerText }}>{error}</span> : null}
       </div>
     );
   }

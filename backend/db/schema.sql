@@ -436,3 +436,13 @@ CREATE TABLE IF NOT EXISTS pancake_orders (
 
 CREATE INDEX IF NOT EXISTS idx_pancake_orders_org_created ON pancake_orders (organization_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pancake_orders_org_phone ON pancake_orders (organization_id, phone);
+
+-- Suscripcion con Whop (3 dias de prueba con tarjeta, luego mensualidad)
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_membership_id TEXT;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_status TEXT;
+
+CREATE TABLE IF NOT EXISTS whop_webhook_events (
+  webhook_id TEXT PRIMARY KEY,
+  event_type TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

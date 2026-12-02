@@ -542,7 +542,7 @@ async function initDb(pool) {
          subscription_status = 'active',
          subscription_expires_at = COALESCE(subscription_expires_at, now() + interval '30 days'),
          last_payment_at = COALESCE(last_payment_at, now())
-     WHERE subscription_status IS NULL OR subscription_status <> 'active' OR subscription_expires_at IS NULL`,
+     WHERE subscription_status IS NULL`,
   );
 
   // Acceso Pro gratuito 1 año — carlitos.viilok@gmail.com (idempotente: no acorta si ya tiene ≥364 días vigentes)

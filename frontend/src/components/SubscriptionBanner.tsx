@@ -1,6 +1,6 @@
+import { useState } from 'react';
 import { ds } from '../design-system/ds';
-
-const HOTMART_PAYMENT_URL = 'https://pay.hotmart.com/Y105356879N?bid=1776043385569';
+import { PLAN_COPY, startCheckout } from '../utils/billing';
 
 export type SubscriptionStatusPayload = {
   status: 'trial' | 'active' | 'expired';
@@ -20,13 +20,21 @@ function paymentButtonLabel(subscription: SubscriptionStatusPayload): string {
   return 'Activar plan Pro';
 }
 
-function openPayment() {
-  window.open(HOTMART_PAYMENT_URL, '_blank', 'noopener,noreferrer');
-}
-
 export default function SubscriptionBanner({ subscription, userEmail }: SubscriptionBannerProps) {
+  const [payError, setPayError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   if (String(userEmail || '').trim().toLowerCase() === 'cavimo25@gmail.com') return null;
   if (!subscription) return null;
+
+  const openPayment = async () => {
+    setOpening(true);
+    setPayError(null);
+    const err = await startCheckout();
+    if (err) setPayError(err);
+    setOpening(false);
+  };
+  /** Cuenta nueva que aún no empezó la prueba en Whop. */
+  const neverStarted = !subscription.canAccess && !subscription.trialEndsAt && !subscription.subscriptionExpiresAt;
 
   const isUrgentTrial = subscription.status === 'trial' && subscription.daysLeft <= 2;
   const showExpiringActive = subscription.status === 'active' && subscription.daysLeft < 5;
@@ -52,10 +60,14 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
         }}
       >
         <div style={{ fontSize: 14, fontWeight: 600 }}>
-          Tu período de prueba ha terminado. Activa tu plan para continuar.
+          {neverStarted
+            ? `Activa tu prueba gratis de ${PLAN_COPY.trialDays} días para empezar. Se pide tarjeta; no se cobra nada hasta el día ${PLAN_COPY.trialDays + 1} (luego ${PLAN_COPY.price}, cancela cuando quieras).`
+            : 'Tu acceso a Kovo no está activo. Activa tu plan para continuar.'}
+          {payError ? <div style={{ fontSize: 12, fontWeight: 500, marginTop: 4 }}>{payError}</div> : null}
         </div>
         <button
           type="button"
+          disabled={opening}
           onClick={openPayment}
           style={{
             border: 'none',
@@ -68,7 +80,7 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
             cursor: 'pointer',
           }}
         >
-          Activar plan Pro
+          {opening ? 'Abriendo pago…' : neverStarted ? `Empezar prueba de ${PLAN_COPY.trialDays} días` : 'Activar plan Pro'}
         </button>
       </div>
     );

@@ -95,6 +95,7 @@ const {
 const shopifyComplianceRoutes = require('./routes/shopify-compliance');
 const createShopifyV2Router = require('./routes/shopifyV2');
 const createPancakeRouter = require('./routes/pancake');
+const whopBilling = require('./billing/whop');
 const { syncAllOrganizations: syncAllPancakeOrganizations } = require('./pancake/pancakeSync');
 const { getActiveShopifyConnection } = require('./shopifyActiveConnection');
 const staticDir = process.env.STATIC_DIR || path.join(__dirname, '..', 'frontend', 'dist');
@@ -339,7 +340,11 @@ app.use(
   express.json({
     limit: '6mb',
     verify(req, res, buf) {
-      if (req.method === 'POST' && String(req.originalUrl || '').startsWith('/api/shopify/webhooks/')) {
+      if (
+        req.method === 'POST' &&
+        (String(req.originalUrl || '').startsWith('/api/shopify/webhooks/') ||
+          String(req.originalUrl || '').startsWith('/api/whop/webhook'))
+      ) {
         req.rawBody = Buffer.from(buf);
       }
     },
@@ -2122,12 +2127,21 @@ app.post('/api/auth/register', async (req, res) => {
     const password_hash = bcrypt.hashSync(pw, BCRYPT_ROUNDS);
     const slug = await uniqueSlug(pool, organizationName);
 
-    const orgIns = await pool.query(
-      `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status)
-       VALUES ($1, $2, 'free', now(), 'trial')
-       RETURNING id`,
-      [organizationName, slug],
-    );
+    // Con Whop configurado, la prueba gratis (3 días, con tarjeta) empieza al pagar en Whop:
+    // la empresa nace sin acceso hasta que Whop confirma la membresía.
+    const orgIns = whopBilling.whopConfigured()
+      ? await pool.query(
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status)
+           VALUES ($1, $2, 'free', NULL, 'expired')
+           RETURNING id`,
+          [organizationName, slug],
+        )
+      : await pool.query(
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status)
+           VALUES ($1, $2, 'free', now(), 'trial')
+           RETURNING id`,
+          [organizationName, slug],
+        );
     const orgId = orgIns.rows[0].id;
 
     const userIns = await pool.query(
@@ -8134,6 +8148,60 @@ app.post('/api/ingest/shopify-form', shopifyFormIngestCors, async (req, res) => 
     }
     console.error('[ingest/shopify-form]', e);
     return res.status(500).json({ error: 'Error al crear el pedido' });
+  }
+});
+
+/** Enlace de pago de Whop para la empresa del usuario (funciona aunque la suscripción esté vencida). */
+app.post('/api/billing/checkout', verifyToken, async (req, res) => {
+  try {
+    if (!whopBilling.whopConfigured()) {
+      return res.status(503).json({ error: 'El pago con Whop no está configurado.', code: 'whop_not_configured' });
+    }
+    const orgId = req.user && req.user.organizationId;
+    if (!orgId) return res.status(400).json({ error: 'Tu usuario no tiene empresa asociada.' });
+    const url = await whopBilling.createCheckoutUrl({
+      organizationId: orgId,
+      userId: req.user.userId,
+      email: req.user.email,
+    });
+    res.json({ url });
+  } catch (e) {
+    console.error('[whop checkout]', e.message);
+    res.status(502).json({ error: 'No se pudo abrir el pago. Inténtalo de nuevo en un momento.' });
+  }
+});
+
+/** Webhook de Whop (Standard Webhooks, api v1). */
+app.post('/api/whop/webhook', async (req, res) => {
+  const secret = String(process.env.WHOP_WEBHOOK_SECRET || '').trim();
+  if (!secret) {
+    console.warn('[whop] WHOP_WEBHOOK_SECRET no configurado');
+    return res.status(503).json({ error: 'Webhook not configured' });
+  }
+  const headers = {
+    'webhook-id': req.get('webhook-id'),
+    'webhook-timestamp': req.get('webhook-timestamp'),
+    'webhook-signature': req.get('webhook-signature'),
+  };
+  const check = whopBilling.verifyWebhook(req.rawBody || '', headers, secret);
+  if (!check.ok) {
+    console.warn('[whop] webhook rechazado:', check.reason);
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+  try {
+    const dup = await pool.query(
+      'INSERT INTO whop_webhook_events (webhook_id, event_type) VALUES ($1, $2) ON CONFLICT (webhook_id) DO NOTHING RETURNING webhook_id',
+      [headers['webhook-id'], String(req.body && req.body.type || '')],
+    );
+    if (!dup.rowCount) return res.status(200).json({ received: true, duplicate: true });
+    const result = await whopBilling.applyWhopEvent(pool, req.body || {});
+    console.log('[whop]', req.body && req.body.type, JSON.stringify(result));
+    return res.status(200).json({ received: true });
+  } catch (e) {
+    console.error('[whop webhook]', e);
+    // 500 para que Whop reintente
+    await pool.query('DELETE FROM whop_webhook_events WHERE webhook_id = $1', [headers['webhook-id']]).catch(() => {});
+    return res.status(500).json({ error: 'processing_failed' });
   }
 });
 

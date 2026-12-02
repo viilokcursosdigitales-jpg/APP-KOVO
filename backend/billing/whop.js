@@ -1,0 +1,225 @@
+'use strict';
+
+/**
+ * Suscripción a Kovo con Whop.
+ * - Cada empresa paga con un enlace de pago propio (checkout configuration) que lleva
+ *   metadata.kovo_org_id. Whop copia esa metadata a la membresía.
+ * - El plan de Whop define el precio (20 USD/mes) y la prueba gratis (3 días, con tarjeta).
+ * - Webhook (Standard Webhooks, api v1): membership.activated / membership.updated
+ *   ponen la suscripción de la empresa como activa hasta current_period_end, o la cortan.
+ * Docs: https://docs.whop.com/developer/guides/webhooks
+ *
+ * Variables de entorno:
+ *   WHOP_API_KEY          clave de API de la empresa en Whop (Developer → API keys)
+ *   WHOP_PLAN_ID          id del plan de 20 USD/mes con 3 días de prueba (plan_…)
+ *   WHOP_WEBHOOK_SECRET   secreto del webhook (ws_…)
+ *   WHOP_ACCOUNT_ID       opcional, id de la empresa en Whop (biz_…)
+ *   WHOP_REDIRECT_URL     opcional, a dónde vuelve el cliente tras pagar
+ */
+
+const crypto = require('crypto');
+
+const WHOP_API = 'https://api.whop.com/api/v1';
+const TIMESTAMP_TOLERANCE_SEC = 5 * 60;
+const PAST_DUE_GRACE_DAYS = 3;
+
+function whopConfigured() {
+  return Boolean(String(process.env.WHOP_API_KEY || '').trim() && String(process.env.WHOP_PLAN_ID || '').trim());
+}
+
+function redirectUrl() {
+  const base = String(process.env.PUBLIC_APP_URL || 'https://kovo.services').replace(/\/$/, '');
+  return String(process.env.WHOP_REDIRECT_URL || `${base}/inicio?pago=whop`).trim();
+}
+
+async function whopRequest(method, path, body) {
+  const res = await fetch(`${WHOP_API}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${String(process.env.WHOP_API_KEY || '').trim()}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  return { ok: res.ok, status: res.status, json, text };
+}
+
+/**
+ * Crea un enlace de pago de Whop para una empresa de Kovo.
+ * @returns {Promise<string>} purchase_url
+ */
+async function createCheckoutUrl({ organizationId, userId, email }) {
+  const planId = String(process.env.WHOP_PLAN_ID || '').trim();
+  const metadata = {
+    kovo_org_id: String(organizationId),
+    kovo_user_id: String(userId || ''),
+    kovo_email: String(email || ''),
+  };
+  const base = { metadata, redirect_url: redirectUrl() };
+  const accountId = String(process.env.WHOP_ACCOUNT_ID || '').trim();
+  if (accountId) base.account_id = accountId;
+
+  // La API actual llama "variant" al plan; versiones anteriores usan plan_id.
+  const attempts = [{ ...base, variant_id: planId }, { ...base, plan_id: planId }];
+  let last = null;
+  for (const body of attempts) {
+    last = await whopRequest('POST', '/checkout_configurations', body);
+    const url = last.json && (last.json.purchase_url || (last.json.data && last.json.data.purchase_url));
+    if (last.ok && url) return url;
+    if (last.status === 401 || last.status === 403) break;
+  }
+  const msg = (last && last.json && (last.json.message || (last.json.error && last.json.error.message))) || (last && last.text) || 'sin respuesta';
+  throw new Error(`Whop no creó el enlace de pago (HTTP ${last ? last.status : '?'}): ${String(msg).slice(0, 300)}`);
+}
+
+/* ---------- Webhook ---------- */
+
+function signingKeys(secret) {
+  const s = String(secret || '').trim();
+  const keys = [Buffer.from(s, 'utf8')];
+  // Formato Standard Webhooks "whsec_<base64>"
+  if (s.startsWith('whsec_')) keys.push(Buffer.from(s.slice(6), 'base64'));
+  // Por si el secreto se guardó sin prefijo y en base64
+  if (/^[A-Za-z0-9+/=]+$/.test(s) && s.length % 4 === 0) keys.push(Buffer.from(s, 'base64'));
+  return keys;
+}
+
+/**
+ * Verifica la firma Standard Webhooks: HMAC-SHA256 de "{id}.{timestamp}.{body}" en base64, cabecera "v1,<firma>".
+ * @returns {{ ok: boolean, reason?: string }}
+ */
+function verifyWebhook(rawBody, headers, secret, nowSec = Math.floor(Date.now() / 1000)) {
+  const id = headers['webhook-id'];
+  const ts = headers['webhook-timestamp'];
+  const sigHeader = headers['webhook-signature'];
+  if (!id || !ts || !sigHeader) return { ok: false, reason: 'faltan cabeceras webhook-*' };
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum) || Math.abs(nowSec - tsNum) > TIMESTAMP_TOLERANCE_SEC) {
+    return { ok: false, reason: 'timestamp fuera de margen' };
+  }
+  const body = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
+  const signedContent = `${id}.${ts}.${body}`;
+  const provided = String(sigHeader)
+    .split(' ')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => (p.includes(',') ? p.split(',')[1] : p));
+  for (const key of signingKeys(secret)) {
+    const expected = crypto.createHmac('sha256', key).update(signedContent).digest('base64');
+    const eb = Buffer.from(expected);
+    for (const sig of provided) {
+      const sb = Buffer.from(sig);
+      if (sb.length === eb.length && crypto.timingSafeEqual(sb, eb)) return { ok: true };
+    }
+  }
+  return { ok: false, reason: 'firma no válida' };
+}
+
+const ACCESS_STATUSES = new Set(['trialing', 'active', 'completed']);
+
+/** Busca la empresa de Kovo: por metadata, por membresía ya guardada o por el correo del usuario de Whop. */
+async function resolveOrganizationId(pool, m) {
+  const meta = (m && m.metadata) || {};
+  const metaOrg = Number(meta.kovo_org_id);
+  if (Number.isInteger(metaOrg) && metaOrg > 0) {
+    const q = await pool.query('SELECT id FROM organizations WHERE id = $1', [metaOrg]);
+    if (q.rows[0]) return q.rows[0].id;
+  }
+  if (m && m.id) {
+    const q = await pool.query('SELECT id FROM organizations WHERE whop_membership_id = $1 LIMIT 1', [String(m.id)]);
+    if (q.rows[0]) return q.rows[0].id;
+  }
+  let email = (m && (m.email || (m.user && m.user.email))) || meta.kovo_email || null;
+  const userId = m && (m.user_id || (m.user && m.user.id));
+  if (!email && userId && process.env.WHOP_API_KEY) {
+    try {
+      const r = await whopRequest('GET', `/users/${encodeURIComponent(userId)}`);
+      email = r.ok && r.json ? r.json.email || (r.json.data && r.json.data.email) : null;
+    } catch {
+      email = null;
+    }
+  }
+  if (email) {
+    const q = await pool.query(
+      `SELECT organization_id FROM users WHERE lower(trim(email)) = lower(trim($1)) AND organization_id IS NOT NULL
+       ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END LIMIT 1`,
+      [email],
+    );
+    if (q.rows[0]) return q.rows[0].organization_id;
+  }
+  return null;
+}
+
+/**
+ * Aplica un evento de Whop. Devuelve un resumen para el log.
+ * @param {import('pg').Pool} pool
+ * @param {{ id?: string, type: string, data: object }} event
+ */
+async function applyWhopEvent(pool, event) {
+  const type = String(event && event.type || '');
+  if (type !== 'membership.activated' && type !== 'membership.updated') {
+    return { ignored: true, type };
+  }
+  const m = event.data || {};
+  const status = String(m.status || '').toLowerCase();
+  const orgId = await resolveOrganizationId(pool, m);
+  if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: m.id };
+
+  const periodEnd = m.current_period_end || m.renewal_period_end || m.expires_at || null;
+  const periodEndDate = periodEnd ? new Date(periodEnd) : null;
+  const validEnd = periodEndDate && !Number.isNaN(periodEndDate.getTime()) ? periodEndDate : null;
+
+  if (ACCESS_STATUSES.has(status) || (type === 'membership.activated' && !status)) {
+    const until = validEnd || new Date(Date.now() + 31 * 86400000);
+    await pool.query(
+      `UPDATE organizations
+          SET plan = 'pro',
+              subscription_status = 'active',
+              subscription_expires_at = $2,
+              plan_activated_at = COALESCE(plan_activated_at, now()),
+              trial_started_at = COALESCE(trial_started_at, now()),
+              last_payment_at = CASE WHEN $3 = 'active' THEN now() ELSE last_payment_at END,
+              whop_membership_id = $4,
+              whop_status = $3
+        WHERE id = $1`,
+      [orgId, until.toISOString(), status || 'active', m.id ? String(m.id) : null],
+    );
+    return { orgId, status, until: until.toISOString() };
+  }
+
+  if (status === 'past_due') {
+    const base = validEnd && validEnd > new Date() ? validEnd : new Date();
+    const until = new Date(base.getTime() + PAST_DUE_GRACE_DAYS * 86400000);
+    await pool.query(
+      `UPDATE organizations SET subscription_status = 'active', subscription_expires_at = $2,
+              whop_membership_id = COALESCE($3, whop_membership_id), whop_status = 'past_due'
+        WHERE id = $1`,
+      [orgId, until.toISOString(), m.id ? String(m.id) : null],
+    );
+    return { orgId, status, until: until.toISOString() };
+  }
+
+  // canceled, expired, unresolved…: se corta el acceso
+  await pool.query(
+    `UPDATE organizations SET plan = 'free', subscription_status = 'expired', subscription_expires_at = now(),
+            whop_membership_id = COALESCE($2, whop_membership_id), whop_status = $3
+      WHERE id = $1`,
+    [orgId, m.id ? String(m.id) : null, status || 'canceled'],
+  );
+  return { orgId, status };
+}
+
+module.exports = {
+  whopConfigured,
+  createCheckoutUrl,
+  verifyWebhook,
+  applyWhopEvent,
+};

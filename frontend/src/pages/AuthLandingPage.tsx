@@ -392,11 +392,11 @@ export default function AuthLandingPage() {
         >
           <h2 style={{ margin: '0 0 8px', fontSize: 26, fontWeight: 800, color: AL.kovoDark }}>Empieza gratis hoy</h2>
           <p style={{ margin: '0 0 20px', fontSize: 15, color: '#5c5a72' }}>
-            5 días de acceso completo sin tarjeta de crédito
+            3 días gratis con acceso completo · luego 20 USD/mes
           </p>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}>
-            {['5 días gratis', 'Sin tarjeta', 'Cancela cuando quieras', 'Soporte incluido'].map((t) => (
+            {['3 días gratis', '20 USD/mes', 'Cancela cuando quieras', 'Soporte incluido'].map((t) => (
               <span key={t} style={pillStyle}>
                 <IconCheck size={14} stroke={2.5} style={{ marginRight: 6, color: AL.green }} />
                 {t}
@@ -462,7 +462,7 @@ export default function AuthLandingPage() {
                 border: `1px solid ${AL.grayBorder}`,
               }}
             >
-              Cuenta creada. Ya puedes entrar con tu email y contraseña.
+              Cuenta creada. Entra con tu email y contraseña y activa tu prueba gratis de 3 días (se pide tarjeta; no se cobra hasta el día 4).
             </div>
           )}
 
@@ -563,7 +563,7 @@ export default function AuthLandingPage() {
                       Creando cuenta…
                     </>
                   ) : (
-                    <>Crear cuenta gratis — 5 días sin costo →</>
+                    <>Crear cuenta — 3 días gratis →</>
                   )}
                 </button>
               </form>
@@ -763,7 +763,7 @@ export default function AuthLandingPage() {
           Empezar gratis ahora →
         </button>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-          {['5 días gratis', 'Sin tarjeta', 'Configuración 5 min', 'Soporte en español'].map((t) => (
+          {['3 días gratis', 'Luego 20 USD/mes', 'Configuración 5 min', 'Soporte en español'].map((t) => (
             <span key={t} style={{ ...pillStyle, background: AL.purpleCard, color: AL.purpleText, border: 'none' }}>
               {t}
             </span>
