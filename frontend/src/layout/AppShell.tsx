@@ -26,6 +26,8 @@ type NavItem = { to: string; label: string; icon: React.ReactNode; moduleId: str
 type CollapsibleGroupId = 'marketing' | 'logistica' | 'finanzas' | 'integraciones' | 'configuracion' | 'kovo';
 type CollapseState = Record<CollapsibleGroupId, boolean>;
 const SIDEBAR_COLLAPSE_KEY = 'kovo_sidebar_collapsed_v1';
+/** Rutas que se marcan como «Integraciones» en el menú (tablero + pantallas de cada conexión). */
+const INTEGRATION_PATHS = ['/integraciones', '/canales', '/conexion-meta', '/conexion-pancake'];
 const defaultExpandedState: CollapseState = {
   marketing: true,
   logistica: true,
@@ -336,7 +338,18 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         {divider}
         {renderCollapsibleGroup('finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible)}
         {divider}
-        {renderCollapsibleGroup('integraciones', 'Integraciones', <IconShare />, integracionesVisible)}
+        {integracionesVisible.length ? (
+          <NavLink
+            to="/integraciones"
+            className="kovo-sidebar-link"
+            style={linkStyle(INTEGRATION_PATHS.includes(location.pathname))}
+          >
+            <span style={{ color: 'inherit', display: 'flex' }}>
+              <IconShare />
+            </span>
+            Integraciones
+          </NavLink>
+        ) : null}
         {divider}
         {renderCollapsibleGroup('configuracion', 'Configuración', <IconSettings />, configuracionVisible)}
         {canManageHomeContent ? (

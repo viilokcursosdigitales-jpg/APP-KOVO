@@ -37,6 +37,7 @@ const ReporteDropiPage = lazy(() => import('./pages/ReporteDropiPage'));
 const Reporte2DropiPage = lazy(() => import('./pages/Reporte2DropiPage'));
 const AdsFunnelPage = lazy(() => import('./pages/AdsFunnelPage'));
 const ConexionPancakePage = lazy(() => import('./pages/ConexionPancakePage'));
+const IntegracionesPage = lazy(() => import('./pages/IntegracionesPage'));
 const EmbudoWhatsappPage = lazy(() => import('./pages/EmbudoWhatsappPage'));
 const EstrategiaCreativaPage = lazy(() => import('./pages/EstrategiaCreativaPage'));
 const FinanzaPage = lazy(() => import('./pages/FinanzaPage'));
@@ -128,6 +129,7 @@ export default function App() {
               <Route path="/conexion-meta" element={<ConexionMetaPage />} />
               <Route path="/ads-funnel" element={<AdsFunnelPage />} />
               <Route path="/conexion-pancake" element={<ConexionPancakePage />} />
+              <Route path="/integraciones" element={<IntegracionesPage />} />
               <Route path="/embudo-whatsapp" element={<EmbudoWhatsappPage />} />
               <Route path="/estrategia-creativa" element={<EstrategiaCreativaPage />} />
               <Route path="/finanza" element={<FinanzaPage />} />

@@ -1,0 +1,637 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { apiFetch, clearApiGetCache } from '../auth/api';
+import { useAuth } from '../auth/AuthContext';
+import { ds } from '../design-system/ds';
+import { IconPlus, IconRefresh } from '../design-system/icons';
+
+/**
+ * Tablero de integraciones (estilo Pancake): lista las conexiones activas y un botón «Conectar»
+ * que abre una ventana para elegir Shopify, Meta Ads o Pancake. Solo es diseño: cada conexión
+ * se sigue creando y gestionando en su pantalla de siempre.
+ */
+
+type ProviderId = 'shopify' | 'meta' | 'pancake';
+
+type Provider = {
+  id: ProviderId;
+  name: string;
+  moduleId: string;
+  path: string;
+  description: string;
+  bullets: string[];
+};
+
+const PROVIDERS: Provider[] = [
+  {
+    id: 'shopify',
+    name: 'Shopify',
+    moduleId: 'canales',
+    path: '/canales?tab=shopify',
+    description: 'Tu tienda online: pedidos, productos e inventario.',
+    bullets: ['Pedidos y estados', 'Productos y variantes', 'Inventario'],
+  },
+  {
+    id: 'meta',
+    name: 'Meta Ads',
+    moduleId: 'meta_ads',
+    path: '/conexion-meta',
+    description: 'Tus cuentas publicitarias de Facebook e Instagram.',
+    bullets: ['Gasto e impresiones', 'Campañas y anuncios', 'Resultados por producto'],
+  },
+  {
+    id: 'pancake',
+    name: 'Pancake',
+    moduleId: 'embudo_whatsapp',
+    path: '/conexion-pancake',
+    description: 'Chat de WhatsApp y Pancake POS para el embudo completo.',
+    bullets: ['Conversaciones desde anuncios', 'Pedidos y entregas', 'Embudo WhatsApp'],
+  },
+];
+
+type ConnectionCard = {
+  key: string;
+  provider: ProviderId;
+  title: string;
+  subtitle: string;
+  ok: boolean;
+  statusLabel: string;
+};
+
+/* ---------- Logos ---------- */
+
+function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {
+  const radius = Math.round(size * 0.22);
+  const box: React.CSSProperties = {
+    width: size,
+    height: size,
+    borderRadius: radius,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  };
+  const g = Math.round(size * 0.6);
+  if (id === 'shopify') {
+    return (
+      <div style={{ ...box, background: '#95BF47' }}>
+        <svg width={g} height={g} viewBox="0 0 24 24" fill="none" aria-hidden>
+          <path d="M5 8h14l-1.2 12.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8L5 8Z" fill="#fff" />
+          <path d="M9 9V6.5a3 3 0 0 1 6 0V9" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M10 14.5c.4.6 1.1 1 2 1 1.1 0 1.8-.5 1.8-1.3 0-1.7-3.6-1-3.6-2.8 0-.8.7-1.4 1.8-1.4.8 0 1.4.3 1.8.8" stroke="#95BF47" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      </div>
+    );
+  }
+  if (id === 'meta') {
+    return (
+      <div style={{ ...box, background: 'linear-gradient(135deg, #0668E1 0%, #0080FB 100%)' }}>
+        <svg width={g} height={g} viewBox="0 0 24 24" fill="none" aria-hidden>
+          <path
+            d="M3.5 14.5c0-3.6 1.9-7 4.4-7 1.6 0 2.8 1.2 4.1 3.4l1.3 2.2c1.3 2.2 2.3 3.4 3.4 3.4 1.6 0 2.4-1.5 2.4-3.6 0-2.6-1.2-5.4-3.1-5.4-1.2 0-2.2.9-3.3 2.6M3.5 14.5c0 1.8.8 2.5 1.9 2.5 1.3 0 2.2-.9 4-3.9"
+            stroke="#fff"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+    );
+  }
+  return (
+    <div style={{ ...box, background: '#1E2A3B' }}>
+      <svg width={g} height={g} viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path d="M18.5 7.5A7.5 7.5 0 1 0 18.5 16.5" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="12" cy="12" r="2.6" fill="#fff" />
+        <path d="M14.5 12H21" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+}
+
+/* ---------- Estilos ---------- */
+
+const panel: React.CSSProperties = {
+  background: ds.bgCard,
+  border: `1px solid ${ds.borderCard}`,
+  borderRadius: 14,
+  padding: '18px 22px',
+  marginBottom: 10,
+};
+
+const softBtn: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '9px 14px',
+  borderRadius: 8,
+  border: 'none',
+  background: ds.bgSubtle,
+  color: ds.textPrimary,
+  fontSize: 13,
+  fontWeight: 600,
+  cursor: 'pointer',
+  fontFamily: ds.font,
+};
+
+const primaryBtn: React.CSSProperties = {
+  ...softBtn,
+  background: ds.brand,
+  color: ds.textOnBrand,
+};
+
+/* ---------- Ventana «Agregar conexión» ---------- */
+
+function AddConnectionModal({
+  providers,
+  connectedCount,
+  onClose,
+  onPick,
+}: {
+  providers: Provider[];
+  connectedCount: Record<ProviderId, number>;
+  onClose: () => void;
+  onPick: (p: Provider) => void;
+}) {
+  const [selected, setSelected] = useState<ProviderId>(providers[0]?.id ?? 'shopify');
+  const current = providers.find((p) => p.id === selected) ?? providers[0];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Agregar conexión"
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 100,
+        background: 'rgba(15, 23, 42, 0.45)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: 'min(880px, 100%)',
+          maxHeight: 'min(560px, calc(100vh - 32px))',
+          background: ds.bgSubtle,
+          borderRadius: 16,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+          fontFamily: ds.font,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 22px' }}>
+          <span style={{ fontSize: 16, fontWeight: 600, color: ds.textPrimary }}>Agregar conexión</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            style={{ border: 'none', background: 'transparent', fontSize: 22, lineHeight: 1, cursor: 'pointer', color: ds.textSecondary }}
+          >
+            ×
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, padding: '0 10px 10px', minHeight: 0, flex: 1, flexWrap: 'wrap' }}>
+          {/* Lista de plataformas */}
+          <div
+            style={{
+              flex: '0 0 200px',
+              background: ds.bgCard,
+              borderRadius: 12,
+              padding: 8,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+            }}
+          >
+            {providers.map((p) => {
+              const active = p.id === selected;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelected(p.id)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '9px 10px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: active ? ds.brandBg : 'transparent',
+                    color: active ? ds.brand : ds.textPrimary,
+                    fontSize: 13,
+                    fontWeight: active ? 600 : 500,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    fontFamily: ds.font,
+                  }}
+                >
+                  <ProviderLogo id={p.id} size={28} />
+                  <span style={{ flex: 1 }}>{p.name}</span>
+                  {connectedCount[p.id] ? (
+                    <span style={{ width: 8, height: 8, borderRadius: 999, background: ds.successText }} title="Conectado" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Detalle */}
+          {current ? (
+            <div
+              style={{
+                flex: '1 1 320px',
+                background: ds.bgCard,
+                borderRadius: 12,
+                padding: 22,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <ProviderLogo id={current.id} size={52} />
+                <div>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: ds.textPrimary }}>{current.name}</div>
+                  <div style={{ fontSize: 13, color: ds.textSecondary, marginTop: 2 }}>{current.description}</div>
+                </div>
+              </div>
+
+              <div style={{ fontSize: 12, fontWeight: 600, color: ds.textMuted, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                Qué trae a Kovo
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 8 }}>
+                {current.bullets.map((b) => (
+                  <div
+                    key={b}
+                    style={{
+                      border: `1px solid ${ds.borderCard}`,
+                      borderRadius: 10,
+                      padding: '10px 12px',
+                      fontSize: 13,
+                      color: ds.textPrimary,
+                    }}
+                  >
+                    {b}
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ flex: 1 }} />
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: connectedCount[current.id] ? ds.successText : ds.textMuted }}>
+                  {connectedCount[current.id] ? 'Ya está conectado. Puedes revisar o cambiar la conexión.' : 'Aún no está conectado.'}
+                </span>
+                <button type="button" style={primaryBtn} onClick={() => onPick(current)}>
+                  {connectedCount[current.id] ? `Gestionar ${current.name}` : `Conectar ${current.name}`} →
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Lee el estado de cada conexión permitida (solo lectura, mismas rutas de siempre). */
+async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<ConnectionCard[]> {
+  const out: ConnectionCard[] = [];
+  const jobs: Promise<void>[] = [];
+
+  if (allowed.has('shopify')) {
+    jobs.push(
+      (async () => {
+        const r = await apiFetch('/api/shopify/connection');
+        if (!r.ok) return;
+        const j = (await r.json()) as { status?: string; shop_domain?: string | null };
+        if (j.status === 'connected' && j.shop_domain) {
+          out.push({
+            key: `shopify-${j.shop_domain}`,
+            provider: 'shopify',
+            title: j.shop_domain.replace(/\.myshopify\.com$/i, ''),
+            subtitle: j.shop_domain,
+            ok: true,
+            statusLabel: 'Conectado',
+          });
+        }
+      })().catch(() => undefined),
+    );
+  }
+  if (allowed.has('meta')) {
+    jobs.push(
+      (async () => {
+        const r = await apiFetch(`/api/meta/connections?_=${Date.now()}`);
+        if (!r.ok) return;
+        const j = (await r.json()) as {
+          connections?: Array<{ id: number; status: string; account_name?: string; selected_ad_account_ids?: string[] }>;
+        };
+        for (const c of j.connections || []) {
+          if (c.status !== 'connected') continue;
+          const n = c.selected_ad_account_ids?.length || 0;
+          out.push({
+            key: `meta-${c.id}`,
+            provider: 'meta',
+            title: c.account_name || 'Cuenta de Meta',
+            subtitle: n ? `${n} cuenta${n === 1 ? '' : 's'} publicitaria${n === 1 ? '' : 's'}` : 'Sin cuentas publicitarias elegidas',
+            ok: n > 0,
+            statusLabel: n > 0 ? 'Conectado' : 'Falta elegir cuentas',
+          });
+        }
+      })().catch(() => undefined),
+    );
+  }
+  if (allowed.has('pancake')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/pancake');
+        const r = await apiFetch('/api/pancake/connection');
+        if (!r.ok) return;
+        const j = (await r.json()) as {
+          connected?: boolean;
+          page_id?: string;
+          pos_connected?: boolean;
+          pos_shop_id?: string | null;
+          status?: string;
+        };
+        if (!j.connected) return;
+        const isError = j.status === 'error';
+        out.push({
+          key: `pancake-${j.page_id}`,
+          provider: 'pancake',
+          title: 'WhatsApp · Pancake',
+          subtitle: j.pos_connected ? `${j.page_id} · POS ${j.pos_shop_id}` : `${j.page_id} · POS sin conectar`,
+          ok: !isError,
+          statusLabel: isError ? 'Con error' : 'Conectado',
+        });
+      })().catch(() => undefined),
+    );
+  }
+
+  await Promise.all(jobs);
+  const order: ProviderId[] = ['shopify', 'meta', 'pancake'];
+  out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
+  return out;
+}
+
+/* ---------- Página ---------- */
+
+export default function IntegracionesPage() {
+  const { canAccessModule } = useAuth();
+  const navigate = useNavigate();
+  const providers = useMemo(() => PROVIDERS.filter((p) => canAccessModule(p.moduleId)), [canAccessModule]);
+
+  const [cards, setCards] = useState<ConnectionCard[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'all' | ProviderId>('all');
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const allowedKey = providers.map((p) => p.id).join(',');
+
+  const load = useCallback(
+    () =>
+      fetchConnectionCards(new Set(allowedKey.split(',').filter(Boolean) as ProviderId[])).then((list) => {
+        setCards(list);
+        setLoading(false);
+      }),
+    [allowedKey],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchConnectionCards(new Set(allowedKey.split(',').filter(Boolean) as ProviderId[])).then((list) => {
+      if (cancelled) return;
+      setCards(list);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allowedKey]);
+
+  const refresh = () => {
+    setLoading(true);
+    void load();
+  };
+
+  const counts = useMemo(() => {
+    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0 };
+    for (const card of cards) c[card.provider] += 1;
+    return c;
+  }, [cards]);
+
+  const visible = cards.filter((c) => {
+    if (tab !== 'all' && c.provider !== tab) return false;
+    const q = query.trim().toLowerCase();
+    return !q || `${c.title} ${c.subtitle}`.toLowerCase().includes(q);
+  });
+
+  const providerById = (id: ProviderId) => PROVIDERS.find((p) => p.id === id)!;
+
+  const tabs: Array<{ id: 'all' | ProviderId; label: string; count: number }> = [
+    { id: 'all', label: 'Todas', count: cards.length },
+    ...providers.filter((p) => counts[p.id] > 0).map((p) => ({ id: p.id, label: p.name, count: counts[p.id] })),
+  ];
+
+  return (
+    <>
+      {/* Cabecera */}
+      <div style={panel}>
+        <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary, marginBottom: 12 }}>Integraciones</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar"
+            aria-label="Buscar conexiones"
+            style={{
+              flex: '0 1 340px',
+              minWidth: 180,
+              padding: '9px 12px',
+              borderRadius: 8,
+              border: 'none',
+              background: ds.bgSubtle,
+              fontSize: 13,
+              fontFamily: ds.font,
+              color: ds.textPrimary,
+            }}
+          />
+          <div style={{ flex: 1 }} />
+          <button type="button" onClick={refresh} aria-label="Actualizar" title="Actualizar" style={{ ...softBtn, background: 'transparent', padding: 9 }}>
+            <IconRefresh size={16} />
+          </button>
+          {providers.length ? (
+            <button type="button" style={softBtn} onClick={() => setModalOpen(true)}>
+              <span
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: 999,
+                  background: ds.textPrimary,
+                  color: ds.bgCard,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <IconPlus size={12} />
+              </span>
+              Conectar
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Pestañas */}
+      <div style={{ ...panel, padding: '8px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '8px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: active ? ds.brandBg : 'transparent',
+                color: active ? ds.brand : ds.textPrimary,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+                fontFamily: ds.font,
+              }}
+            >
+              {t.id !== 'all' ? <ProviderLogo id={t.id} size={20} /> : null}
+              {t.label}
+              <span
+                style={{
+                  minWidth: 18,
+                  padding: '1px 6px',
+                  borderRadius: 999,
+                  fontSize: 11,
+                  background: active ? ds.brand : ds.bgSubtle,
+                  color: active ? ds.textOnBrand : ds.textMuted,
+                }}
+              >
+                {t.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Conexiones */}
+      <div style={{ ...panel, minHeight: 320 }}>
+        {loading ? (
+          <div style={{ fontSize: 13, color: ds.textMuted, padding: 20 }}>Cargando conexiones…</div>
+        ) : visible.length ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
+            {visible.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => navigate(providerById(c.provider).path)}
+                title={`Gestionar ${providerById(c.provider).name}`}
+                className="kovo-integration-card"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: 10,
+                  borderRadius: 12,
+                  border: `1px solid ${ds.borderCard}`,
+                  background: ds.bgCard,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  fontFamily: ds.font,
+                }}
+              >
+                <ProviderLogo id={c.provider} size={60} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: ds.textPrimary,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {c.title}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: ds.textMuted,
+                      marginTop: 4,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {c.subtitle}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 11, color: c.ok ? ds.successText : ds.warningText }}>
+                    <span style={{ width: 7, height: 7, borderRadius: 999, background: 'currentColor' }} />
+                    {c.statusLabel}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div style={{ textAlign: 'center', padding: '56px 20px', color: ds.textMuted }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary, marginBottom: 6 }}>
+              {cards.length ? 'No hay conexiones que coincidan' : 'Aún no tienes integraciones conectadas'}
+            </div>
+            <div style={{ fontSize: 13, marginBottom: 18 }}>
+              {cards.length ? 'Prueba con otra búsqueda o pestaña.' : 'Conecta Shopify, Meta Ads o Pancake para ver tus datos en Kovo.'}
+            </div>
+            {!cards.length && providers.length ? (
+              <button type="button" style={primaryBtn} onClick={() => setModalOpen(true)}>
+                <IconPlus size={14} /> Conectar
+              </button>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {modalOpen ? (
+        <AddConnectionModal
+          providers={providers}
+          connectedCount={counts}
+          onClose={() => setModalOpen(false)}
+          onPick={(p) => {
+            setModalOpen(false);
+            navigate(p.path);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
