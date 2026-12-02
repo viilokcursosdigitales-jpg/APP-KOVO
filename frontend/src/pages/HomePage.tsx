@@ -196,7 +196,7 @@ const MODULES = [
   { icon: <IconPackage size={24} />, title: 'Pedidos e inventario', desc: 'Todos tus pedidos y existencias en un solo lugar, sin saltar entre plataformas.' },
   { icon: <IconCoin size={24} />, title: 'Ganancia diaria', desc: '¿Hoy ganaste o perdiste? Ventas, gasto en anuncios y utilidad del día en segundos.' },
   { icon: <IconTruck size={24} />, title: 'Logística con Dropi', desc: 'Efectividad de entrega, devoluciones y estado de resultados sin hojas de cálculo.' },
-  { icon: <IconCalculator size={24} />, title: 'Calculadora contra entrega', desc: 'Simula precio, costo, flete y devoluciones antes de lanzar un producto o campaña.' },
+  { icon: <IconCalculator size={24} />, title: 'Calculadora de rentabilidad', desc: 'Simula precio, costo, envío y devoluciones antes de lanzar un producto o campaña.' },
 ];
 
 const FAQ = [
@@ -319,7 +319,7 @@ export default function HomePage() {
               }}
             >
               <span style={{ width: 8, height: 8, borderRadius: 999, background: '#12a150' }} />
-              Para tiendas online que venden por chat y contra entrega
+              Para tiendas online que venden por chat y redes sociales
             </span>
             <h1
               style={{
