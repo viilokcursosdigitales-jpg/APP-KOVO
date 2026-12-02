@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import {
   IconBrandMeta,
   IconCalculator,
+  IconBrandWhatsapp,
   IconChartBar,
   IconCheck,
   IconQuote,
@@ -12,6 +13,7 @@ import { postLoginPath } from '../appModules';
 import { useAuth, type SessionPayload } from '../auth/AuthContext';
 import { apiUrl } from '../auth/api';
 import { alpha, ds } from '../design-system/ds';
+import { DEFAULT_PLANS, PLAN_INCLUDES } from '../utils/billing';
 import { labelStyle } from './authStyles';
 
 /** Paleta landing auth KOVO */
@@ -231,6 +233,11 @@ export default function AuthLandingPage() {
         desc: 'Une tu inversión publicitaria con las ventas reales de tu tienda.',
       },
       {
+        icon: <IconBrandWhatsapp size={22} stroke={1.6} />,
+        title: 'Embudo de tus redes sociales con Pancake',
+        desc: 'WhatsApp, Facebook, Instagram y TikTok: de la conversación al pedido entregado.',
+      },
+      {
         icon: <IconChartBar size={22} stroke={1.6} />,
         title: 'ROAS real por producto',
         desc: 'Ve qué SKU paga el anuncio y cuál solo gasta presupuesto.',
@@ -329,7 +336,7 @@ export default function AuthLandingPage() {
             Deja de adivinar. Empieza a ganar con datos.
           </h1>
           <p style={{ margin: 0, fontSize: 16, lineHeight: 1.55, color: AL.purpleText, maxWidth: 480 }}>
-            Centraliza Meta, Shopify y tu operación en un solo lugar. Menos planillas, más decisiones que facturan.
+            Centraliza Meta, Shopify, Pancake y tu operación en un solo lugar. Menos planillas, más decisiones que facturan.
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -392,11 +399,11 @@ export default function AuthLandingPage() {
         >
           <h2 style={{ margin: '0 0 8px', fontSize: 26, fontWeight: 800, color: AL.kovoDark }}>Empieza gratis hoy</h2>
           <p style={{ margin: '0 0 20px', fontSize: 15, color: '#5c5a72' }}>
-            3 días gratis con acceso completo · luego 20 USD/mes
+            3 días gratis con acceso completo · luego 20 USD/mes por empresa, o desde 15 USD/mes pagando por adelantado
           </p>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}>
-            {['3 días gratis', '20 USD/mes', 'Cancela cuando quieras', 'Soporte incluido'].map((t) => (
+            {['3 días gratis', 'Desde 15 USD/mes', 'Usuarios ilimitados', 'Cancela cuando quieras'].map((t) => (
               <span key={t} style={pillStyle}>
                 <IconCheck size={14} stroke={2.5} style={{ marginRight: 6, color: AL.green }} />
                 {t}
@@ -721,6 +728,9 @@ export default function AuthLandingPage() {
         </div>
       </section>
 
+      {/* —— Planes —— */}
+      <PricingSection onStart={scrollToForm} />
+
       {/* —— CTA final —— */}
       <section
         style={{
@@ -763,7 +773,7 @@ export default function AuthLandingPage() {
           Empezar gratis ahora →
         </button>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-          {['3 días gratis', 'Luego 20 USD/mes', 'Configuración 5 min', 'Soporte en español'].map((t) => (
+          {['3 días gratis', 'Desde 15 USD/mes por empresa', 'Configuración 5 min', 'Soporte en español'].map((t) => (
             <span key={t} style={{ ...pillStyle, background: AL.purpleCard, color: AL.purpleText, border: 'none' }}>
               {t}
             </span>
@@ -771,6 +781,132 @@ export default function AuthLandingPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+/* —— Planes —— */
+
+const PRICING_CSS = `
+  .auth-pricing-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  @media (max-width: 1024px) { .auth-pricing-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .auth-pricing-grid { grid-template-columns: 1fr; } }
+`;
+
+function PricingSection({ onStart }: { onStart: () => void }) {
+  return (
+    <section style={{ background: '#fff', padding: 'clamp(48px, 7vw, 72px) 20px' }}>
+      <style>{PRICING_CSS}</style>
+      <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+        <h2
+          style={{
+            textAlign: 'center',
+            margin: '0 0 10px',
+            fontSize: 'clamp(22px, 3vw, 30px)',
+            fontWeight: 800,
+            color: AL.kovoDark,
+          }}
+        >
+          Un precio por empresa. Sin sorpresas.
+        </h2>
+        <p style={{ textAlign: 'center', margin: '0 auto 40px', fontSize: 15, color: '#5c5a72', maxWidth: 560 }}>
+          Empieza con 3 días gratis en el plan mensual. Paga por adelantado y ahorra hasta 3 meses.
+        </p>
+
+        <div className="auth-pricing-grid">
+          {DEFAULT_PLANS.map((p) => (
+            <div
+              key={p.key}
+              style={{
+                position: 'relative',
+                borderRadius: 16,
+                padding: '26px 20px 20px',
+                border: p.popular ? `2px solid ${AL.purpleLight}` : `1px solid ${AL.grayBorder}`,
+                boxShadow: p.popular ? '0 12px 36px rgba(38,33,92,0.14)' : '0 8px 32px rgba(38,33,92,0.06)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                background: '#fff',
+              }}
+            >
+              {p.popular ? (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -12,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    background: AL.purpleLight,
+                    color: '#fff',
+                    fontSize: 11,
+                    fontWeight: 800,
+                    padding: '4px 12px',
+                    borderRadius: 999,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  MÁS POPULAR
+                </span>
+              ) : null}
+              <div style={{ fontSize: 16, fontWeight: 800, color: AL.kovoDark }}>{p.label}</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: AL.greenDark, minHeight: 16 }}>
+                {p.trialDays ? `${p.trialDays} días gratis` : p.months === 12 ? '3 meses gratis' : `Ahorra ${p.savingsPct} %`}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 10 }}>
+                <span style={{ fontSize: 32, fontWeight: 800, color: AL.kovoDark }}>{p.price} USD</span>
+                {p.listPrice ? (
+                  <span style={{ fontSize: 14, color: '#8a88a0', textDecoration: 'line-through' }}>{p.listPrice} USD</span>
+                ) : null}
+              </div>
+              <div style={{ fontSize: 13, color: '#5c5a72' }}>
+                {p.months === 1 ? 'al mes, por empresa' : `cada ${p.months} meses · ${p.monthlyEquivalent} USD/mes`}
+              </div>
+              <div style={{ flex: 1, minHeight: 12 }} />
+              <button
+                type="button"
+                onClick={onStart}
+                style={{
+                  marginTop: 14,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: p.popular ? 'none' : `1px solid ${AL.purpleLight}`,
+                  background: p.popular ? AL.purpleLight : '#fff',
+                  color: p.popular ? '#fff' : AL.purpleMid,
+                  fontWeight: 800,
+                  fontSize: 14,
+                  cursor: 'pointer',
+                }}
+              >
+                {p.trialDays ? `Empezar ${p.trialDays} días gratis` : 'Crear cuenta'}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div
+          style={{
+            marginTop: 28,
+            borderRadius: 16,
+            padding: '22px 24px',
+            background: AL.grayBg,
+            border: `1px solid ${AL.grayBorder}`,
+          }}
+        >
+          <div style={{ fontSize: 15, fontWeight: 800, color: AL.kovoDark, marginBottom: 14 }}>Cada empresa incluye</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '10px 22px' }}>
+            {PLAN_INCLUDES.map((item) => (
+              <div key={item} style={{ display: 'flex', gap: 8, fontSize: 14, color: AL.kovoDark, lineHeight: 1.45 }}>
+                <IconCheck size={18} stroke={2.5} style={{ color: AL.green, flexShrink: 0, marginTop: 1 }} />
+                {item}
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 13, color: '#5c5a72', marginTop: 14 }}>
+            ¿Tienes otra tienda o marca? Cada empresa adicional cuesta lo mismo: 20 USD/mes o su plazo con descuento.
+            Los planes de 3, 6 y 12 meses se eligen dentro de Kovo después de crear tu cuenta.
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
