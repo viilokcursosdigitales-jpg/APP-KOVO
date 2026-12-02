@@ -4,9 +4,25 @@ import { DEFAULT_PLANS, PLAN_INCLUDES, fetchPlans, startCheckout, type BillingPl
 
 const fmtUsd = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(2));
 
-function PlanCard({ plan, busy, onPick }: { plan: BillingPlan; busy: PlanKey | null; onPick: (k: PlanKey) => void }) {
+type PickContext = { switching: boolean; currentPlan: PlanKey | null };
+
+function PlanCard({
+  plan,
+  busy,
+  onPick,
+  ctx,
+}: {
+  plan: BillingPlan;
+  busy: PlanKey | null;
+  onPick: (k: PlanKey) => void;
+  ctx: PickContext;
+}) {
   const isBusy = busy === plan.key;
   const isAnnual = plan.months === 12;
+  const isCurrent = ctx.currentPlan === plan.key;
+  // En prueba o cambiando de plan se paga ya, sin otra prueba gratis
+  const available = !isCurrent && (ctx.switching ? (plan.payNowAvailable ?? plan.available) : plan.available);
+  const showTrial = plan.trialDays > 0 && !ctx.switching;
   return (
     <div
       style={{
@@ -45,7 +61,15 @@ function PlanCard({ plan, busy, onPick }: { plan: BillingPlan; busy: PlanKey | n
 
       <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>{plan.label}</div>
       <div style={{ fontSize: 12, color: ds.textMuted, minHeight: 16 }}>
-        {plan.trialDays ? `${plan.trialDays} días gratis con tarjeta` : isAnnual ? '3 meses gratis' : plan.savingsPct ? `Ahorra ${plan.savingsPct} %` : ''}
+        {showTrial
+          ? `${plan.trialDays} días gratis con tarjeta`
+          : isAnnual
+            ? '3 meses gratis'
+            : plan.savingsPct
+              ? `Ahorra ${plan.savingsPct} %`
+              : ctx.switching
+                ? 'Se cobra hoy, mes a mes'
+                : ''}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
@@ -61,35 +85,52 @@ function PlanCard({ plan, busy, onPick }: { plan: BillingPlan; busy: PlanKey | n
       <div style={{ flex: 1, minHeight: 10 }} />
       <button
         type="button"
-        disabled={!plan.available || busy !== null}
+        disabled={!available || busy !== null}
         onClick={() => onPick(plan.key)}
         style={{
           marginTop: 12,
           padding: '10px 14px',
           borderRadius: 8,
           border: plan.popular ? 'none' : `1px solid ${ds.brand}`,
-          background: !plan.available ? ds.bgSubtle : plan.popular ? ds.brand : ds.bgCard,
-          color: !plan.available ? ds.textHint : plan.popular ? ds.textOnBrand : ds.brand,
+          background: !available ? ds.bgSubtle : plan.popular ? ds.brand : ds.bgCard,
+          color: !available ? ds.textHint : plan.popular ? ds.textOnBrand : ds.brand,
           fontSize: 13,
           fontWeight: 700,
-          cursor: !plan.available ? 'not-allowed' : busy ? 'wait' : 'pointer',
+          cursor: !available ? 'not-allowed' : busy ? 'wait' : 'pointer',
           fontFamily: ds.font,
         }}
       >
-        {!plan.available
-          ? 'Próximamente'
-          : isBusy
-            ? 'Abriendo pago…'
-            : plan.trialDays
-              ? `Empezar ${plan.trialDays} días gratis`
-              : `Pagar ${fmtUsd(plan.price)} USD`}
+        {isCurrent
+          ? 'Tu plan actual'
+          : !available
+            ? 'Próximamente'
+            : isBusy
+              ? 'Abriendo pago…'
+              : showTrial
+                ? `Empezar ${plan.trialDays} días gratis`
+                : ctx.switching
+                  ? `Pagar ${fmtUsd(plan.price)} USD ahora`
+                  : `Pagar ${fmtUsd(plan.price)} USD`}
       </button>
     </div>
   );
 }
 
 /** Ventana con los 4 plazos de la oferta por empresa. */
-export function PlanPickerModal({ onClose }: { onClose: () => void }) {
+export function PlanPickerModal({
+  onClose,
+  inTrial = false,
+  trialDaysLeft,
+  currentPlan = null,
+}: {
+  onClose: () => void;
+  /** Está en la prueba gratis: puede pagar ya cualquier plan. */
+  inTrial?: boolean;
+  trialDaysLeft?: number;
+  /** Plan pagado actual (para cambiar a otro plazo). */
+  currentPlan?: PlanKey | null;
+}) {
+  const ctx: PickContext = { switching: inTrial || Boolean(currentPlan), currentPlan: inTrial ? null : currentPlan };
   const [plans, setPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
   const [busy, setBusy] = useState<PlanKey | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -153,6 +194,27 @@ export function PlanPickerModal({ onClose }: { onClose: () => void }) {
             <div style={{ fontSize: 13, color: ds.textSecondary, marginTop: 4 }}>
               Un precio por empresa. Paga por adelantado y ahorra hasta 3 meses.
             </div>
+            {inTrial ? (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  background: ds.brandBg,
+                  color: ds.textPrimary,
+                  fontSize: 13,
+                  lineHeight: 1.45,
+                }}
+              >
+                Estás en tu prueba gratis
+                {trialDaysLeft != null ? ` (te quedan ${trialDaysLeft} ${trialDaysLeft === 1 ? 'día' : 'días'})` : ''}. Puedes
+                pagar ya el plan que prefieras: al confirmarse el pago, la prueba se cancela y no se cobra dos veces.
+              </div>
+            ) : currentPlan ? (
+              <div style={{ marginTop: 10, fontSize: 13, color: ds.textSecondary, lineHeight: 1.45 }}>
+                Si cambias a otro plazo, tu plan actual no se renueva: se cancela al final del periodo que ya pagaste.
+              </div>
+            ) : null}
           </div>
           <button
             type="button"
@@ -166,7 +228,7 @@ export function PlanPickerModal({ onClose }: { onClose: () => void }) {
 
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 24 }}>
           {plans.map((p) => (
-            <PlanCard key={p.key} plan={p} busy={busy} onPick={pick} />
+            <PlanCard key={p.key} plan={p} busy={busy} onPick={pick} ctx={ctx} />
           ))}
         </div>
 

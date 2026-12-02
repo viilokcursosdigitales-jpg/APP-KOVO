@@ -16,11 +16,13 @@ export type BillingPlan = {
   trialDays: number;
   popular: boolean;
   available: boolean;
+  /** Se puede pagar ya estando en la prueba gratis. */
+  payNowAvailable?: boolean;
 };
 
 /** Oferta por empresa (se usa si el servidor no responde; el servidor manda la verdad). */
 export const DEFAULT_PLANS: BillingPlan[] = [
-  { key: 'monthly', label: 'Mensual', months: 1, price: 20, listPrice: null, monthlyEquivalent: 20, savingsPct: 0, trialDays: 3, popular: false, available: true },
+  { key: 'monthly', label: 'Mensual', months: 1, price: 20, listPrice: null, monthlyEquivalent: 20, savingsPct: 0, trialDays: 3, popular: false, available: true, payNowAvailable: false },
   { key: 'quarterly', label: '3 meses', months: 3, price: 54, listPrice: 60, monthlyEquivalent: 18, savingsPct: 10, trialDays: 0, popular: false, available: false },
   { key: 'semiannual', label: '6 meses', months: 6, price: 102, listPrice: 120, monthlyEquivalent: 17, savingsPct: 15, trialDays: 0, popular: true, available: false },
   { key: 'annual', label: '12 meses', months: 12, price: 180, listPrice: 240, monthlyEquivalent: 15, savingsPct: 25, trialDays: 0, popular: false, available: false },

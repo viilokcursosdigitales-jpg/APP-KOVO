@@ -461,6 +461,8 @@ ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_status TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_data_url TEXT;
 -- Plan de Whop contratado (mensual, 3, 6 o 12 meses)
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_plan_id TEXT;
+-- Membresía anterior cancelada al cambiar de plan (p. ej. de la prueba al anual): sus avisos se ignoran
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_previous_membership_id TEXT;
 
 CREATE TABLE IF NOT EXISTS whop_webhook_events (
   webhook_id TEXT PRIMARY KEY,

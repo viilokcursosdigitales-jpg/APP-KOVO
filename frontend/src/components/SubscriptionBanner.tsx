@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ds } from '../design-system/ds';
-import { PLAN_COPY } from '../utils/billing';
+import { PLAN_COPY, type PlanKey } from '../utils/billing';
 import { PlanPickerModal } from './PlanPickerModal';
 
 export type SubscriptionStatusPayload = {
@@ -9,6 +9,8 @@ export type SubscriptionStatusPayload = {
   trialEndsAt: string | null;
   subscriptionExpiresAt: string | null;
   canAccess: boolean;
+  /** Plan pagado actual: monthly, quarterly, semiannual o annual. */
+  currentPlan?: PlanKey | null;
 };
 
 type SubscriptionBannerProps = {
@@ -17,6 +19,7 @@ type SubscriptionBannerProps = {
 };
 
 function paymentButtonLabel(subscription: SubscriptionStatusPayload): string {
+  if (subscription.status === 'trial') return 'Pagar ahora · ver planes';
   if (subscription.status === 'active') return 'Renovar plan';
   return 'Ver planes';
 }
@@ -27,7 +30,14 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
   if (!subscription) return null;
 
   const openPayment = () => setPickerOpen(true);
-  const picker = pickerOpen ? <PlanPickerModal onClose={() => setPickerOpen(false)} /> : null;
+  const picker = pickerOpen ? (
+    <PlanPickerModal
+      onClose={() => setPickerOpen(false)}
+      inTrial={subscription.status === 'trial'}
+      trialDaysLeft={subscription.daysLeft}
+      currentPlan={subscription.currentPlan ?? null}
+    />
+  ) : null;
   /** Cuenta nueva que aún no empezó la prueba en Whop. */
   const neverStarted = !subscription.canAccess && !subscription.trialEndsAt && !subscription.subscriptionExpiresAt;
 
@@ -93,7 +103,7 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
       border = '#ef4444';
       text = '#991b1b';
     }
-    message = `Tienes ${subscription.daysLeft} días de prueba gratuita restantes`;
+    message = `Estás en tu prueba gratis: te quedan ${subscription.daysLeft} ${subscription.daysLeft === 1 ? 'día' : 'días'}. Puedes pagar ya y elegir tu plan (desde 15 USD/mes).`;
   } else if (showExpiringActive) {
     message = `Tu plan vence en ${subscription.daysLeft} días`;
   }

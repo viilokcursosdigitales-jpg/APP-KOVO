@@ -19,6 +19,7 @@
  *   WHOP_PLAN_ID_3M       opcional, plan de 3 meses (54 USD, sin prueba)
  *   WHOP_PLAN_ID_6M       opcional, plan de 6 meses (102 USD, sin prueba)
  *   WHOP_PLAN_ID_12M      opcional, plan de 12 meses (180 USD, sin prueba)
+ *   WHOP_PLAN_ID_NOW      opcional, mensual SIN prueba (20 USD/mes) para quien ya está en prueba y quiere pagar ya
  *   WHOP_WEBHOOK_SECRET   secreto del webhook (ws_…)
  *   WHOP_ACCOUNT_ID       opcional, id de la empresa en Whop (biz_…)
  *   WHOP_REDIRECT_URL     opcional, a dónde vuelve el cliente tras pagar
@@ -42,8 +43,23 @@ function planIdFor(entry) {
   return String(process.env[entry.env] || '').trim();
 }
 
+/** Mensual sin prueba: para pasar a pago en mitad de la prueba gratis. */
+function payNowMonthlyPlanId() {
+  return String(process.env.WHOP_PLAN_ID_NOW || '').trim();
+}
+
+/** Clave del plan (monthly, quarterly…) a partir del id de Whop. */
+function planKeyForPlanId(planId) {
+  const id = String(planId || '').trim();
+  if (!id) return null;
+  if (id === payNowMonthlyPlanId()) return 'monthly';
+  const hit = PLAN_CATALOG.find((p) => planIdFor(p) === id);
+  return hit ? hit.key : null;
+}
+
 /** Planes para la pantalla de precios (sin ids internos). */
 function listPlans() {
+  const hasKey = Boolean(String(process.env.WHOP_API_KEY || '').trim());
   return PLAN_CATALOG.map((p) => ({
     key: p.key,
     label: p.label,
@@ -54,7 +70,9 @@ function listPlans() {
     savingsPct: p.listPrice ? Math.round((1 - p.price / p.listPrice) * 100) : 0,
     trialDays: p.trialDays,
     popular: Boolean(p.popular),
-    available: Boolean(planIdFor(p)) && Boolean(String(process.env.WHOP_API_KEY || '').trim()),
+    available: Boolean(planIdFor(p)) && hasKey,
+    // Pagar ya estando en prueba: el mensual necesita su versión sin prueba; los demás no tienen prueba.
+    payNowAvailable: hasKey && Boolean(p.trialDays ? payNowMonthlyPlanId() : planIdFor(p)),
   }));
 }
 
@@ -62,6 +80,7 @@ function listPlans() {
 function monthsForPlanId(planId) {
   const id = String(planId || '').trim();
   if (!id) return null;
+  if (id === payNowMonthlyPlanId()) return 1;
   const hit = PLAN_CATALOG.find((p) => planIdFor(p) === id);
   return hit ? hit.months : null;
 }
@@ -99,11 +118,16 @@ async function whopRequest(method, path, body) {
  * Crea un enlace de pago de Whop para una empresa de Kovo.
  * @returns {Promise<string>} purchase_url
  */
-async function createCheckoutUrl({ organizationId, userId, email, planKey }) {
+async function createCheckoutUrl({ organizationId, userId, email, planKey, payNow = false }) {
   const entry = PLAN_CATALOG.find((p) => p.key === planKey) || PLAN_CATALOG[0];
-  const planId = planIdFor(entry);
+  // Quien ya está en prueba paga el mensual sin otra prueba gratis
+  const planId = payNow && entry.trialDays ? payNowMonthlyPlanId() : planIdFor(entry);
   if (!planId) {
-    const err = new Error(`El plan «${entry.label}» todavía no está disponible.`);
+    const err = new Error(
+      payNow && entry.trialDays
+        ? 'El pago inmediato del plan mensual todavía no está disponible. Elige un plan de 3, 6 o 12 meses, o espera a que termine tu prueba: se cobra solo.'
+        : `El plan «${entry.label}» todavía no está disponible.`,
+    );
     err.code = 'plan_not_available';
     throw err;
   }
@@ -112,6 +136,7 @@ async function createCheckoutUrl({ organizationId, userId, email, planKey }) {
     kovo_user_id: String(userId || ''),
     kovo_email: String(email || ''),
     kovo_plan: entry.key,
+    kovo_pay_now: payNow ? '1' : '0',
   };
   const base = { metadata, redirect_url: redirectUrl() };
   const accountId = String(process.env.WHOP_ACCOUNT_ID || '').trim();
@@ -223,6 +248,46 @@ const PAYMENT_EVENTS = new Set(['payment.succeeded']);
 const PAID_PERIOD_DAYS = 32; // plan mensual + margen
 const DAYS_PER_MONTH = 30.5;
 
+async function cancelWhopMembership(membershipId, mode) {
+  if (!String(process.env.WHOP_API_KEY || '').trim()) return { ok: false, status: 0 };
+  const path = `/memberships/${encodeURIComponent(membershipId)}/cancel`;
+  let r = await whopRequest('POST', path, { cancellation_mode: mode });
+  if (!r.ok && r.status !== 401 && r.status !== 403 && r.status !== 404) r = await whopRequest('POST', path);
+  return { ok: r.ok, status: r.status };
+}
+
+/**
+ * Si la empresa pagó una membresía nueva (p. ej. pasó de la prueba al plan anual), cancela la anterior en Whop
+ * para que no se cobre dos veces: en prueba, al momento; si ya estaba pagada, al final de su periodo.
+ * La anterior queda en whop_previous_membership_id y sus avisos se ignoran.
+ */
+async function supersedePreviousMembership(pool, orgId, newMembershipId) {
+  if (!newMembershipId) return null;
+  const q = await pool.query(
+    'SELECT whop_membership_id, whop_status FROM organizations WHERE id = $1',
+    [orgId],
+  );
+  const org = q.rows[0];
+  const oldId = org && org.whop_membership_id ? String(org.whop_membership_id) : null;
+  if (!oldId || oldId === String(newMembershipId)) return null;
+  const mode = String(org.whop_status || '').toLowerCase() === 'trialing' ? 'immediate' : 'at_period_end';
+  await pool.query('UPDATE organizations SET whop_previous_membership_id = $2 WHERE id = $1', [orgId, oldId]);
+  try {
+    const r = await cancelWhopMembership(oldId, mode);
+    if (!r.ok) console.error(`[whop] no se pudo cancelar la membresía anterior ${oldId} (HTTP ${r.status}); cancélala a mano en Whop`);
+    return { cancelled: oldId, mode, ok: r.ok };
+  } catch (e) {
+    console.error(`[whop] error cancelando la membresía anterior ${oldId}:`, e.message);
+    return { cancelled: oldId, mode, ok: false };
+  }
+}
+
+async function isPreviousMembership(pool, orgId, membershipId) {
+  if (!membershipId) return false;
+  const q = await pool.query('SELECT whop_previous_membership_id FROM organizations WHERE id = $1', [orgId]);
+  return Boolean(q.rows[0] && q.rows[0].whop_previous_membership_id === String(membershipId));
+}
+
 function firstPositiveNumber(...values) {
   for (const v of values) {
     const n = Number(v);
@@ -251,6 +316,10 @@ async function applyPaymentEvent(pool, type, p) {
   };
   const orgId = await resolveOrganizationId(pool, lookup);
   if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: membershipId };
+  if (await isPreviousMembership(pool, orgId, membershipId)) {
+    return { ignored: true, type, reason: 'membresía anterior (ya se cambió de plan)', membership: membershipId };
+  }
+  const switched = await supersedePreviousMembership(pool, orgId, membershipId);
   const periodEnd = membership.current_period_end ? new Date(membership.current_period_end) : null;
   const planId = (p.plan && p.plan.id) || p.plan_id || membership.plan_id || membership.variant_id || (membership.plan && membership.plan.id) || null;
   let months = monthsForPlanId(planId);
@@ -274,7 +343,7 @@ async function applyPaymentEvent(pool, type, p) {
       WHERE id = $1`,
     [orgId, until.toISOString(), membershipId ? String(membershipId) : null, planId ? String(planId) : null],
   );
-  return { orgId, type, until: until.toISOString() };
+  return { orgId, type, until: until.toISOString(), switched };
 }
 
 async function applyWhopEvent(pool, event) {
@@ -289,6 +358,9 @@ async function applyWhopEvent(pool, event) {
   if (type === 'membership.cancel_at_period_end_changed') {
     const orgId = await resolveOrganizationId(pool, m);
     if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: m.id };
+    if (await isPreviousMembership(pool, orgId, m.id)) {
+      return { ignored: true, type, reason: 'membresía anterior (ya se cambió de plan)', membership: m.id };
+    }
     const flag = m.cancel_at_period_end ? 'cancel_at_period_end' : String(m.status || 'active').toLowerCase();
     await pool.query('UPDATE organizations SET whop_status = $2 WHERE id = $1', [orgId, flag]);
     return { orgId, type, whop_status: flag };
@@ -301,12 +373,17 @@ async function applyWhopEvent(pool, event) {
   const status = String(m.status || '').toLowerCase();
   const orgId = await resolveOrganizationId(pool, m);
   if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: m.id };
+  if (await isPreviousMembership(pool, orgId, m.id)) {
+    return { ignored: true, type, reason: 'membresía anterior (ya se cambió de plan)', membership: m.id };
+  }
 
   const periodEnd = m.current_period_end || m.renewal_period_end || m.expires_at || null;
   const periodEndDate = periodEnd ? new Date(periodEnd) : null;
   const validEnd = periodEndDate && !Number.isNaN(periodEndDate.getTime()) ? periodEndDate : null;
 
   if (ACCESS_STATUSES.has(status) || (type === 'membership.activated' && !status)) {
+    // Membresía nueva ya pagada (no otra prueba) → se cancela la anterior
+    if (status !== 'trialing') await supersedePreviousMembership(pool, orgId, m.id);
     const planMonths = monthsForPlanId(membershipPlanId(m)) || 1;
     const until = validEnd || new Date(Date.now() + Math.ceil(planMonths * DAYS_PER_MONTH) * 86400000);
     await pool.query(
@@ -351,6 +428,7 @@ async function applyWhopEvent(pool, event) {
 module.exports = {
   PLAN_CATALOG,
   listPlans,
+  planKeyForPlanId,
   monthsForPlanId,
   whopConfigured,
   createCheckoutUrl,

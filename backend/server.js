@@ -862,7 +862,7 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     return buildSubscriptionBypassAccess();
   }
   const { rows } = await pool.query(
-    `SELECT trial_started_at, subscription_status, subscription_expires_at
+    `SELECT trial_started_at, subscription_status, subscription_expires_at, whop_status, whop_plan_id
      FROM organizations
      WHERE id = $1`,
     [organizationId],
@@ -870,7 +870,7 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
   const org = rows[0] || {};
   const now = new Date();
   const trialStartedAt = org.trial_started_at ? new Date(org.trial_started_at) : null;
-  const trialEndsAt = trialStartedAt ? addUtcDays(trialStartedAt, TRIAL_DAYS) : null;
+  let trialEndsAt = trialStartedAt ? addUtcDays(trialStartedAt, TRIAL_DAYS) : null;
   const subscriptionExpiresAt = org.subscription_expires_at ? new Date(org.subscription_expires_at) : null;
 
   const hasActiveSubscription =
@@ -879,10 +879,16 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     !Number.isNaN(subscriptionExpiresAt.getTime()) &&
     subscriptionExpiresAt > now;
   const hasActiveTrial = trialEndsAt instanceof Date && !Number.isNaN(trialEndsAt.getTime()) && trialEndsAt > now;
+  // Prueba gratis de Whop (3 días con tarjeta): da acceso, pero aún no ha pagado
+  const inWhopTrial = hasActiveSubscription && String(org.whop_status || '').toLowerCase() === 'trialing';
 
   let status = 'expired';
   let daysLeft = 0;
-  if (hasActiveSubscription) {
+  if (inWhopTrial) {
+    status = 'trial';
+    trialEndsAt = subscriptionExpiresAt;
+    daysLeft = daysLeftUntil(subscriptionExpiresAt, now);
+  } else if (hasActiveSubscription) {
     status = 'active';
     daysLeft = daysLeftUntil(subscriptionExpiresAt, now);
   } else if (hasActiveTrial) {
@@ -896,6 +902,8 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     trialEndsAt: trialEndsAt ? trialEndsAt.toISOString() : null,
     subscriptionExpiresAt: subscriptionExpiresAt ? subscriptionExpiresAt.toISOString() : null,
     canAccess: hasActiveSubscription || hasActiveTrial,
+    /** Plan pagado actual (monthly, quarterly…); null en prueba o sin plan. */
+    currentPlan: status === 'active' ? whopBilling.planKeyForPlanId(org.whop_plan_id) : null,
   };
 }
 
@@ -8232,11 +8240,17 @@ app.post('/api/billing/checkout', verifyToken, async (req, res) => {
     }
     const orgId = req.user && req.user.organizationId;
     if (!orgId) return res.status(400).json({ error: 'Tu usuario no tiene empresa asociada.' });
+    // En prueba gratis de Whop o con un plan vigente: paga ya, sin otra prueba gratis.
+    // Al cobrarse el plan nuevo se cancela la membresía anterior (ver whopBilling.supersedePreviousMembership).
+    const st = await pool.query('SELECT whop_status FROM organizations WHERE id = $1', [orgId]);
+    const whopStatus = String((st.rows[0] && st.rows[0].whop_status) || '').toLowerCase();
+    const inWhopTrial = ['trialing', 'active', 'completed', 'past_due', 'cancel_at_period_end'].includes(whopStatus);
     const url = await whopBilling.createCheckoutUrl({
       organizationId: orgId,
       userId: req.user.userId,
       email: req.user.email,
       planKey: String((req.body && req.body.plan) || 'monthly'),
+      payNow: inWhopTrial,
     });
     res.json({ url });
   } catch (e) {
