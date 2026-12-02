@@ -1,39 +1,46 @@
-import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  IconBrandMeta,
-  IconCalculator,
-  IconBrandWhatsapp,
-  IconChartBar,
-  IconCheck,
-  IconQuote,
-  IconTruck,
-} from '@tabler/icons-react';
+import { IconArrowRight, IconCheck, IconChevronDown, IconQuote, IconShieldCheck } from '@tabler/icons-react';
 import { postLoginPath } from '../appModules';
 import { useAuth, type SessionPayload } from '../auth/AuthContext';
 import { apiUrl } from '../auth/api';
-import { alpha, ds } from '../design-system/ds';
+import { ds } from '../design-system/ds';
+import { PublicHeader } from '../components/PublicHeader';
 import { PublicPricing } from '../components/PublicPricing';
-import { labelStyle } from './authStyles';
+import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } from '../components/SignupBlocks';
 
-/** Paleta landing auth KOVO */
-const AL = {
-  kovoDark: '#26215C',
-  purpleMid: '#534AB7',
-  purpleLight: '#7F77DD',
-  purpleText: '#AFA9EC',
-  purpleCard: '#3C3489',
-  green: '#1D9E75',
-  greenDark: '#0F6E56',
-  coral: '#D85A30',
-  coralDark: '#993C1D',
-  amber: '#BA7517',
-  amberDark: '#854F0B',
-  blue: '#185FA5',
-  pink: '#993556',
-  grayBg: '#F1EFE8',
-  grayBorder: '#D3D1C7',
+/** Marca Kovo en la web pública (igual que la página de inicio). */
+const K = {
+  blue: '#1d5bd8',
+  blueDark: '#0f3fa8',
+  ink: '#1f2329',
+  muted: '#5b6270',
+  line: '#e3e8f2',
+  green: '#12a150',
+  greenBg: '#e8f8ef',
 } as const;
+
+const CSS = `
+  @keyframes kovoAuthSpin { to { transform: rotate(360deg); } }
+  .ra-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    grid-template-areas: "head form" "extra form";
+    column-gap: 48px;
+    row-gap: 26px;
+    align-items: start;
+  }
+  .ra-head { grid-area: head; }
+  .ra-form { grid-area: form; }
+  .ra-extra { grid-area: extra; min-width: 0; }
+  @media (max-width: 980px) {
+    .ra-hero { grid-template-columns: 1fr; grid-template-areas: "head" "form" "extra"; }
+  }
+  @media (max-width: 600px) { .ra-bullets { display: none !important; } }
+  .ra-input:focus { outline: none; border-color: ${K.blue}; box-shadow: 0 0 0 3px rgba(29,91,216,0.15); }
+  .ra-cta { transition: transform .15s ease, box-shadow .15s ease; }
+  .ra-cta:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(29,91,216,0.35); }
+`;
 
 function Spinner() {
   return (
@@ -57,32 +64,116 @@ function parseModuleAccessFromLoginBody(data: Record<string, unknown>): string[]
   return null;
 }
 
+const labelSt: CSSProperties = { display: 'block', fontWeight: 600, color: K.ink, fontSize: 13, marginTop: 14 };
 const inputBase: CSSProperties = {
   width: '100%',
   boxSizing: 'border-box',
-  padding: '10px 12px',
-  borderRadius: 10,
-  border: `1px solid ${AL.grayBorder}`,
-  fontSize: 14,
-  color: AL.kovoDark,
+  marginTop: 6,
+  padding: '12px 14px',
+  borderRadius: 12,
+  border: `1px solid ${K.line}`,
+  fontSize: 15,
+  color: K.ink,
   background: '#fff',
+  fontFamily: 'inherit',
 };
-
 const primaryCta: CSSProperties = {
   width: '100%',
-  padding: '14px 18px',
-  borderRadius: 10,
+  marginTop: 20,
+  padding: '16px 18px',
+  borderRadius: 14,
   border: 'none',
-  background: AL.purpleLight,
+  background: `linear-gradient(90deg, ${K.blue}, #3b7bff)`,
   color: '#fff',
-  fontWeight: 700,
-  fontSize: 15,
+  fontWeight: 800,
+  fontSize: 16,
   cursor: 'pointer',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
   gap: 8,
+  boxShadow: '0 8px 20px rgba(29,91,216,0.28)',
+  fontFamily: 'inherit',
 };
+const sectionTitle: CSSProperties = {
+  textAlign: 'center',
+  margin: '0 0 10px',
+  fontSize: 'clamp(26px, 3.4vw, 38px)',
+  fontWeight: 800,
+  letterSpacing: '-0.02em',
+  color: K.ink,
+};
+const sectionLead: CSSProperties = { textAlign: 'center', margin: '0 auto 40px', fontSize: 17, color: K.muted, maxWidth: 640, lineHeight: 1.55 };
+const eyebrow: CSSProperties = {
+  textAlign: 'center',
+  fontSize: 13,
+  fontWeight: 800,
+  letterSpacing: 1.2,
+  color: K.blue,
+  textTransform: 'uppercase',
+  marginBottom: 10,
+};
+const alertBox = (bg: string, color: string): CSSProperties => ({
+  margin: '10px 0 4px',
+  padding: '12px 14px',
+  borderRadius: 12,
+  background: bg,
+  color,
+  fontSize: 14,
+  lineHeight: 1.45,
+});
+
+const FAQ = [
+  {
+    q: '¿Tengo que saber de tecnología?',
+    a: 'No. Conectas tus cuentas con unos clics, igual que cuando inicias sesión en una app. Si te trabas, te ayudamos por chat en español.',
+  },
+  {
+    q: '¿Cuándo me cobran?',
+    a: 'Hoy no. Pones tu tarjeta para activar los 3 días gratis. Si no cancelas, el día 4 se cobran 20 USD y se renueva cada mes. Si prefieres, pagas 3, 6 o 12 meses por adelantado y ahorras.',
+  },
+  {
+    q: '¿Puedo cancelar?',
+    a: 'Sí, cuando quieras y sin permanencia. Si cancelas en la prueba no pagas nada; si ya pagaste, mantienes el acceso hasta el final de ese periodo.',
+  },
+  {
+    q: '¿Kovo toca mis anuncios o mis pedidos?',
+    a: 'No. Kovo solo lee tus datos para mostrarte los números. No envía mensajes, no cambia pedidos y tus claves se guardan cifradas.',
+  },
+];
+
+function FaqItem({ q, a }: { q: string; a: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #eef0f3' }}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        style={{
+          width: '100%',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12,
+          padding: '18px 22px',
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          fontSize: 16,
+          fontWeight: 700,
+          color: K.ink,
+          textAlign: 'left',
+          fontFamily: 'inherit',
+        }}
+      >
+        {q}
+        <IconChevronDown size={20} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .2s', flexShrink: 0 }} />
+      </button>
+      {open ? <div style={{ padding: '0 22px 18px', fontSize: 15, lineHeight: 1.6, color: K.muted }}>{a}</div> : null}
+    </div>
+  );
+}
 
 type TabMode = 'register' | 'login';
 
@@ -148,10 +239,7 @@ export default function AuthLandingPage() {
         module_access: modAccess,
       };
       login(data.token, session);
-      navigate(
-        postLoginPath(modAccess, typeof state?.from === 'string' ? state.from : undefined),
-        { replace: true },
-      );
+      navigate(postLoginPath(modAccess, typeof state?.from === 'string' ? state.from : undefined), { replace: true });
     } catch {
       setLoginError('Error de red. Comprueba que el servidor esté en marcha.');
     } finally {
@@ -203,810 +291,450 @@ export default function AuthLandingPage() {
   }
 
   function scrollToForm() {
-    const runScroll = () =>
-      document.getElementById('kovo-auth-form-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (pathname !== '/register') {
-      navigate('/register');
-      window.setTimeout(runScroll, 80);
-    } else {
-      runScroll();
-    }
+    document.getElementById('kovo-auth-form-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  const pillStyle: CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    padding: '6px 12px',
-    borderRadius: 999,
-    fontSize: 12,
-    fontWeight: 600,
-    background: `${AL.grayBg}`,
-    color: AL.kovoDark,
-    border: `1px solid ${AL.grayBorder}`,
-  };
+  const isRegister = mode === 'register';
 
-  const features = useMemo(
-    () => [
-      {
-        icon: <IconBrandMeta size={22} stroke={1.6} />,
-        title: 'Meta Ads + Shopify conectados',
-        desc: 'Une tu inversión publicitaria con las ventas reales de tu tienda.',
-      },
-      {
-        icon: <IconBrandWhatsapp size={22} stroke={1.6} />,
-        title: 'Embudo de tus redes sociales con Pancake',
-        desc: 'WhatsApp, Facebook, Instagram y TikTok: de la conversación al pedido entregado.',
-      },
-      {
-        icon: <IconChartBar size={22} stroke={1.6} />,
-        title: 'ROAS real por producto',
-        desc: 'Ve qué SKU paga el anuncio y cuál solo gasta presupuesto.',
-      },
-      {
-        icon: <IconTruck size={22} stroke={1.6} />,
-        title: 'Logística Dropi en segundos',
-        desc: 'Sube tu export y obtén efectividad y resultados sin Excel.',
-      },
-      {
-        icon: <IconCalculator size={22} stroke={1.6} />,
-        title: 'Calculadora COD inteligente',
-        desc: 'Simula ganancia neta antes de lanzar precio o campaña.',
-      },
-    ],
-    [],
-  );
+  const tabStyle = (active: boolean): CSSProperties => ({
+    flex: 1,
+    textAlign: 'center',
+    padding: '11px 14px',
+    borderRadius: 10,
+    fontWeight: 700,
+    fontSize: 14,
+    textDecoration: 'none',
+    color: active ? K.ink : K.muted,
+    background: active ? '#fff' : 'transparent',
+    boxShadow: active ? '0 1px 4px rgba(17,24,39,0.08)' : 'none',
+  });
 
   return (
-    <div className="kovo-auth-landing">
-      <style>{`
-        @keyframes kovoAuthSpin { to { transform: rotate(360deg); } }
-        .auth-hero-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          min-height: min(920px, auto);
-        }
-        @media (max-width: 960px) {
-          .auth-hero-grid { grid-template-columns: 1fr; }
-          .auth-hero-form-col {
-            border-left: none !important;
-            border-top: 1px solid ${AL.grayBorder};
-          }
-        }
-        .auth-modules-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 20px;
-          max-width: 1200px;
-          margin: 0 auto;
-          padding: 0 20px 64px;
-        }
-        @media (max-width: 1024px) {
-          .auth-modules-grid { grid-template-columns: 1fr; }
-        }
-      `}</style>
+    <div style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", color: K.ink, background: '#fff' }}>
+      <style>{CSS}</style>
+      <SignupBlocksStyles />
+      <PublicHeader />
 
-      {/* —— Hero —— */}
-      <section className="auth-hero-grid" style={{ width: '100%' }}>
-        {/* Izquierda */}
-        <div
-          style={{
-            background: AL.kovoDark,
-            color: '#fff',
-            padding: 'clamp(32px, 5vw, 56px)',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            gap: 24,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                background: AL.purpleLight,
-                display: 'grid',
-                placeItems: 'center',
-                color: '#fff',
-                fontWeight: 800,
-                fontSize: 18,
-              }}
-            >
-              K
-            </div>
-            <span style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em' }}>KOVO</span>
-          </div>
-
-          <div
-            style={{
-              alignSelf: 'flex-start',
-              padding: '6px 14px',
-              borderRadius: 999,
-              background: AL.purpleCard,
-              color: AL.purpleText,
-              fontSize: 12,
-              fontWeight: 600,
-            }}
-          >
-            Panel todo en uno para ecommerce
-          </div>
-
-          <h1 style={{ margin: 0, fontSize: 'clamp(26px, 4vw, 38px)', fontWeight: 800, lineHeight: 1.15, maxWidth: 520 }}>
-            Deja de adivinar. Empieza a ganar con datos.
-          </h1>
-          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.55, color: AL.purpleText, maxWidth: 480 }}>
-            Centraliza Meta, Shopify, Pancake y tu operación en un solo lugar. Menos planillas, más decisiones que facturan.
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {features.map((f) => (
-              <div key={f.title} style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                <div
-                  style={{
-                    flexShrink: 0,
-                    width: 40,
-                    height: 40,
-                    borderRadius: 10,
-                    background: AL.purpleCard,
-                    display: 'grid',
-                    placeItems: 'center',
-                    color: AL.purpleLight,
-                  }}
-                >
-                  {f.icon}
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{f.title}</div>
-                  <div style={{ fontSize: 13, color: AL.purpleText, lineHeight: 1.5 }}>{f.desc}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div
-            style={{
-              marginTop: 8,
-              padding: '20px 22px',
-              borderRadius: 14,
-              background: AL.purpleCard,
-              border: `1px solid ${AL.purpleMid}55`,
-            }}
-          >
-            <IconQuote size={22} color={AL.purpleLight} style={{ marginBottom: 10, opacity: 0.9 }} />
-            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: '#fff' }}>
-              &ldquo;Antes tardaba 2 horas exportando datos. Ahora entro a KOVO y en 30 segundos sé qué campaña está
-              funcionando.&rdquo;
-            </p>
-            <p style={{ margin: '14px 0 0', fontSize: 13, color: AL.purpleText }}>
-              — Luis Viloria, Kindiu · Tienda de ropa infantil
-            </p>
-          </div>
-        </div>
-
-        {/* Derecha — formulario */}
-        <div
-          id="kovo-auth-form-anchor"
-          className="auth-hero-form-col"
-          style={{
-            background: '#fff',
-            padding: 'clamp(28px, 4vw, 48px)',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            borderLeft: `1px solid ${AL.grayBorder}`,
-          }}
-        >
-          <h2 style={{ margin: '0 0 8px', fontSize: 26, fontWeight: 800, color: AL.kovoDark }}>Empieza gratis hoy</h2>
-          <p style={{ margin: '0 0 20px', fontSize: 15, color: '#5c5a72' }}>
-            3 días gratis con acceso completo · luego 20 USD/mes por empresa, o desde 15 USD/mes pagando por adelantado
-          </p>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}>
-            {['3 días gratis', 'Desde 15 USD/mes', 'Usuarios ilimitados', 'Cancela cuando quieras'].map((t) => (
-              <span key={t} style={pillStyle}>
-                <IconCheck size={14} stroke={2.5} style={{ marginRight: 6, color: AL.green }} />
-                {t}
-              </span>
-            ))}
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              marginBottom: 20,
-              borderRadius: 12,
-              padding: 4,
-              background: AL.grayBg,
-              border: `1px solid ${AL.grayBorder}`,
-            }}
-          >
-            <Link
-              to="/register"
-              style={{
-                flex: 1,
-                textAlign: 'center',
-                padding: '12px 16px',
-                borderRadius: 10,
-                fontWeight: 700,
-                fontSize: 14,
-                textDecoration: 'none',
-                color: mode === 'register' ? AL.kovoDark : '#6b6980',
-                background: mode === 'register' ? '#fff' : 'transparent',
-                boxShadow: mode === 'register' ? '0 1px 4px rgba(38,33,92,0.08)' : 'none',
-              }}
-            >
-              Crear cuenta
-            </Link>
-            <Link
-              to="/login"
-              style={{
-                flex: 1,
-                textAlign: 'center',
-                padding: '12px 16px',
-                borderRadius: 10,
-                fontWeight: 700,
-                fontSize: 14,
-                textDecoration: 'none',
-                color: mode === 'login' ? AL.kovoDark : '#6b6980',
-                background: mode === 'login' ? '#fff' : 'transparent',
-                boxShadow: mode === 'login' ? '0 1px 4px rgba(38,33,92,0.08)' : 'none',
-              }}
-            >
-              Iniciar sesión
-            </Link>
-          </div>
-
-          {registered && mode === 'login' && (
-            <div
-              style={{
-                marginBottom: 16,
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: alpha.brand12,
-                color: ds.brand,
-                fontSize: 13,
-                border: `1px solid ${AL.grayBorder}`,
-              }}
-            >
-              Cuenta creada. Entra con tu email y contraseña y activa tu prueba gratis de 3 días (se pide tarjeta; no se cobra hasta el día 4).
-            </div>
-          )}
-
-          {mode === 'register' ? (
-            <>
-              {regSuccess && (
-                <div
-                  style={{
-                    marginBottom: 16,
-                    padding: '12px 14px',
-                    borderRadius: 10,
-                    background: `${AL.green}18`,
-                    color: AL.greenDark,
-                    fontSize: 13,
-                    border: `1px solid ${AL.grayBorder}`,
-                  }}
-                >
-                  ¡Cuenta creada! Redirigiendo al inicio de sesión…
-                </div>
-              )}
-              {regError && (
-                <div
-                  style={{
-                    marginBottom: 16,
-                    padding: '12px 14px',
-                    borderRadius: 10,
-                    background: ds.dangerBg,
-                    color: ds.dangerText,
-                    fontSize: 13,
-                    border: `1px solid ${AL.grayBorder}`,
-                  }}
-                >
-                  {regError}
-                </div>
-              )}
-              <form onSubmit={handleRegister}>
-                <label style={{ ...labelStyle, color: AL.kovoDark }}>
-                  Nombre completo
-                  <input
-                    type="text"
-                    autoComplete="name"
-                    required
-                    minLength={2}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    style={{ ...inputBase, marginTop: 8 }}
-                  />
-                </label>
-                <label style={{ ...labelStyle, color: AL.kovoDark, marginTop: 14 }}>
-                  Correo electrónico
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    style={{ ...inputBase, marginTop: 8 }}
-                  />
-                </label>
-                <label style={{ ...labelStyle, color: AL.kovoDark, marginTop: 14 }}>
-                  Nombre de tu tienda
-                  <input
-                    type="text"
-                    autoComplete="organization"
-                    required
-                    minLength={2}
-                    value={organizationName}
-                    onChange={(e) => setOrganizationName(e.target.value)}
-                    placeholder="Ej. Mi tienda online"
-                    style={{ ...inputBase, marginTop: 8 }}
-                  />
-                </label>
-                <label style={{ ...labelStyle, color: AL.kovoDark, marginTop: 14 }}>
-                  Contraseña
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                    minLength={8}
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    style={{ ...inputBase, marginTop: 8 }}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={regLoading || regSuccess}
-                  style={{
-                    ...primaryCta,
-                    marginTop: 22,
-                    opacity: regLoading || regSuccess ? 0.88 : 1,
-                    cursor: regLoading || regSuccess ? 'wait' : 'pointer',
-                  }}
-                >
-                  {regLoading ? (
-                    <>
-                      <Spinner />
-                      Creando cuenta…
-                    </>
-                  ) : (
-                    <>Crear cuenta — 3 días gratis →</>
-                  )}
-                </button>
-              </form>
-            </>
-          ) : (
-            <>
-              {loginError && (
-                <div
-                  style={{
-                    marginBottom: 16,
-                    padding: '12px 14px',
-                    borderRadius: 10,
-                    background: ds.dangerBg,
-                    color: ds.dangerText,
-                    fontSize: 13,
-                    border: `1px solid ${AL.grayBorder}`,
-                  }}
-                >
-                  {loginError}
-                </div>
-              )}
-              <form onSubmit={handleLogin}>
-                <label style={{ ...labelStyle, color: AL.kovoDark }}>
-                  Correo electrónico
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    style={{ ...inputBase, marginTop: 8 }}
-                  />
-                </label>
-                <label style={{ ...labelStyle, color: AL.kovoDark, marginTop: 14 }}>
-                  Contraseña
-                  <div style={{ position: 'relative', marginTop: 8 }}>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      style={{ ...inputBase, marginTop: 0, paddingRight: 44 }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                      style={{
-                        position: 'absolute',
-                        right: 10,
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        border: 'none',
-                        background: 'transparent',
-                        cursor: 'pointer',
-                        fontSize: 16,
-                        color: '#6b6980',
-                      }}
-                    >
-                      👁
-                    </button>
-                  </div>
-                </label>
-                <div style={{ marginTop: 8, textAlign: 'right' }}>
-                  <Link
-                    to="/forgot-password"
-                    style={{ fontSize: 13, fontWeight: 600, color: AL.purpleMid, textDecoration: 'none' }}
-                  >
-                    ¿Olvidaste tu contraseña?
-                  </Link>
-                </div>
-                <button
-                  type="submit"
-                  disabled={loginLoading}
-                  style={{
-                    ...primaryCta,
-                    marginTop: 18,
-                    opacity: loginLoading ? 0.88 : 1,
-                    cursor: loginLoading ? 'wait' : 'pointer',
-                  }}
-                >
-                  {loginLoading ? (
-                    <>
-                      <Spinner />
-                      Iniciando sesión…
-                    </>
-                  ) : (
-                    <>Iniciar sesión →</>
-                  )}
-                </button>
-              </form>
-            </>
-          )}
-
-          <div
-            style={{
-              marginTop: 22,
-              padding: '14px 16px',
-              borderRadius: 12,
-              background: `${AL.green}15`,
-              border: `1px solid ${AL.green}44`,
-              fontSize: 13,
-              lineHeight: 1.5,
-              color: AL.greenDark,
-            }}
-          >
-            <strong style={{ display: 'block', marginBottom: 6 }}>Garantía total</strong>
-            Si KOVO no te ahorra tiempo en la primera semana, te ayudamos sin costo adicional.
-          </div>
-
-          <p style={{ margin: '20px 0 0', fontSize: 12, lineHeight: 1.55, color: '#6b6980' }}>
-            Al continuar aceptas nuestros{' '}
-            <Link to="/privacy" style={{ color: AL.purpleMid, fontWeight: 600 }}>
-              términos de uso
-            </Link>{' '}
-            y la{' '}
-            <Link to="/privacy" style={{ color: AL.purpleMid, fontWeight: 600 }}>
-              política de privacidad
-            </Link>
-            .
-          </p>
-          <p style={{ margin: '12px 0 0', fontSize: 12 }}>
-            <Link to="/" style={{ color: '#6b6980', fontWeight: 500, textDecoration: 'none' }}>
-              ← Volver al inicio
-            </Link>
-          </p>
-        </div>
-      </section>
-
-      {/* —— Módulos —— */}
-      <section style={{ background: AL.grayBg, padding: '56px 0 16px' }}>
-        <h2
-          style={{
-            textAlign: 'center',
-            margin: '0 auto 40px',
-            fontSize: 'clamp(22px, 3vw, 30px)',
-            fontWeight: 800,
-            color: AL.kovoDark,
-            maxWidth: 720,
-            padding: '0 20px',
-            lineHeight: 1.25,
-          }}
-        >
-          Cada módulo resuelve un dolor real de tu negocio
-        </h2>
-
-        <div className="auth-modules-grid">
-          <ModuleCardMeta />
-          <ModuleCardProduct />
-          <ModuleCardCod />
-          <ModuleCardDropi />
-          <ModuleCardGanancia />
-          <ModuleCardEstrategia />
-        </div>
-      </section>
-
-      {/* —— Planes —— */}
-      <section style={{ background: 'linear-gradient(180deg, #eef4ff 0%, #f7faff 100%)', padding: 'clamp(48px, 7vw, 72px) 20px' }}>
-        <PublicPricing />
-      </section>
-
-      {/* —— CTA final —— */}
+      {/* —— Hero + formulario —— */}
       <section
         style={{
-          background: AL.kovoDark,
-          color: '#fff',
-          padding: 'clamp(48px, 8vw, 80px) 24px',
-          textAlign: 'center',
+          background: 'linear-gradient(120deg, #e3fbf3 0%, #e8f2ff 55%, #f4f8ff 100%)',
+          padding: 'clamp(28px, 5vw, 64px) 20px clamp(40px, 6vw, 72px)',
         }}
       >
-        <h2 style={{ margin: '0 auto 16px', fontSize: 'clamp(24px, 3.5vw, 34px)', fontWeight: 800, maxWidth: 640 }}>
-          Tu competencia ya está tomando mejores decisiones
-        </h2>
-        <p
-          style={{
-            margin: '0 auto 28px',
-            fontSize: 16,
-            lineHeight: 1.6,
-            color: AL.purpleText,
-            maxWidth: 560,
-          }}
-        >
-          Cada día sin datos claros es dinero que se va. Únete a los dueños de tienda que usan KOVO para crecer con
-          intención — no con suerte.
-        </p>
-        <button
-          type="button"
-          onClick={scrollToForm}
-          style={{
-            padding: '16px 36px',
-            borderRadius: 12,
-            border: 'none',
-            background: AL.purpleLight,
-            color: '#fff',
-            fontWeight: 800,
-            fontSize: 16,
-            cursor: 'pointer',
-            marginBottom: 22,
-          }}
-        >
-          Empezar gratis ahora →
-        </button>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-          {['3 días gratis', 'Desde 15 USD/mes por empresa', 'Configuración 5 min', 'Soporte en español'].map((t) => (
-            <span key={t} style={{ ...pillStyle, background: AL.purpleCard, color: AL.purpleText, border: 'none' }}>
-              {t}
+        <div className="ra-hero" style={{ maxWidth: 1200, margin: '0 auto' }}>
+          <div className="ra-head">
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '6px 14px',
+                borderRadius: 999,
+                background: '#fff',
+                fontSize: 14,
+                fontWeight: 600,
+                boxShadow: '0 4px 14px rgba(17,24,39,0.06)',
+              }}
+            >
+              <span style={{ width: 8, height: 8, borderRadius: 999, background: K.green }} />
+              {isRegister ? 'Para tiendas que venden con anuncios y por WhatsApp' : 'Tu panel de ventas te espera'}
             </span>
-          ))}
+            <h1 style={{ margin: '18px 0 14px', fontSize: 'clamp(32px, 4.6vw, 54px)', lineHeight: 1.08, fontWeight: 800, letterSpacing: '-0.03em' }}>
+              {isRegister ? (
+                <>
+                  Descubre qué anuncio{' '}
+                  <span style={{ background: 'linear-gradient(90deg, #12a150, #1d5bd8)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+                    te deja dinero
+                  </span>{' '}
+                  y cuál te lo quita
+                </>
+              ) : (
+                <>
+                  Bienvenido de nuevo a <span style={{ color: K.blue }}>Kovo</span>
+                </>
+              )}
+            </h1>
+            <p style={{ margin: '0 0 18px', fontSize: 'clamp(17px, 1.6vw, 19px)', lineHeight: 1.55, color: K.muted, maxWidth: 560 }}>
+              {isRegister
+                ? 'Kovo junta tu tienda, tus anuncios y tus chats en una sola pantalla. Ves cuánto ganaste de verdad, pedido por pedido, sin hojas de cálculo.'
+                : 'Entra para ver tus anuncios, pedidos y entregas en un solo lugar.'}
+            </p>
+            {isRegister ? (
+              <div className="ra-bullets" style={{ display: 'grid', gap: 10 }}>
+                {[
+                  'Ves el gasto, los mensajes, los pedidos y las entregas de cada anuncio',
+                  'Sabes qué producto te deja ganancia y cuál solo gasta',
+                  'Lo conectas en 5 minutos, sin saber de tecnología',
+                ].map((t) => (
+                  <div key={t} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 16, fontWeight: 600 }}>
+                    <span style={{ width: 24, height: 24, borderRadius: 999, background: K.greenBg, color: K.green, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                      <IconCheck size={15} stroke={3} />
+                    </span>
+                    {t}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Formulario */}
+          <div className="ra-form" id="kovo-auth-form-anchor" style={{ scrollMarginTop: 80 }}>
+            <div
+              style={{
+                background: '#fff',
+                borderRadius: 24,
+                padding: 'clamp(22px, 3vw, 32px)',
+                boxShadow: '0 24px 60px rgba(29,91,216,0.16)',
+                border: '1px solid #eef0f3',
+              }}
+            >
+              <div style={{ display: 'flex', marginBottom: 20, borderRadius: 12, padding: 4, background: '#f1f4f9' }}>
+                <Link to="/register" style={tabStyle(isRegister)}>
+                  Crear cuenta
+                </Link>
+                <Link to="/login" style={tabStyle(!isRegister)}>
+                  Iniciar sesión
+                </Link>
+              </div>
+
+              {isRegister ? (
+                <>
+                  <h2 style={{ margin: '0 0 4px', fontSize: 24, fontWeight: 800 }}>Prueba Kovo 3 días gratis</h2>
+                  <p style={{ margin: '0 0 6px', fontSize: 14, color: K.muted, lineHeight: 1.5 }}>
+                    <b style={{ color: K.green }}>Hoy no pagas nada.</b> Después, 20 USD/mes por empresa (o desde 15 USD/mes pagando por adelantado).
+                  </p>
+
+                  {regSuccess && <div style={alertBox(K.greenBg, '#0f6e3a')}>¡Cuenta creada! Te llevamos a iniciar sesión…</div>}
+                  {regError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{regError}</div>}
+
+                  <form onSubmit={handleRegister}>
+                    <label style={labelSt}>
+                      Tu nombre
+                      <input
+                        className="ra-input"
+                        type="text"
+                        autoComplete="name"
+                        required
+                        minLength={2}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Ej. Laura Gómez"
+                        style={inputBase}
+                      />
+                    </label>
+                    <label style={labelSt}>
+                      Correo electrónico
+                      <input
+                        className="ra-input"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        placeholder="tu@correo.com"
+                        style={inputBase}
+                      />
+                    </label>
+                    <label style={labelSt}>
+                      Nombre de tu tienda
+                      <input
+                        className="ra-input"
+                        type="text"
+                        autoComplete="organization"
+                        required
+                        minLength={2}
+                        value={organizationName}
+                        onChange={(e) => setOrganizationName(e.target.value)}
+                        placeholder="Ej. Mi tienda online"
+                        style={inputBase}
+                      />
+                    </label>
+                    <label style={labelSt}>
+                      Contraseña
+                      <input
+                        className="ra-input"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder="Mínimo 8 caracteres"
+                        style={inputBase}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="ra-cta"
+                      disabled={regLoading || regSuccess}
+                      style={{ ...primaryCta, opacity: regLoading || regSuccess ? 0.88 : 1, cursor: regLoading || regSuccess ? 'wait' : 'pointer' }}
+                    >
+                      {regLoading ? (
+                        <>
+                          <Spinner />
+                          Creando cuenta…
+                        </>
+                      ) : (
+                        <>
+                          Empezar mis 3 días gratis <IconArrowRight size={18} stroke={2.6} />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', justifyContent: 'center', marginTop: 12, fontSize: 13, color: K.muted }}>
+                    {['Sin permanencia', 'Cancelas con un clic', 'Soporte en español'].map((t) => (
+                      <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <IconCheck size={14} stroke={3} color={K.green} />
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h2 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 800 }}>Inicia sesión</h2>
+                  {registered && (
+                    <div style={alertBox('#e8f0fe', K.blueDark)}>
+                      Cuenta creada. Entra con tu correo y contraseña y activa tus 3 días gratis (se pide tarjeta; no se cobra hasta el día 4).
+                    </div>
+                  )}
+                  {loginError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{loginError}</div>}
+                  <form onSubmit={handleLogin}>
+                    <label style={labelSt}>
+                      Correo electrónico
+                      <input
+                        className="ra-input"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        style={inputBase}
+                      />
+                    </label>
+                    <label style={labelSt}>
+                      Contraseña
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          className="ra-input"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          required
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          style={{ ...inputBase, paddingRight: 46 }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                          style={{
+                            position: 'absolute',
+                            right: 10,
+                            top: '50%',
+                            transform: 'translateY(-40%)',
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                            fontSize: 16,
+                            color: K.muted,
+                          }}
+                        >
+                          👁
+                        </button>
+                      </div>
+                    </label>
+                    <div style={{ marginTop: 10, textAlign: 'right' }}>
+                      <Link to="/forgot-password" style={{ fontSize: 13, fontWeight: 600, color: K.blue, textDecoration: 'none' }}>
+                        ¿Olvidaste tu contraseña?
+                      </Link>
+                    </div>
+                    <button
+                      type="submit"
+                      className="ra-cta"
+                      disabled={loginLoading}
+                      style={{ ...primaryCta, marginTop: 16, opacity: loginLoading ? 0.88 : 1, cursor: loginLoading ? 'wait' : 'pointer' }}
+                    >
+                      {loginLoading ? (
+                        <>
+                          <Spinner />
+                          Iniciando sesión…
+                        </>
+                      ) : (
+                        <>
+                          Entrar a Kovo <IconArrowRight size={18} stroke={2.6} />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                  <p style={{ margin: '16px 0 0', fontSize: 14, color: K.muted, textAlign: 'center' }}>
+                    ¿Aún no tienes cuenta?{' '}
+                    <Link to="/register" style={{ color: K.blue, fontWeight: 700 }}>
+                      Pruébalo 3 días gratis
+                    </Link>
+                  </p>
+                </>
+              )}
+
+              <p style={{ margin: '18px 0 0', fontSize: 12, lineHeight: 1.55, color: K.muted, textAlign: 'center' }}>
+                Al continuar aceptas nuestros{' '}
+                <Link to="/privacy" style={{ color: K.blue, fontWeight: 600 }}>
+                  términos de uso
+                </Link>{' '}
+                y la{' '}
+                <Link to="/privacy" style={{ color: K.blue, fontWeight: 600 }}>
+                  política de privacidad
+                </Link>
+                .
+              </p>
+            </div>
+
+            {isRegister ? (
+              <div
+                style={{
+                  marginTop: 16,
+                  display: 'flex',
+                  gap: 12,
+                  alignItems: 'flex-start',
+                  padding: '14px 16px',
+                  borderRadius: 16,
+                  background: 'rgba(255,255,255,0.75)',
+                  border: '1px solid #e3f1e8',
+                }}
+              >
+                <IconShieldCheck size={26} color={K.green} style={{ flexShrink: 0 }} />
+                <div style={{ fontSize: 14, lineHeight: 1.5, color: K.ink }}>
+                  <b>Garantía total:</b> si Kovo no te ahorra tiempo en la primera semana, te ayudamos a configurarlo sin costo adicional.
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Animación + logos */}
+          <div className="ra-extra">
+            <div
+              style={{
+                background: 'rgba(255,255,255,0.7)',
+                borderRadius: 22,
+                padding: '20px 14px 16px',
+                border: '1px solid rgba(29,91,216,0.1)',
+              }}
+            >
+              <div style={{ fontSize: 13, fontWeight: 800, color: K.blue, letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 14 }}>
+                Así sigue Kovo cada venta
+              </div>
+              <SaleFlow />
+            </div>
+            <div style={{ marginTop: 20 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: K.muted, marginBottom: 10 }}>Se conecta con lo que ya usas:</div>
+              <LogoMarquee />
+            </div>
+          </div>
         </div>
       </section>
+
+      {isRegister ? (
+        <>
+          {/* —— Explicado fácil —— */}
+          <section style={{ padding: 'clamp(56px, 8vw, 90px) 20px', background: '#fff' }}>
+            <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+              <div style={eyebrow}>Así de fácil</div>
+              <h2 style={sectionTitle}>¿Para qué sirve Kovo?</h2>
+              <p style={sectionLead}>
+                Hoy tus datos están regados: los anuncios en Meta, los chats en Pancake y los pedidos en Shopify. Kovo los junta para que
+                veas, en un solo lugar, dónde ganas y dónde pierdes.
+              </p>
+              <ExplainSimple />
+            </div>
+          </section>
+
+          {/* —— Cómo pagas —— */}
+          <section style={{ padding: 'clamp(56px, 8vw, 90px) 20px', background: '#f5f8ff' }}>
+            <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+              <div style={eyebrow}>Sin letra pequeña</div>
+              <h2 style={sectionTitle}>¿Cómo pagas?</h2>
+              <p style={sectionLead}>Primero pruebas gratis y solo pagas si te sirve.</p>
+              <HowToPay />
+            </div>
+          </section>
+
+          {/* —— Precios —— */}
+          <section style={{ background: 'linear-gradient(180deg, #eef4ff 0%, #f7faff 100%)', padding: 'clamp(56px, 8vw, 90px) 20px' }}>
+            <div style={eyebrow}>Precios</div>
+            <PublicPricing />
+          </section>
+
+          {/* —— Testimonio —— */}
+          <section style={{ padding: 'clamp(48px, 7vw, 80px) 20px', background: '#fff' }}>
+            <div
+              style={{
+                maxWidth: 820,
+                margin: '0 auto',
+                textAlign: 'center',
+                padding: '32px 28px',
+                borderRadius: 24,
+                background: 'linear-gradient(135deg, #1d5bd8, #3b7bff)',
+                color: '#fff',
+              }}
+            >
+              <IconQuote size={30} style={{ opacity: 0.8 }} />
+              <p style={{ margin: '12px 0 0', fontSize: 'clamp(18px, 2.2vw, 22px)', lineHeight: 1.5, fontWeight: 600 }}>
+                &ldquo;Antes tardaba 2 horas exportando datos. Ahora entro a Kovo y en 30 segundos sé qué campaña está funcionando.&rdquo;
+              </p>
+              <p style={{ margin: '14px 0 0', fontSize: 14, opacity: 0.85 }}>— Luis Viloria, Kindiu · Tienda de ropa infantil</p>
+            </div>
+          </section>
+
+          {/* —— Preguntas —— */}
+          <section style={{ padding: '0 20px clamp(56px, 8vw, 90px)', background: '#fff' }}>
+            <div style={{ maxWidth: 820, margin: '0 auto' }}>
+              <h2 style={sectionTitle}>Preguntas frecuentes</h2>
+              <div style={{ display: 'grid', gap: 12, marginTop: 28 }}>
+                {FAQ.map((f) => (
+                  <FaqItem key={f.q} q={f.q} a={f.a} />
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* —— CTA final —— */}
+          <section style={{ background: '#0f1b3d', color: '#fff', padding: 'clamp(56px, 8vw, 88px) 20px', textAlign: 'center' }}>
+            <h2 style={{ margin: '0 auto 12px', fontSize: 'clamp(26px, 3.6vw, 40px)', fontWeight: 800, maxWidth: 720, letterSpacing: '-0.02em' }}>
+              Deja de adivinar con tus anuncios
+            </h2>
+            <p style={{ margin: '0 auto 26px', fontSize: 17, opacity: 0.85, maxWidth: 560 }}>
+              Crea tu cuenta en 1 minuto. Hoy no pagas nada y cancelas cuando quieras.
+            </p>
+            <button
+              type="button"
+              onClick={scrollToForm}
+              className="ra-cta"
+              style={{ ...primaryCta, width: 'auto', display: 'inline-flex', padding: '16px 30px', marginTop: 0 }}
+            >
+              Empezar mis 3 días gratis <IconArrowRight size={18} stroke={2.6} />
+            </button>
+            <div style={{ maxWidth: 900, margin: '34px auto 0' }}>
+              <LogoMarquee dark />
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      <footer style={{ padding: '24px', borderTop: '1px solid #eef0f3', textAlign: 'center', fontSize: 14, color: K.muted }}>
+        © {new Date().getFullYear()} Kovo ·{' '}
+        <Link to="/" style={{ color: K.muted }}>
+          Inicio
+        </Link>{' '}
+        ·{' '}
+        <Link to="/precios" style={{ color: K.muted }}>
+          Precios
+        </Link>{' '}
+        ·{' '}
+        <Link to="/privacy" style={{ color: K.muted }}>
+          Privacidad
+        </Link>
+      </footer>
     </div>
   );
-}
-
-/* —— Module cards —— */
-
-function ModuleCardMeta() {
-  return (
-    <div style={moduleShell(AL.purpleMid)}>
-      <div style={moduleTitle}>Deja de gastar en anuncios que no venden</div>
-      <p style={moduleCopy}>
-        ¿Cuánto llevas invertido este mes en Meta? ¿Y cuánto ganaste de verdad? KOVO conecta tu cuenta publicitaria con
-        tus ventas reales y te muestra el ROAS honesto — no el que Meta quiere que veas.
-      </p>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12, height: 72 }}>
-        <div style={{ flex: 1, textAlign: 'center' }}>
-          <div style={{ height: 52, borderRadius: 8, background: AL.green, marginBottom: 6 }} />
-          <span style={{ fontSize: 11, fontWeight: 700, color: AL.greenDark }}>9.6×</span>
-        </div>
-        <div style={{ flex: 1, textAlign: 'center' }}>
-          <div style={{ height: 22, borderRadius: 8, background: AL.coral, marginBottom: 6 }} />
-          <span style={{ fontSize: 11, fontWeight: 700, color: AL.coralDark }}>1.2×</span>
-        </div>
-      </div>
-      <p style={moduleTech}>
-        Conecta vía OAuth con Meta Ads API. Sincroniza campañas con datos de conversión de Shopify en tiempo real.
-      </p>
-    </div>
-  );
-}
-
-function ModuleCardProduct() {
-  return (
-    <div style={moduleShell(AL.greenDark)}>
-      <div style={moduleTitle}>Sabe cuál producto te hace rico y cuál te hunde</div>
-      <p style={moduleCopy}>
-        Tienes 10 productos. ¿Cuáles 3 generan el 80% de tu ganancia? Con KOVO lo sabes en segundos, no en horas de
-        Excel.
-      </p>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', height: 64, marginBottom: 12 }}>
-        <div style={{ flex: 1, height: '45%', background: AL.green, borderRadius: 6 }} />
-        <div style={{ flex: 1, height: '85%', background: AL.green, borderRadius: 6 }} />
-        <div style={{ flex: 1, height: '30%', background: `${AL.green}55`, borderRadius: 6 }} />
-      </div>
-      <p style={moduleTech}>
-        Cruza datos de Shopify + Meta por SKU. Calcula CPA, ROAS y margen neto por producto.
-      </p>
-    </div>
-  );
-}
-
-function ModuleCardCod() {
-  return (
-    <div style={moduleShell(AL.amberDark)}>
-      <div style={moduleTitle}>¿Cuánto ganás por pedido, de verdad?</div>
-      <p style={moduleCopy}>
-        El precio de venta no es tu ganancia. Le descontás el flete, la devolución, el costo... ¿cuánto queda? KOVO lo
-        calcula en tiempo real antes de que lances.
-      </p>
-      <div
-        style={{
-          fontSize: 11,
-          fontWeight: 600,
-          padding: '10px 12px',
-          borderRadius: 10,
-          background: '#fff',
-          color: AL.kovoDark,
-          marginBottom: 12,
-          border: `1px solid ${AL.grayBorder}`,
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span>Precio</span>
-          <span>$120.000</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, color: AL.coralDark }}>
-          <span>Costos</span>
-          <span>−$78.000</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', color: AL.greenDark }}>
-          <span>Ganancia neta</span>
-          <span>$42.000</span>
-        </div>
-      </div>
-      <p style={moduleTech}>Simulador de rentabilidad por unidad con precio, costos, flete y comisión.</p>
-    </div>
-  );
-}
-
-function ModuleCardDropi() {
-  return (
-    <div style={moduleShell(AL.coralDark)}>
-      <div style={moduleTitle}>Tu logística en un vistazo, no en una hoja de cálculo</div>
-      <p style={moduleCopy}>
-        ¿Qué producto tiene más devoluciones? ¿Qué transportadora te falla más? Sube tu reporte de Dropi y KOVO hace el
-        análisis completo al instante.
-      </p>
-      <div style={{ marginBottom: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
-          <span>Efectividad</span>
-          <span style={{ color: AL.greenDark, fontWeight: 800 }}>86.6%</span>
-        </div>
-        <div style={{ height: 10, borderRadius: 999, background: `${AL.green}33`, overflow: 'hidden' }}>
-          <div style={{ width: '86.6%', height: '100%', background: AL.green, borderRadius: 999 }} />
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 10, marginBottom: 4 }}>
-          <span>Devoluciones</span>
-          <span style={{ color: AL.coralDark, fontWeight: 800 }}>9.6%</span>
-        </div>
-        <div style={{ height: 10, borderRadius: 999, background: `${AL.coral}22`, overflow: 'hidden' }}>
-          <div style={{ width: '9.6%', height: '100%', background: AL.coral, borderRadius: 999 }} />
-        </div>
-      </div>
-      <p style={moduleTech}>
-        Carga archivos .xlsx de Dropi. Procesa localmente. KPIs de efectividad y estado de resultados.
-      </p>
-    </div>
-  );
-}
-
-function ModuleCardGanancia() {
-  return (
-    <div style={moduleShell(AL.blue)}>
-      <div style={moduleTitle}>¿Hoy ganaste o perdiste? Saberlo en 10 segundos</div>
-      <p style={moduleCopy}>
-        Muchos dueños de tienda cierran el día sin saber si fueron rentables. Con KOVO lo ves en segundos — ventas, gasto
-        en ads y utilidad real.
-      </p>
-      <div
-        style={{
-          fontSize: 11,
-          borderRadius: 10,
-          overflow: 'hidden',
-          border: `1px solid ${AL.grayBorder}`,
-          marginBottom: 12,
-        }}
-      >
-        {[
-          ['Ventas', '$604K'],
-          ['Gasto', '$62K'],
-          ['ROAS', '9.64×'],
-          ['Utilidad', '$90K'],
-        ].map(([k, v], i) => (
-          <div
-            key={k}
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              padding: '8px 10px',
-              background: i % 2 === 0 ? '#fff' : AL.grayBg,
-              fontWeight: 600,
-            }}
-          >
-            <span>{k}</span>
-            <span style={{ color: k === 'Utilidad' ? AL.greenDark : AL.kovoDark }}>{v}</span>
-          </div>
-        ))}
-      </div>
-      <p style={moduleTech}>Dashboard en tiempo real Shopify + Meta. Filtros por período y alertas de ROAS.</p>
-    </div>
-  );
-}
-
-function ModuleCardEstrategia() {
-  return (
-    <div style={moduleShell(AL.pink)}>
-      <div style={moduleTitle}>Crea anuncios que venden, no que se ven bonitos</div>
-      <p style={moduleCopy}>
-        ¿Qué ángulo de copy convierte más en tu nicho? KOVO te da frameworks probados para crear creativos que generan
-        ventas reales.
-      </p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-        {['Pain→Solución', 'Testimonio', 'Urgencia', 'Comparación'].map((t) => (
-          <span
-            key={t}
-            style={{
-              fontSize: 10,
-              fontWeight: 700,
-              padding: '6px 10px',
-              borderRadius: 999,
-              background: '#fff',
-              color: AL.pink,
-              border: `1px solid ${AL.grayBorder}`,
-            }}
-          >
-            {t}
-          </span>
-        ))}
-      </div>
-      <p style={moduleTech}>
-        Biblioteca de frameworks de copy organizados por objetivo, audiencia y etapa del funnel.
-      </p>
-    </div>
-  );
-}
-
-const moduleTitle: CSSProperties = {
-  fontSize: 17,
-  fontWeight: 800,
-  marginBottom: 10,
-  lineHeight: 1.35,
-};
-
-const moduleCopy: CSSProperties = {
-  fontSize: 13,
-  lineHeight: 1.55,
-  margin: '0 0 14px',
-  opacity: 0.95,
-};
-
-const moduleTech: CSSProperties = {
-  fontSize: 11,
-  lineHeight: 1.45,
-  margin: 0,
-  opacity: 0.85,
-  fontStyle: 'italic' as const,
-};
-
-function moduleShell(accent: string): CSSProperties {
-  return {
-    background: '#fff',
-    borderRadius: 16,
-    padding: '22px 20px',
-    border: `1px solid ${AL.grayBorder}`,
-    boxShadow: '0 8px 32px rgba(38,33,92,0.06)',
-    borderTop: `4px solid ${accent}`,
-  };
 }
