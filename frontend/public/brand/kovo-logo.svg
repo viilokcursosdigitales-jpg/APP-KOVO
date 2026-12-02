@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Kovo">
+  <rect x="17" y="17" width="206" height="206" rx="57" fill="#FFFFFF" stroke="#E4DEFB" stroke-width="2"/>
+  <rect x="68" y="60" width="32" height="120" rx="6" fill="#6E56CF"/>
+  <polygon points="100,122 146,60 184,60 124,140" fill="#6E56CF"/>
+  <polygon points="118,132 184,180 146,180 100,146" fill="#A897F2"/>
+</svg>

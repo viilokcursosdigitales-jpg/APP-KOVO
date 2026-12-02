@@ -103,7 +103,7 @@ function Orbit() {
             placeItems: 'center',
           }}
         >
-          <img src="/integraciones/kovo.png" alt="Kovo" style={{ width: '70%', borderRadius: 14 }} />
+          <img src="/brand/kovo-logo.svg" alt="Kovo" style={{ width: '78%' }} />
         </div>
         {BRANDS.map((b, i) => {
           const [deg, ring] = spots[i];

@@ -38,7 +38,7 @@ export function PublicHeader({ active }: { active?: 'inicio' | 'precios' }) {
         }}
       >
         <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }} aria-label="Kovo, inicio">
-          <img src="/integraciones/kovo.png" alt="" width={38} height={38} style={{ borderRadius: 10 }} />
+          <img src="/brand/kovo-logo.svg" alt="" width={40} height={40} />
           <span style={{ fontWeight: 800, fontSize: 22, color: '#1f2329', letterSpacing: '-0.02em' }}>Kovo</span>
         </Link>
 
