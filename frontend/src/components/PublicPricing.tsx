@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { IconCheck } from '@tabler/icons-react';
 import { DEFAULT_PLANS, PLAN_ACCENTS, PLAN_INCLUDES, savePlanInterest, type PlanKey } from '../utils/billing';
 import { PlanCards } from './PlanCards';
+import { useAuth } from '../auth/AuthContext';
+import { scrollToSignupFormIfHere } from '../utils/signup';
 
 /** Precios en la web pública: se elige un plazo y se crea la cuenta. */
 export function PublicPricing({ title = true }: { title?: boolean }) {
@@ -11,8 +13,16 @@ export function PublicPricing({ title = true }: { title?: boolean }) {
   const plan = DEFAULT_PLANS.find((p) => p.key === selected) || DEFAULT_PLANS[0];
   const accent = PLAN_ACCENTS[plan.key];
 
+  const { isAuthenticated } = useAuth();
+
   const start = () => {
     savePlanInterest(plan.key);
+    // Con sesión abierta, el plan se elige dentro de la app (Configuración).
+    if (isAuthenticated) {
+      navigate('/configuracion');
+      return;
+    }
+    if (scrollToSignupFormIfHere()) return;
     navigate('/register');
   };
 

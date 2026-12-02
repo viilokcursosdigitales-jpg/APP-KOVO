@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+import { scrollToSignupFormIfHere } from '../utils/signup';
 
 const CSS = `
   .kovo-pub-nav { display: flex; gap: 30px; align-items: center; }
@@ -14,6 +16,7 @@ const CSS = `
 
 /** Menú de la web pública (inicio y precios). */
 export function PublicHeader({ active }: { active?: 'inicio' | 'precios' }) {
+  const { isAuthenticated } = useAuth();
   return (
     <header
       style={{
@@ -57,6 +60,24 @@ export function PublicHeader({ active }: { active?: 'inicio' | 'precios' }) {
           <Link to="/precios" className="kovo-pub-mobile-prices">
             Precios
           </Link>
+          {isAuthenticated ? (
+            <Link
+              to="/"
+              style={{
+                padding: '10px 18px',
+                borderRadius: 999,
+                background: '#1d5bd8',
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: 14,
+                textDecoration: 'none',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Ir a mi cuenta
+            </Link>
+          ) : (
+          <>
           <Link
             to="/login"
             style={{
@@ -75,6 +96,9 @@ export function PublicHeader({ active }: { active?: 'inicio' | 'precios' }) {
           <Link
             to="/register"
             className="kovo-pub-trial"
+            onClick={(e) => {
+              if (scrollToSignupFormIfHere()) e.preventDefault();
+            }}
             style={{
               padding: '10px 18px',
               borderRadius: 999,
@@ -88,6 +112,8 @@ export function PublicHeader({ active }: { active?: 'inicio' | 'precios' }) {
           >
             Prueba 3 días gratis
           </Link>
+          </>
+          )}
         </div>
       </div>
     </header>
