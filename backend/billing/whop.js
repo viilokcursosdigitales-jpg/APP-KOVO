@@ -5,8 +5,12 @@
  * - Cada empresa paga con un enlace de pago propio (checkout configuration) que lleva
  *   metadata.kovo_org_id. Whop copia esa metadata a la membresía.
  * - El plan de Whop define el precio (20 USD/mes) y la prueba gratis (3 días, con tarjeta).
- * - Webhook (Standard Webhooks, api v1): membership.activated / membership.updated
- *   ponen la suscripción de la empresa como activa hasta current_period_end, o la cortan.
+ * - Webhook (Standard Webhooks): eventos que hay que marcar en Whop:
+ *   membership.activated / membership.updated → activa hasta current_period_end (o la corta);
+ *   payment.succeeded (cobro > 0) → alarga el acceso al menos 32 días (renovaciones);
+ *   membership.cancel_at_period_end_changed → solo lo anota, el acceso sigue hasta la fecha pagada;
+ *   membership.deactivated → corta el acceso.
+ *   Si no llega ningún aviso, el acceso caduca solo en subscription_expires_at.
  * Docs: https://docs.whop.com/developer/guides/webhooks
  *
  * Variables de entorno:
@@ -163,12 +167,77 @@ async function resolveOrganizationId(pool, m) {
  * @param {import('pg').Pool} pool
  * @param {{ id?: string, type: string, data: object }} event
  */
+const MEMBERSHIP_EVENTS = new Set([
+  'membership.activated',
+  'membership.updated',
+  'membership.deactivated',
+  'membership.cancel_at_period_end_changed',
+]);
+const PAYMENT_EVENTS = new Set(['payment.succeeded']);
+const PAID_PERIOD_DAYS = 32; // plan mensual + margen
+
+function firstPositiveNumber(...values) {
+  for (const v of values) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return 0;
+}
+
+/** Pago cobrado (renovación o primer cobro tras la prueba): alarga el acceso un mes. */
+async function applyPaymentEvent(pool, type, p) {
+  const amount = firstPositiveNumber(p.total, p.final_amount, p.usd_total, p.subtotal, p.amount);
+  if (!amount) return { ignored: true, type, reason: 'pago de 0 (prueba gratis)' };
+  const membership = p.membership && typeof p.membership === 'object' ? p.membership : {};
+  const membershipId = membership.id || p.membership_id || (typeof p.membership === 'string' ? p.membership : null);
+  const lookup = {
+    id: membershipId,
+    metadata: { ...(p.metadata || {}), ...(membership.metadata || {}) },
+    user_id: p.user_id || (p.user && p.user.id),
+    user: p.user,
+    email: p.email || (p.user && p.user.email),
+  };
+  const orgId = await resolveOrganizationId(pool, lookup);
+  if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: membershipId };
+  const periodEnd = membership.current_period_end ? new Date(membership.current_period_end) : null;
+  const minUntil = new Date(Date.now() + PAID_PERIOD_DAYS * 86400000);
+  const until = periodEnd && !Number.isNaN(periodEnd.getTime()) && periodEnd > minUntil ? periodEnd : minUntil;
+  await pool.query(
+    `UPDATE organizations
+        SET plan = 'pro',
+            subscription_status = 'active',
+            subscription_expires_at = GREATEST(COALESCE(subscription_expires_at, now()), $2::timestamptz),
+            plan_activated_at = COALESCE(plan_activated_at, now()),
+            last_payment_at = now(),
+            whop_membership_id = COALESCE($3, whop_membership_id),
+            whop_status = 'active'
+      WHERE id = $1`,
+    [orgId, until.toISOString(), membershipId ? String(membershipId) : null],
+  );
+  return { orgId, type, until: until.toISOString() };
+}
+
 async function applyWhopEvent(pool, event) {
   const type = String(event && event.type || '');
-  if (type !== 'membership.activated' && type !== 'membership.updated') {
+  if (PAYMENT_EVENTS.has(type)) return applyPaymentEvent(pool, type, event.data || {});
+  if (!MEMBERSHIP_EVENTS.has(type)) {
     return { ignored: true, type };
   }
   const m = event.data || {};
+
+  // La baja se programa para fin de periodo: el acceso sigue hasta la fecha ya guardada.
+  if (type === 'membership.cancel_at_period_end_changed') {
+    const orgId = await resolveOrganizationId(pool, m);
+    if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: m.id };
+    const flag = m.cancel_at_period_end ? 'cancel_at_period_end' : String(m.status || 'active').toLowerCase();
+    await pool.query('UPDATE organizations SET whop_status = $2 WHERE id = $1', [orgId, flag]);
+    return { orgId, type, whop_status: flag };
+  }
+  // Perdió el acceso en Whop: se corta en Kovo aunque el estado venga vacío.
+  if (type === 'membership.deactivated' && ACCESS_STATUSES.has(String(m.status || '').toLowerCase())) {
+    m.status = 'expired';
+  }
+  if (type === 'membership.deactivated' && !m.status) m.status = 'expired';
   const status = String(m.status || '').toLowerCase();
   const orgId = await resolveOrganizationId(pool, m);
   if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: m.id };
