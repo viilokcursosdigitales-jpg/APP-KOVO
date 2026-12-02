@@ -72,37 +72,31 @@ function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {
     flexShrink: 0,
   };
   const g = Math.round(size * 0.6);
-  if (id === 'shopify') {
+  const imageLogo = id === 'shopify' ? '/integraciones/shopify.png' : id === 'pancake' ? '/integraciones/pancake.webp' : null;
+  if (imageLogo) {
+    const inner = Math.round(size * (size >= 40 ? 0.72 : 0.82));
     return (
-      <div style={{ ...box, background: '#95BF47' }}>
-        <svg width={g} height={g} viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path d="M5 8h14l-1.2 12.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8L5 8Z" fill="#fff" />
-          <path d="M9 9V6.5a3 3 0 0 1 6 0V9" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M10 14.5c.4.6 1.1 1 2 1 1.1 0 1.8-.5 1.8-1.3 0-1.7-3.6-1-3.6-2.8 0-.8.7-1.4 1.8-1.4.8 0 1.4.3 1.8.8" stroke="#95BF47" strokeWidth="1.3" strokeLinecap="round" />
-        </svg>
+      <div style={{ ...box, background: '#FFFFFF', border: size >= 40 ? `1px solid ${ds.borderCard}` : 'none', boxSizing: 'border-box' }}>
+        <img
+          src={imageLogo}
+          alt={id === 'shopify' ? 'Shopify' : 'Pancake'}
+          width={inner}
+          height={inner}
+          style={{ width: inner, height: inner, objectFit: 'contain', display: 'block' }}
+        />
       </div>
     );
   }
-  if (id === 'meta') {
-    return (
-      <div style={{ ...box, background: 'linear-gradient(135deg, #0668E1 0%, #0080FB 100%)' }}>
-        <svg width={g} height={g} viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path
-            d="M3.5 14.5c0-3.6 1.9-7 4.4-7 1.6 0 2.8 1.2 4.1 3.4l1.3 2.2c1.3 2.2 2.3 3.4 3.4 3.4 1.6 0 2.4-1.5 2.4-3.6 0-2.6-1.2-5.4-3.1-5.4-1.2 0-2.2.9-3.3 2.6M3.5 14.5c0 1.8.8 2.5 1.9 2.5 1.3 0 2.2-.9 4-3.9"
-            stroke="#fff"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-          />
-        </svg>
-      </div>
-    );
-  }
+  // Meta Ads
   return (
-    <div style={{ ...box, background: '#1E2A3B' }}>
+    <div style={{ ...box, background: 'linear-gradient(135deg, #0668E1 0%, #0080FB 100%)' }}>
       <svg width={g} height={g} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path d="M18.5 7.5A7.5 7.5 0 1 0 18.5 16.5" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-        <circle cx="12" cy="12" r="2.6" fill="#fff" />
-        <path d="M14.5 12H21" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+        <path
+          d="M3.5 14.5c0-3.6 1.9-7 4.4-7 1.6 0 2.8 1.2 4.1 3.4l1.3 2.2c1.3 2.2 2.3 3.4 3.4 3.4 1.6 0 2.4-1.5 2.4-3.6 0-2.6-1.2-5.4-3.1-5.4-1.2 0-2.2.9-3.3 2.6M3.5 14.5c0 1.8.8 2.5 1.9 2.5 1.3 0 2.2-.9 4-3.9"
+          stroke="#fff"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
       </svg>
     </div>
   );
