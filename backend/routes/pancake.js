@@ -30,12 +30,17 @@ function connectionToJson(row, counts) {
   };
 }
 
-/** Rango de fechas desde query: ?days=30 o ?since=YYYY-MM-DD&until=YYYY-MM-DD (until inclusivo). */
+/**
+ * Rango de fechas desde query: ?days=30 o ?since=YYYY-MM-DD&until=YYYY-MM-DD (until inclusivo).
+ * &tz=300 = Date#getTimezoneOffset() del navegador (minutos), para que los días sean los del usuario.
+ */
 function parseRange(query) {
   const now = new Date();
   if (query.since) {
-    const since = new Date(`${query.since}T00:00:00Z`);
-    const until = query.until ? new Date(new Date(`${query.until}T00:00:00Z`).getTime() + DAY_MS) : now;
+    const tz = Number(query.tz);
+    const offsetMs = Number.isFinite(tz) && Math.abs(tz) <= 14 * 60 ? tz * 60000 : 0;
+    const since = new Date(new Date(`${query.since}T00:00:00Z`).getTime() + offsetMs);
+    const until = query.until ? new Date(new Date(`${query.until}T00:00:00Z`).getTime() + DAY_MS + offsetMs) : now;
     if (!Number.isNaN(since.getTime()) && !Number.isNaN(until.getTime()) && since < until) {
       return { since, until: until > now ? now : until };
     }

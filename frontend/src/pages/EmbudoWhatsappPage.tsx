@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../auth/api';
+import { DateRangePicker } from '../components/DateRangePicker';
+import { presetValue, type DateRangeValue } from '../utils/dateRange';
 import { ds } from '../design-system/ds';
 import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { PageHeader } from '../design-system/PageHeader';
@@ -48,14 +50,6 @@ type FunnelResponse = {
   bySource: ({ source: string } & StageCounts)[];
   attributionDays: number;
 };
-
-const PERIODS = [
-  { days: 7, label: 'Últimos 7 días' },
-  { days: 14, label: 'Últimos 14 días' },
-  { days: 30, label: 'Últimos 30 días' },
-  { days: 60, label: 'Últimos 60 días' },
-  { days: 90, label: 'Últimos 90 días' },
-];
 
 const card: React.CSSProperties = {
   background: ds.bgCard,
@@ -152,14 +146,19 @@ function FunnelBars({ title, subtitle, stages, leak }: { title: string; subtitle
 }
 
 export default function EmbudoWhatsappPage() {
-  const [days, setDays] = useState(30);
+  const [range, setRange] = useState<DateRangeValue>(() => presetValue('Últimos 30 días'));
   const [data, setData] = useState<FunnelResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    apiFetch(`/api/pancake/funnel?days=${days}`)
+    const qs = new URLSearchParams({
+      since: range.from,
+      until: range.to,
+      tz: String(new Date().getTimezoneOffset()),
+    });
+    apiFetch(`/api/pancake/funnel?${qs.toString()}`)
       .then(async (r) => {
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || 'Error');
@@ -170,30 +169,22 @@ export default function EmbudoWhatsappPage() {
     return () => {
       alive = false;
     };
-  }, [days]);
+  }, [range.from, range.to]);
 
   const money = useMoney(data?.currency ?? null);
   const k = data?.kpis || {};
 
   const periodSelect = (
-    <select
-      value={days}
-      onChange={(e) => setDays(Number(e.target.value))}
-      style={{
-        padding: '8px 12px',
-        borderRadius: 8,
-        border: `1px solid ${ds.borderCard}`,
-        background: ds.bgCard,
-        fontSize: 12,
-        fontFamily: ds.font,
+    <DateRangePicker
+      value={range}
+      onChange={(v) => {
+        if (v.from !== range.from || v.to !== range.to) {
+          setLoading(true);
+          setError(null);
+        }
+        setRange(v);
       }}
-    >
-      {PERIODS.map((p) => (
-        <option key={p.days} value={p.days}>
-          {p.label}
-        </option>
-      ))}
-    </select>
+    />
   );
 
   return (
