@@ -1,127 +1,30 @@
 import { useEffect, useState } from 'react';
+import { IconCheck } from '@tabler/icons-react';
 import { ds } from '../design-system/ds';
-import { DEFAULT_PLANS, PLAN_INCLUDES, fetchPlans, startCheckout, type BillingPlan, type PlanKey } from '../utils/billing';
+import {
+  DEFAULT_PLANS,
+  PLAN_ACCENTS,
+  PLAN_INCLUDES,
+  fetchPlans,
+  readPlanInterest,
+  startCheckout,
+  type BillingPlan,
+  type PlanKey,
+} from '../utils/billing';
+import { PlanCards } from './PlanCards';
 
 const fmtUsd = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(2));
 
-type PickContext = { switching: boolean; currentPlan: PlanKey | null };
-
-function PlanCard({
-  plan,
-  busy,
-  onPick,
-  ctx,
-}: {
-  plan: BillingPlan;
-  busy: PlanKey | null;
-  onPick: (k: PlanKey) => void;
-  ctx: PickContext;
-}) {
-  const isBusy = busy === plan.key;
-  const isAnnual = plan.months === 12;
-  const isCurrent = ctx.currentPlan === plan.key;
-  // En prueba o cambiando de plan se paga ya, sin otra prueba gratis
-  const available = !isCurrent && (ctx.switching ? (plan.payNowAvailable ?? plan.available) : plan.available);
-  const showTrial = plan.trialDays > 0 && !ctx.switching;
-  return (
-    <div
-      style={{
-        position: 'relative',
-        flex: '1 1 200px',
-        minWidth: 200,
-        background: ds.bgCard,
-        border: `${plan.popular ? 2 : 1}px solid ${plan.popular ? ds.brand : ds.borderCard}`,
-        borderRadius: 12,
-        padding: '22px 18px 18px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-      }}
-    >
-      {plan.popular ? (
-        <span
-          style={{
-            position: 'absolute',
-            top: -11,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: ds.brand,
-            color: ds.textOnBrand,
-            fontSize: 11,
-            fontWeight: 700,
-            padding: '3px 10px',
-            borderRadius: 999,
-            whiteSpace: 'nowrap',
-            letterSpacing: 0.3,
-          }}
-        >
-          MÁS POPULAR
-        </span>
-      ) : null}
-
-      <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>{plan.label}</div>
-      <div style={{ fontSize: 12, color: ds.textMuted, minHeight: 16 }}>
-        {showTrial
-          ? `${plan.trialDays} días gratis con tarjeta`
-          : isAnnual
-            ? '3 meses gratis'
-            : plan.savingsPct
-              ? `Ahorra ${plan.savingsPct} %`
-              : ctx.switching
-                ? 'Se cobra hoy, mes a mes'
-                : ''}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
-        <span style={{ fontSize: 28, fontWeight: 700, color: ds.textPrimary }}>{fmtUsd(plan.price)} USD</span>
-        {plan.listPrice ? (
-          <span style={{ fontSize: 14, color: ds.textHint, textDecoration: 'line-through' }}>{fmtUsd(plan.listPrice)} USD</span>
-        ) : null}
-      </div>
-      <div style={{ fontSize: 12, color: ds.textSecondary }}>
-        {plan.months === 1 ? 'al mes, por empresa' : `cada ${plan.months} meses · ${fmtUsd(plan.monthlyEquivalent)} USD/mes por empresa`}
-      </div>
-
-      <div style={{ flex: 1, minHeight: 10 }} />
-      <button
-        type="button"
-        disabled={!available || busy !== null}
-        onClick={() => onPick(plan.key)}
-        style={{
-          marginTop: 12,
-          padding: '10px 14px',
-          borderRadius: 8,
-          border: plan.popular ? 'none' : `1px solid ${ds.brand}`,
-          background: !available ? ds.bgSubtle : plan.popular ? ds.brand : ds.bgCard,
-          color: !available ? ds.textHint : plan.popular ? ds.textOnBrand : ds.brand,
-          fontSize: 13,
-          fontWeight: 700,
-          cursor: !available ? 'not-allowed' : busy ? 'wait' : 'pointer',
-          fontFamily: ds.font,
-        }}
-      >
-        {isCurrent
-          ? 'Tu plan actual'
-          : !available
-            ? 'Próximamente'
-            : isBusy
-              ? 'Abriendo pago…'
-              : showTrial
-                ? `Empezar ${plan.trialDays} días gratis`
-                : ctx.switching
-                  ? `Pagar ${fmtUsd(plan.price)} USD ahora`
-                  : `Pagar ${fmtUsd(plan.price)} USD`}
-      </button>
-    </div>
-  );
-}
-
-/** Ventana con los 4 plazos de la oferta por empresa. */
+/**
+ * Ventana con los 4 plazos de la oferta por empresa. Se elige un plan (cambia el color del borde) y se paga.
+ * La prueba gratis solo aparece si la empresa nunca la usó (trialAvailable); si no, todo se paga ya.
+ */
 export function PlanPickerModal({
   onClose,
   inTrial = false,
   trialDaysLeft,
   currentPlan = null,
+  trialAvailable = false,
 }: {
   onClose: () => void;
   /** Está en la prueba gratis: puede pagar ya cualquier plan. */
@@ -129,11 +32,19 @@ export function PlanPickerModal({
   trialDaysLeft?: number;
   /** Plan pagado actual (para cambiar a otro plazo). */
   currentPlan?: PlanKey | null;
+  /** La empresa nunca usó la prueba gratis: el mensual empieza con 3 días gratis. */
+  trialAvailable?: boolean;
 }) {
-  const ctx: PickContext = { switching: inTrial || Boolean(currentPlan), currentPlan: inTrial ? null : currentPlan };
   const [plans, setPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
-  const [busy, setBusy] = useState<PlanKey | null>(null);
+  const [selected, setSelected] = useState<PlanKey>(() => {
+    const wanted = readPlanInterest();
+    return wanted && wanted !== currentPlan ? wanted : currentPlan === 'semiannual' ? 'annual' : 'semiannual';
+  });
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const showTrial = trialAvailable && !inTrial && !currentPlan;
+  const isUnavailable = (p: BillingPlan) => !(showTrial ? p.available : (p.payNowAvailable ?? p.available));
 
   useEffect(() => {
     let alive = true;
@@ -150,12 +61,18 @@ export function PlanPickerModal({
     };
   }, [onClose]);
 
-  const pick = async (key: PlanKey) => {
-    setBusy(key);
+  const plan = plans.find((p) => p.key === selected) || plans[0];
+  const accent = PLAN_ACCENTS[plan.key];
+  const blocked = plan.key === currentPlan || isUnavailable(plan);
+  const withTrial = showTrial && plan.trialDays > 0;
+
+  const pay = async () => {
+    if (blocked) return;
+    setBusy(true);
     setError(null);
-    const err = await startCheckout(key);
+    const err = await startCheckout(plan.key);
     if (err) setError(err);
-    setBusy(null);
+    setBusy(false);
   };
 
   return (
@@ -178,43 +95,22 @@ export function PlanPickerModal({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 'min(980px, 100%)',
+          width: 'min(1020px, 100%)',
           maxHeight: 'calc(100vh - 32px)',
           overflow: 'auto',
           background: ds.bgApp,
-          borderRadius: 16,
-          padding: '22px 22px 18px',
+          borderRadius: 18,
+          padding: '22px 24px 20px',
           fontFamily: ds.font,
           boxShadow: '0 24px 60px rgba(15, 23, 42, 0.3)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <div>
-            <div style={{ fontSize: 20, fontWeight: 700, color: ds.textPrimary }}>Elige tu plan</div>
+            <div style={{ fontSize: 21, fontWeight: 700, color: ds.textPrimary }}>Elige tu plan</div>
             <div style={{ fontSize: 13, color: ds.textSecondary, marginTop: 4 }}>
               Un precio por empresa. Paga por adelantado y ahorra hasta 3 meses.
             </div>
-            {inTrial ? (
-              <div
-                style={{
-                  marginTop: 10,
-                  padding: '10px 12px',
-                  borderRadius: 8,
-                  background: ds.brandBg,
-                  color: ds.textPrimary,
-                  fontSize: 13,
-                  lineHeight: 1.45,
-                }}
-              >
-                Estás en tu prueba gratis
-                {trialDaysLeft != null ? ` (te quedan ${trialDaysLeft} ${trialDaysLeft === 1 ? 'día' : 'días'})` : ''}. Puedes
-                pagar ya el plan que prefieras: al confirmarse el pago, la prueba se cancela y no se cobra dos veces.
-              </div>
-            ) : currentPlan ? (
-              <div style={{ marginTop: 10, fontSize: 13, color: ds.textSecondary, lineHeight: 1.45 }}>
-                Si cambias a otro plazo, tu plan actual no se renueva: se cancela al final del periodo que ya pagaste.
-              </div>
-            ) : null}
           </div>
           <button
             type="button"
@@ -226,22 +122,88 @@ export function PlanPickerModal({
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 24 }}>
-          {plans.map((p) => (
-            <PlanCard key={p.key} plan={p} busy={busy} onPick={pick} ctx={ctx} />
-          ))}
+        {inTrial ? (
+          <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: ds.brandBg, color: ds.textPrimary, fontSize: 13, lineHeight: 1.45 }}>
+            Estás en tu prueba gratis
+            {trialDaysLeft != null ? ` (te quedan ${trialDaysLeft} ${trialDaysLeft === 1 ? 'día' : 'días'})` : ''}. Puedes pagar ya el
+            plan que prefieras: al confirmarse el pago, la prueba se cancela y no se cobra dos veces.
+          </div>
+        ) : currentPlan ? (
+          <div style={{ marginTop: 12, fontSize: 13, color: ds.textSecondary, lineHeight: 1.45 }}>
+            Si cambias a otro plazo, tu plan actual no se renueva: se cancela al final del periodo que ya pagaste.
+          </div>
+        ) : null}
+
+        <div style={{ marginTop: 26 }}>
+          <PlanCards
+            plans={plans}
+            selected={selected}
+            onSelect={setSelected}
+            showTrial={showTrial}
+            currentPlan={inTrial ? null : currentPlan}
+            isUnavailable={isUnavailable}
+          />
+        </div>
+
+        <div
+          style={{
+            marginTop: 18,
+            padding: '14px 16px',
+            borderRadius: 14,
+            background: ds.bgCard,
+            border: `1px solid ${ds.borderCard}`,
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 12,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ fontSize: 14, color: ds.textPrimary }}>
+            {blocked ? (
+              <span style={{ color: ds.textMuted }}>Elige otro plan para continuar.</span>
+            ) : (
+              <>
+                <b>{plan.label}</b>:{' '}
+                <b style={{ color: accent }}>
+                  {fmtUsd(plan.price)} USD {plan.months === 1 ? 'al mes' : `cada ${plan.months} meses`}
+                </b>{' '}
+                por empresa
+                {withTrial ? '. Hoy no se cobra: empiezas con 3 días gratis.' : '. Se cobra hoy.'}
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={blocked || busy}
+            onClick={pay}
+            style={{
+              padding: '12px 22px',
+              borderRadius: 999,
+              border: 'none',
+              background: blocked ? ds.bgSubtle : accent,
+              color: blocked ? ds.textHint : '#fff',
+              fontSize: 14,
+              fontWeight: 800,
+              cursor: blocked ? 'not-allowed' : busy ? 'wait' : 'pointer',
+              fontFamily: ds.font,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {busy ? 'Abriendo pago…' : withTrial ? 'Empezar 3 días gratis' : `Pagar ${fmtUsd(plan.price)} USD`}
+          </button>
         </div>
 
         {error ? (
           <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 8, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>{error}</div>
         ) : null}
 
-        <div style={{ marginTop: 18, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 12, padding: '16px 18px' }}>
+        <div style={{ marginTop: 14, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: '16px 18px' }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: ds.textPrimary, marginBottom: 10 }}>Cada empresa incluye</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '8px 18px' }}>
             {PLAN_INCLUDES.map((item) => (
               <div key={item} style={{ display: 'flex', gap: 8, fontSize: 13, color: ds.textSecondary, lineHeight: 1.4 }}>
-                <span style={{ color: ds.successText, fontWeight: 700 }}>✓</span>
+                <IconCheck size={16} stroke={2.6} style={{ color: ds.successText, flexShrink: 0, marginTop: 1 }} />
                 {item}
               </div>
             ))}

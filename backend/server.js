@@ -862,7 +862,7 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     return buildSubscriptionBypassAccess();
   }
   const { rows } = await pool.query(
-    `SELECT trial_started_at, subscription_status, subscription_expires_at, whop_status, whop_plan_id
+    `SELECT trial_started_at, subscription_status, subscription_expires_at, whop_status, whop_plan_id, whop_membership_id
      FROM organizations
      WHERE id = $1`,
     [organizationId],
@@ -904,6 +904,8 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     canAccess: hasActiveSubscription || hasActiveTrial,
     /** Plan pagado actual (monthly, quarterly…); null en prueba o sin plan. */
     currentPlan: status === 'active' ? whopBilling.planKeyForPlanId(org.whop_plan_id) : null,
+    /** Nunca usó la prueba gratis (ni la de Kovo ni la de Whop): el mensual empieza con 3 días gratis. */
+    trialAvailable: !org.trial_started_at && !org.whop_membership_id,
   };
 }
 
@@ -8242,9 +8244,17 @@ app.post('/api/billing/checkout', verifyToken, async (req, res) => {
     if (!orgId) return res.status(400).json({ error: 'Tu usuario no tiene empresa asociada.' });
     // En prueba gratis de Whop o con un plan vigente: paga ya, sin otra prueba gratis.
     // Al cobrarse el plan nuevo se cancela la membresía anterior (ver whopBilling.supersedePreviousMembership).
-    const st = await pool.query('SELECT whop_status FROM organizations WHERE id = $1', [orgId]);
-    const whopStatus = String((st.rows[0] && st.rows[0].whop_status) || '').toLowerCase();
-    const inWhopTrial = ['trialing', 'active', 'completed', 'past_due', 'cancel_at_period_end'].includes(whopStatus);
+    // Quien ya usó la prueba (de Kovo o de Whop) no tiene otra: paga ya.
+    const st = await pool.query(
+      'SELECT whop_status, trial_started_at, whop_membership_id FROM organizations WHERE id = $1',
+      [orgId],
+    );
+    const o = st.rows[0] || {};
+    const whopStatus = String(o.whop_status || '').toLowerCase();
+    const inWhopTrial =
+      ['trialing', 'active', 'completed', 'past_due', 'cancel_at_period_end'].includes(whopStatus) ||
+      Boolean(o.trial_started_at) ||
+      Boolean(o.whop_membership_id);
     const url = await whopBilling.createCheckoutUrl({
       organizationId: orgId,
       userId: req.user.userId,

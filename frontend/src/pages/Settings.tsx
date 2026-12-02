@@ -5,6 +5,7 @@ import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
 import { UpgradeButton } from '../components/UpgradeButton';
+import { PLAN_INCLUDES } from '../utils/billing';
 import { OrgLogoUploader } from '../components/OrgLogo';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 
@@ -66,30 +67,6 @@ const TEMPLATE_CURRENCY_OPTIONS = [
   { value: 'CLP', label: 'CLP - Peso chileno' },
   { value: 'ARS', label: 'ARS - Peso argentino' },
 ] as const;
-
-function ProgressBar({ used, max }: { used: number; max: number | null }) {
-  const pct = max == null ? 0 : Math.min(100, (used / max) * 100);
-  return (
-    <div
-      style={{
-        height: 10,
-        borderRadius: 5,
-        background: ds.borderCard,
-        overflow: 'hidden',
-        marginTop: 8,
-      }}
-    >
-      <div
-        style={{
-          width: max == null ? '8%' : `${pct}%`,
-          height: '100%',
-          background: max != null && used >= max ? ds.warningText : ds.brand,
-          transition: 'width 0.25s ease',
-        }}
-      />
-    </div>
-  );
-}
 
 export default function Settings() {
   const { user, organization, role, limits, refreshUser, canManageOrg } = useAuth();
@@ -463,7 +440,7 @@ export default function Settings() {
   }
 
   const planLabel =
-    organization.plan === 'free' ? 'Gratuito' : organization.plan === 'pro' ? 'Pro' : 'Enterprise';
+    organization.plan === 'free' ? 'Sin plan de pago' : organization.plan === 'pro' ? 'Pro' : 'Enterprise';
 
   return (
     <div style={{ maxWidth: 960 }}>
@@ -1256,37 +1233,39 @@ export default function Settings() {
         >
           <h2 style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Plan actual</h2>
           <p style={{ margin: '0 0 8px', fontSize: 22, fontWeight: 700, color: ds.brand }}>{planLabel}</p>
-          <p style={{ margin: '0 0 20px', fontSize: 11, color: ds.textMuted }}>
-            Uso dentro de los límites de tu suscripción.
+          <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textMuted }}>
+            Un precio por empresa: 20 USD/mes, o desde 15 USD/mes pagando por adelantado.
           </p>
 
+          <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary, marginBottom: 10 }}>Tu plan incluye</div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              gap: '8px 18px',
+              marginBottom: 16,
+              paddingBottom: 16,
+              borderBottom: `1px solid ${ds.borderSide}`,
+            }}
+          >
+            {PLAN_INCLUDES.map((item) => (
+              <div key={item} style={{ display: 'flex', gap: 8, fontSize: 13, color: ds.textSecondary, lineHeight: 1.4 }}>
+                <span style={{ color: ds.successText, fontWeight: 700 }}>✓</span>
+                {item}
+              </div>
+            ))}
+          </div>
+
           {localLimits && (
-            <>
-              <div
-                style={{
-                  marginBottom: 20,
-                  paddingBottom: 20,
-                  borderBottom: `1px solid ${ds.borderSide}`,
-                }}
-              >
-                <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
-                  Usuarios (activos + invitaciones pendientes)
-                </div>
-                <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 4 }}>
-                  {localLimits.users.used}{' '}
-                  {localLimits.users.max != null ? `de ${localLimits.users.max}` : '(sin límite)'}
-                </div>
-                <ProgressBar used={localLimits.users.used} max={localLimits.users.max} />
-              </div>
-              <div style={{ marginBottom: 20 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Conexiones Meta</div>
-                <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 4 }}>
-                  {localLimits.meta.used}{' '}
-                  {localLimits.meta.max != null ? `de ${localLimits.meta.max}` : '(sin límite)'}
-                </div>
-                <ProgressBar used={localLimits.meta.used} max={localLimits.meta.max} />
-              </div>
-            </>
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 12, color: ds.textMuted, marginBottom: 18 }}>
+              <span>
+                Usuarios en uso: <b style={{ color: ds.textPrimary }}>{localLimits.users.used}</b> (ilimitados)
+              </span>
+              <span>
+                BM de Facebook conectados: <b style={{ color: ds.textPrimary }}>{localLimits.meta.used}</b>
+                {localLimits.meta.max != null ? ` de ${localLimits.meta.max}` : ''}
+              </span>
+            </div>
           )}
 
           <UpgradeButton />

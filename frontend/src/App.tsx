@@ -12,6 +12,8 @@ const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const InicioPage = lazy(() => import('./pages/InicioEditorialPage'));
 const InventarioPage = lazy(() => import('./pages/InventarioPage'));
 const AuthLandingPage = lazy(() => import('./pages/AuthLandingPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const PreciosPage = lazy(() => import('./pages/PreciosPage'));
 const MarketingIndicatorsPage = lazy(() => import('./pages/MarketingIndicatorsPage'));
 const GastoPublicitarioPage = lazy(() => import('./pages/GastoPublicitarioPage'));
 const GananciaDiariaPage = lazy(() => import('./pages/GananciaDiariaPage'));
@@ -52,7 +54,7 @@ function RootLandingRoute() {
   const { isAuthenticated, isLoading } = useAuth();
   if (isLoading) return <div style={{ padding: 20 }}>Cargando…</div>;
   if (isAuthenticated) return <Navigate to="/inicio" replace />;
-  return <AuthLandingPage />;
+  return <HomePage />;
 }
 
 class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
@@ -99,6 +101,7 @@ export default function App() {
     <Suspense fallback={<div style={{ padding: 20 }}>Cargando…</div>}>
       <Routes>
         <Route path="/" element={<RootLandingRoute />} />
+        <Route path="/precios" element={<PreciosPage />} />
         <Route path="/login" element={<AuthLandingPage />} />
         <Route path="/register" element={<AuthLandingPage />} />
         <Route path="/aceptar-invitacion" element={<AcceptInvitation />} />

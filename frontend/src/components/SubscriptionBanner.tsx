@@ -11,6 +11,8 @@ export type SubscriptionStatusPayload = {
   canAccess: boolean;
   /** Plan pagado actual: monthly, quarterly, semiannual o annual. */
   currentPlan?: PlanKey | null;
+  /** Nunca usó la prueba gratis: puede empezarla con el plan mensual. */
+  trialAvailable?: boolean;
 };
 
 type SubscriptionBannerProps = {
@@ -36,10 +38,15 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
       inTrial={subscription.status === 'trial'}
       trialDaysLeft={subscription.daysLeft}
       currentPlan={subscription.currentPlan ?? null}
+      trialAvailable={Boolean(subscription.trialAvailable)}
     />
   ) : null;
   /** Cuenta nueva que aún no empezó la prueba en Whop. */
-  const neverStarted = !subscription.canAccess && !subscription.trialEndsAt && !subscription.subscriptionExpiresAt;
+  const neverStarted =
+    !subscription.canAccess &&
+    !subscription.trialEndsAt &&
+    !subscription.subscriptionExpiresAt &&
+    subscription.trialAvailable !== false;
 
   const isUrgentTrial = subscription.status === 'trial' && subscription.daysLeft <= 2;
   const showExpiringActive = subscription.status === 'active' && subscription.daysLeft < 5;

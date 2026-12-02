@@ -38,6 +38,42 @@ export const PLAN_INCLUDES = [
   'Todos los módulos: pedidos, inventario, embudo, finanzas y publicidad',
 ];
 
+/** Color de cada plazo (borde superior y selección, como en Pancake). */
+export const PLAN_ACCENTS: Record<PlanKey, string> = {
+  monthly: '#e8478b',
+  quarterly: '#12a150',
+  semiannual: '#1d5bd8',
+  annual: '#f59e0b',
+};
+
+/** Texto corto bajo el nombre del plan. */
+export function planTagline(plan: BillingPlan, withTrial: boolean): string {
+  if (plan.trialDays > 0 && withTrial) return `${plan.trialDays} días gratis`;
+  if (plan.months === 12) return '3 meses gratis';
+  if (plan.savingsPct) return `Ahorra ${plan.savingsPct} %`;
+  return 'Pago mes a mes';
+}
+
+/** Plan que la persona eligió en la web pública antes de registrarse. */
+export const PLAN_INTEREST_KEY = 'kovo_plan_interes';
+
+export function readPlanInterest(): PlanKey | null {
+  try {
+    const v = localStorage.getItem(PLAN_INTEREST_KEY);
+    return v === 'monthly' || v === 'quarterly' || v === 'semiannual' || v === 'annual' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlanInterest(key: PlanKey) {
+  try {
+    localStorage.setItem(PLAN_INTEREST_KEY, key);
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+
 export async function fetchPlans(): Promise<BillingPlan[]> {
   try {
     const r = await apiFetch('/api/billing/plans');

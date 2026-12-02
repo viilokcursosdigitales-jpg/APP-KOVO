@@ -71,6 +71,7 @@ export function UpgradeButton() {
       inTrial={inTrial}
       trialDaysLeft={sub?.daysLeft}
       currentPlan={sub?.currentPlan ?? null}
+      trialAvailable={Boolean(sub?.trialAvailable)}
     />
   ) : null;
 
