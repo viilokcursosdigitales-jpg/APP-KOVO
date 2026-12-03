@@ -492,3 +492,10 @@ ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_by INTEGER;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS country_code VARCHAR(2);
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS currency_code VARCHAR(8);
 UPDATE organizations o SET currency_code = COALESCE((SELECT UPPER(m.default_currency) FROM motico_org_settings m WHERE m.organization_id = o.id), 'COP') WHERE o.currency_code IS NULL;
+
+-- Verificación en dos pasos con app de autenticación (secreto cifrado, códigos de respaldo como hash)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_enc TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery_hashes TEXT[];

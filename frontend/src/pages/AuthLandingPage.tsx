@@ -193,6 +193,10 @@ export default function AuthLandingPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
+  /** Verificación en dos pasos: pase temporal tras la contraseña y código de la app. */
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState<string | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
 
   const [organizationName, setOrganizationName] = useState('');
   const [name, setName] = useState('');
@@ -221,30 +225,82 @@ export default function AuthLandingPage() {
         setLoginError(typeof data.error === 'string' ? data.error : 'No se pudo iniciar sesión');
         return;
       }
-      const r = data.role as string;
-      const rt = data.role_tier as string | undefined;
-      const role_tier: SessionPayload['role_tier'] =
-        rt === 'owner' || rt === 'admin' || rt === 'member'
-          ? rt
-          : r === 'owner' || r === 'admin' || r === 'member'
-            ? r
-            : 'member';
-      const modAccess = parseModuleAccessFromLoginBody(data as Record<string, unknown>);
-      const session: SessionPayload = {
-        user: data.user,
-        organization: data.organization,
-        role: r,
-        role_tier,
-        limits: data.limits,
-        module_access: modAccess,
-      };
-      login(data.token, session);
-      navigate(postLoginPath(modAccess, typeof state?.from === 'string' ? state.from : undefined), { replace: true });
+      if (data.two_factor_required && typeof data.challenge === 'string') {
+        setTwoFactorChallenge(data.challenge);
+        setTwoFactorCode('');
+        setUseRecoveryCode(false);
+        return;
+      }
+      finishLogin(data);
     } catch {
       setLoginError('Error de red. Comprueba que el servidor esté en marcha.');
     } finally {
       setLoginLoading(false);
     }
+  }
+
+  async function handleTwoFactor(e: FormEvent) {
+    e.preventDefault();
+    setLoginError('');
+    const code = twoFactorCode.trim();
+    if (!useRecoveryCode && !/^\d{6}$/.test(code.replace(/\s/g, ''))) {
+      setLoginError('Escribe los 6 dígitos que muestra tu app de autenticación.');
+      return;
+    }
+    if (useRecoveryCode && code.replace(/[^a-z0-9]/gi, '').length !== 8) {
+      setLoginError('El código de respaldo tiene 8 caracteres, por ejemplo abcd-efgh.');
+      return;
+    }
+    setLoginLoading(true);
+    try {
+      const res = await fetch(apiUrl('/api/auth/login/2fa'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challenge: twoFactorChallenge, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginError(typeof data.error === 'string' ? data.error : 'No se pudo verificar el código');
+        if (data.restart) {
+          setTwoFactorChallenge(null);
+          setTwoFactorCode('');
+        }
+        return;
+      }
+      if (typeof data.recovery_codes_left === 'number' && data.recovery_codes_left <= 2) {
+        window.alert(
+          `Te quedan ${data.recovery_codes_left} códigos de respaldo. Genera otros nuevos en Cuenta → Verificación en dos pasos.`,
+        );
+      }
+      finishLogin(data);
+    } catch {
+      setLoginError('Error de red. Comprueba que el servidor esté en marcha.');
+    } finally {
+      setLoginLoading(false);
+    }
+  }
+
+  // Misma forma que la respuesta JSON del servidor (sesión + token).
+  function finishLogin(data: Awaited<ReturnType<Response['json']>>) {
+    const r = data.role as string;
+    const rt = data.role_tier as string | undefined;
+    const role_tier: SessionPayload['role_tier'] =
+      rt === 'owner' || rt === 'admin' || rt === 'member'
+        ? rt
+        : r === 'owner' || r === 'admin' || r === 'member'
+          ? r
+          : 'member';
+    const modAccess = parseModuleAccessFromLoginBody(data as Record<string, unknown>);
+    const session: SessionPayload = {
+      user: data.user,
+      organization: data.organization,
+      role: r,
+      role_tier,
+      limits: data.limits,
+      module_access: modAccess,
+    };
+    login(data.token, session);
+    navigate(postLoginPath(modAccess, typeof state?.from === 'string' ? state.from : undefined), { replace: true });
   }
 
   async function handleRegister(e: FormEvent) {
@@ -493,13 +549,90 @@ export default function AuthLandingPage() {
                 </>
               ) : (
                 <>
-                  <h2 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 800 }}>Inicia sesión</h2>
+                  <h2 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 800 }}>
+                    {twoFactorChallenge ? 'Verificación en dos pasos' : 'Inicia sesión'}
+                  </h2>
                   {registered && (
                     <div style={alertBox('#e8f0fe', K.blueDark)}>
                       Cuenta creada. Entra con tu correo y contraseña y activa tus 3 días gratis (se pide tarjeta; no se cobra hasta el día 4).
                     </div>
                   )}
                   {loginError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{loginError}</div>}
+                  {twoFactorChallenge ? (
+                  <form onSubmit={handleTwoFactor}>
+                    <p style={{ margin: '0 0 14px', fontSize: 14, lineHeight: 1.5, color: K.muted }}>
+                      {useRecoveryCode
+                        ? 'Escribe uno de tus códigos de respaldo. Cada código sirve una sola vez.'
+                        : 'Tu cuenta tiene verificación en dos pasos. Abre tu app de autenticación y escribe el código de 6 dígitos de Kovo.'}
+                    </p>
+                    <label style={labelSt}>
+                      {useRecoveryCode ? 'Código de respaldo' : 'Código de verificación'}
+                      <input
+                        key={useRecoveryCode ? 'recovery' : 'totp'}
+                        className="ra-input"
+                        type="text"
+                        inputMode={useRecoveryCode ? 'text' : 'numeric'}
+                        autoComplete="one-time-code"
+                        autoFocus
+                        required
+                        maxLength={useRecoveryCode ? 12 : 7}
+                        placeholder={useRecoveryCode ? 'abcd-efgh' : '123456'}
+                        value={twoFactorCode}
+                        onChange={(e) =>
+                          setTwoFactorCode(useRecoveryCode ? e.target.value : e.target.value.replace(/[^\d]/g, ''))
+                        }
+                        style={{
+                          ...inputBase,
+                          textAlign: 'center',
+                          fontSize: 22,
+                          fontWeight: 700,
+                          letterSpacing: useRecoveryCode ? '0.08em' : '0.4em',
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="ra-cta"
+                      disabled={loginLoading}
+                      style={{ ...primaryCta, marginTop: 16, opacity: loginLoading ? 0.88 : 1, cursor: loginLoading ? 'wait' : 'pointer' }}
+                    >
+                      {loginLoading ? (
+                        <>
+                          <Spinner />
+                          Verificando…
+                        </>
+                      ) : (
+                        <>
+                          Verificar y entrar <IconArrowRight size={18} stroke={2.6} />
+                        </>
+                      )}
+                    </button>
+                    <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUseRecoveryCode((v) => !v);
+                          setTwoFactorCode('');
+                          setLoginError('');
+                        }}
+                        style={{ padding: 0, border: 'none', background: 'transparent', color: K.blue, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+                      >
+                        {useRecoveryCode ? 'Usar el código de la app' : 'No tengo el móvil: usar código de respaldo'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTwoFactorChallenge(null);
+                          setTwoFactorCode('');
+                          setLoginError('');
+                        }}
+                        style={{ padding: 0, border: 'none', background: 'transparent', color: K.muted, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+                      >
+                        Volver
+                      </button>
+                    </div>
+                  </form>
+                  ) : (
                   <form onSubmit={handleLogin}>
                     <label style={labelSt}>
                       Correo electrónico
@@ -568,6 +701,7 @@ export default function AuthLandingPage() {
                       )}
                     </button>
                   </form>
+                  )}
                   <p style={{ margin: '16px 0 0', fontSize: 14, color: K.muted, textAlign: 'center' }}>
                     ¿Aún no tienes cuenta?{' '}
                     <Link to="/register" style={{ color: K.blue, fontWeight: 700 }}>

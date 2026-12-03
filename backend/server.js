@@ -9,6 +9,8 @@ const jwt = require('jsonwebtoken');
 const { createPool } = require('./db/pool');
 const { initDb, uniqueSlug } = require('./db/initDb');
 const { ORG_CURRENCIES, parseOrgCountryCurrency } = require('./orgCountries');
+const totp = require('./totp');
+const QRCode = require('qrcode');
 const {
   computeOrganizationCommissionPeriodTotals,
   findMinDespachadoCommissionUpdatedAtMs,
@@ -2382,6 +2384,11 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     }
 
+    // Verificación en dos pasos: la contraseña es correcta, falta el código de la app.
+    if (row.totp_enabled_at && row.totp_secret_enc) {
+      return res.json({ two_factor_required: true, challenge: issueTwoFactorChallenge(row.id) });
+    }
+
     const token = issueToken(row.id, row.organization_id);
     const session = await buildSessionPayload(row.id, row.organization_id);
     if (!session) {
@@ -2392,6 +2399,230 @@ app.post('/api/auth/login', async (req, res) => {
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: 'Error al iniciar sesión' });
+  }
+});
+
+/* ───────────── Verificación en dos pasos (app de autenticación) ───────────── */
+
+const TWO_FACTOR_SECRET = `${JWT_SECRET}:2fa`;
+const TWO_FACTOR_MAX_FAILS = 5;
+const TWO_FACTOR_LOCK_MS = 10 * 60 * 1000;
+/** Intentos fallidos por usuario (en memoria): 5 fallos bloquean 10 minutos. */
+const twoFactorFails = new Map();
+
+/** Pase temporal (5 min) entre la contraseña y el código; no sirve como sesión. */
+function issueTwoFactorChallenge(userId) {
+  return jwt.sign({ mfa: userId }, TWO_FACTOR_SECRET, { expiresIn: '5m' });
+}
+
+function twoFactorLocked(userId) {
+  const f = twoFactorFails.get(userId);
+  if (!f) return false;
+  if (Date.now() - f.first > TWO_FACTOR_LOCK_MS) {
+    twoFactorFails.delete(userId);
+    return false;
+  }
+  return f.count >= TWO_FACTOR_MAX_FAILS;
+}
+
+function twoFactorFail(userId) {
+  const f = twoFactorFails.get(userId);
+  if (!f || Date.now() - f.first > TWO_FACTOR_LOCK_MS) twoFactorFails.set(userId, { count: 1, first: Date.now() });
+  else f.count += 1;
+}
+
+/**
+ * Comprueba un código de la app (6 dígitos) o uno de respaldo. Un mismo código de la app
+ * no vale dos veces y cada código de respaldo se gasta al usarlo.
+ * @returns {Promise<'totp'|'recovery'|null>}
+ */
+async function checkSecondFactor(row, rawCode) {
+  const code = String(rawCode || '').trim();
+  const secret = totp.decryptSecret(row.totp_secret_enc, JWT_SECRET);
+  if (/^\d[\d\s]{5,7}$/.test(code) && secret) {
+    const step = totp.verifyTotp(secret, code);
+    if (step !== null && (row.totp_last_step == null || step > Number(row.totp_last_step))) {
+      await pool.query('UPDATE users SET totp_last_step = $2 WHERE id = $1', [row.id, step]);
+      return 'totp';
+    }
+    return null;
+  }
+  if (totp.normalizeRecoveryCode(code).length === 8) {
+    const hash = totp.hashRecoveryCode(code);
+    const r = await pool.query(
+      `UPDATE users SET totp_recovery_hashes = array_remove(totp_recovery_hashes, $2)
+       WHERE id = $1 AND $2 = ANY(totp_recovery_hashes) RETURNING id`,
+      [row.id, hash],
+    );
+    if (r.rowCount) return 'recovery';
+  }
+  return null;
+}
+
+/** Segundo paso del inicio de sesión: código de la app o de respaldo. */
+app.post('/api/auth/login/2fa', async (req, res) => {
+  try {
+    let decoded;
+    try {
+      decoded = jwt.verify(String(req.body?.challenge || ''), TWO_FACTOR_SECRET);
+    } catch {
+      return res.status(401).json({ error: 'El tiempo para escribir el código terminó. Vuelve a iniciar sesión.', restart: true });
+    }
+    const userId = Number(decoded.mfa);
+    if (twoFactorLocked(userId)) {
+      return res.status(429).json({ error: 'Demasiados intentos. Espera 10 minutos y vuelve a intentarlo.' });
+    }
+    const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
+    const row = rows[0];
+    if (!row || !row.is_active || !row.totp_enabled_at) {
+      return res.status(401).json({ error: 'Cuenta no disponible', restart: true });
+    }
+    const used = await checkSecondFactor(row, req.body?.code);
+    if (!used) {
+      twoFactorFail(userId);
+      return res.status(401).json({ error: 'Código incorrecto o ya usado. Revisa la app de autenticación.' });
+    }
+    twoFactorFails.delete(userId);
+    const session = await buildSessionPayload(row.id, row.organization_id);
+    if (!session) return res.status(401).json({ error: 'Cuenta no disponible', restart: true });
+    let recoveryLeft;
+    if (used === 'recovery') {
+      const left = await pool.query('SELECT COALESCE(array_length(totp_recovery_hashes, 1), 0) AS n FROM users WHERE id = $1', [row.id]);
+      recoveryLeft = left.rows[0].n;
+    }
+    return res.json({ token: issueToken(row.id, row.organization_id), ...session, recovery_codes_left: recoveryLeft });
+  } catch (e) {
+    console.error('[auth/login/2fa]', e);
+    return res.status(500).json({ error: 'Error al verificar el código' });
+  }
+});
+
+/** Estado de la verificación en dos pasos de mi cuenta. */
+app.get('/api/auth/2fa', verifyToken, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT totp_enabled_at, COALESCE(array_length(totp_recovery_hashes, 1), 0) AS recovery_left
+       FROM users WHERE id = $1`,
+      [req.user.userId],
+    );
+    const r = rows[0] || {};
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({
+      enabled: Boolean(r.totp_enabled_at),
+      enabled_at: r.totp_enabled_at || null,
+      recovery_codes_left: r.recovery_left || 0,
+    });
+  } catch (e) {
+    console.error('[auth/2fa]', e);
+    return res.status(500).json({ error: 'No se pudo leer la verificación en dos pasos' });
+  }
+});
+
+/** Paso 1 para vincular: secreto nuevo + QR para escanear con la app. */
+app.post('/api/auth/2fa/setup', verifyToken, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT email, totp_enabled_at FROM users WHERE id = $1', [req.user.userId]);
+    const u = rows[0];
+    if (!u) return res.status(404).json({ error: 'Usuario no encontrado' });
+    if (u.totp_enabled_at) {
+      return res.status(400).json({ error: 'Ya tienes un autenticador vinculado. Desvincúlalo primero para cambiarlo.' });
+    }
+    const secret = totp.generateSecret();
+    await pool.query('UPDATE users SET totp_pending_enc = $2 WHERE id = $1', [
+      req.user.userId,
+      totp.encryptSecret(secret, JWT_SECRET),
+    ]);
+    const url = totp.otpauthUrl(secret, u.email, 'Kovo');
+    const qr = await QRCode.toDataURL(url, { margin: 1, width: 220, errorCorrectionLevel: 'M' });
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ secret, otpauth_url: url, qr_data_url: qr });
+  } catch (e) {
+    console.error('[auth/2fa/setup]', e);
+    return res.status(500).json({ error: 'No se pudo preparar el autenticador' });
+  }
+});
+
+/** Paso 2 para vincular: el primer código de la app confirma que quedó bien escaneado. */
+app.post('/api/auth/2fa/enable', verifyToken, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT totp_pending_enc, totp_enabled_at FROM users WHERE id = $1', [req.user.userId]);
+    const u = rows[0];
+    if (!u) return res.status(404).json({ error: 'Usuario no encontrado' });
+    if (u.totp_enabled_at) return res.status(400).json({ error: 'El autenticador ya está vinculado' });
+    const secret = totp.decryptSecret(u.totp_pending_enc, JWT_SECRET);
+    if (!secret) return res.status(400).json({ error: 'Vuelve a empezar: pulsa «Vincular autenticador».' });
+    const step = totp.verifyTotp(secret, req.body?.code);
+    if (step === null) {
+      return res.status(400).json({ error: 'Código incorrecto. Escribe el código de 6 dígitos que muestra la app ahora.' });
+    }
+    const codes = totp.generateRecoveryCodes();
+    await pool.query(
+      `UPDATE users SET totp_secret_enc = totp_pending_enc, totp_pending_enc = NULL, totp_enabled_at = now(),
+         totp_last_step = $2, totp_recovery_hashes = $3
+       WHERE id = $1`,
+      [req.user.userId, step, codes.map(totp.hashRecoveryCode)],
+    );
+    return res.json({ ok: true, recovery_codes: codes });
+  } catch (e) {
+    console.error('[auth/2fa/enable]', e);
+    return res.status(500).json({ error: 'No se pudo vincular el autenticador' });
+  }
+});
+
+/** Desvincular: pide la contraseña y un código (de la app o de respaldo). */
+app.post('/api/auth/2fa/disable', verifyToken, async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    if (twoFactorLocked(userId)) {
+      return res.status(429).json({ error: 'Demasiados intentos. Espera 10 minutos y vuelve a intentarlo.' });
+    }
+    const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
+    const row = rows[0];
+    if (!row) return res.status(404).json({ error: 'Usuario no encontrado' });
+    if (!row.totp_enabled_at) return res.json({ ok: true });
+    if (!bcrypt.compareSync(String(req.body?.password || ''), row.password_hash)) {
+      twoFactorFail(userId);
+      return res.status(401).json({ error: 'Contraseña incorrecta' });
+    }
+    if (!(await checkSecondFactor(row, req.body?.code))) {
+      twoFactorFail(userId);
+      return res.status(401).json({ error: 'Código incorrecto o ya usado' });
+    }
+    twoFactorFails.delete(userId);
+    await pool.query(
+      `UPDATE users SET totp_secret_enc = NULL, totp_pending_enc = NULL, totp_enabled_at = NULL,
+         totp_last_step = NULL, totp_recovery_hashes = NULL
+       WHERE id = $1`,
+      [userId],
+    );
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[auth/2fa/disable]', e);
+    return res.status(500).json({ error: 'No se pudo desvincular el autenticador' });
+  }
+});
+
+/** Códigos de respaldo nuevos (los anteriores dejan de valer). Pide un código de la app. */
+app.post('/api/auth/2fa/recovery-codes', verifyToken, async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    if (twoFactorLocked(userId)) {
+      return res.status(429).json({ error: 'Demasiados intentos. Espera 10 minutos y vuelve a intentarlo.' });
+    }
+    const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
+    const row = rows[0];
+    if (!row || !row.totp_enabled_at) return res.status(400).json({ error: 'No tienes un autenticador vinculado' });
+    if ((await checkSecondFactor(row, req.body?.code)) !== 'totp') {
+      twoFactorFail(userId);
+      return res.status(401).json({ error: 'Código incorrecto. Usa el código de 6 dígitos de la app.' });
+    }
+    twoFactorFails.delete(userId);
+    const codes = totp.generateRecoveryCodes();
+    await pool.query('UPDATE users SET totp_recovery_hashes = $2 WHERE id = $1', [userId, codes.map(totp.hashRecoveryCode)]);
+    return res.json({ ok: true, recovery_codes: codes });
+  } catch (e) {
+    console.error('[auth/2fa/recovery-codes]', e);
+    return res.status(500).json({ error: 'No se pudieron generar los códigos' });
   }
 });
 

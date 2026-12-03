@@ -20,7 +20,8 @@
     "kovo": "file:..",
     "node-cron": "^3.0.3",
     "nodemailer": "^6.9.16",
-    "pg": "^8.14.1"
+    "pg": "^8.14.1",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "better-sqlite3": "^11.10.0"
