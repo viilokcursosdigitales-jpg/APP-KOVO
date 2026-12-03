@@ -526,7 +526,8 @@ async function fetchShopifyTotalsByOrderIds(organizationId, orderIds) {
   for (let i = 0; i < ids.length; i += CHUNK) {
     const slice = ids.slice(i, i + CHUNK);
     try {
-      const endpoint = `orders.json?status=any&ids=${encodeURIComponent(slice.join(','))}&fields=id,total_price`;
+      // limit explícito: sin él Shopify devuelve solo 50 pedidos por llamada y el resto quedaba en 0.
+      const endpoint = `orders.json?status=any&limit=250&ids=${encodeURIComponent(slice.join(','))}&fields=id,total_price`;
       const r = await shopifyRequest(shop.shop_domain, shop.access_token, endpoint);
       const rows =
         r && r.ok && r.data && Array.isArray(r.data.orders)
