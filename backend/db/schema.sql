@@ -499,3 +499,6 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_enc TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery_hashes TEXT[];
+-- Zona horaria del usuario (IANA). timezone_auto = la toma del dispositivo al entrar
+ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone VARCHAR(64);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone_auto BOOLEAN NOT NULL DEFAULT true;

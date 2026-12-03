@@ -5,6 +5,7 @@ import { apiFetch } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { TwoFactorSection } from '../components/TwoFactorSection';
+import { TimezoneSection } from '../components/TimezoneSection';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 
 function formatDate(iso: string) {
@@ -180,6 +181,8 @@ export default function Profile() {
           </button>
         </div>
       </div>
+
+      <TimezoneSection />
 
       <TwoFactorSection email={user.email} />
     </div>

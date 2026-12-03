@@ -1,6 +1,89 @@
+const { ymdInZone, zonedDayStartMs } = require('./userTimezone');
+
+/**
+ * Pedidos despachados cuya FECHA DE DESPACHO cae en [sinceMs, untilExclusiveMs).
+ * Fecha de despacho = last_despachado_at (se marca al pasar a despachado); si falta, updated_at.
+ * Así un pedido creado el 25 de noviembre y despachado el 1 de diciembre cuenta el 1 de diciembre.
+ * amount = null en Shopify significa «usar el total de Shopify».
+ */
+async function loadCommissionDespachadosInRange(
+  pool,
+  organizationId,
+  sinceMs,
+  untilExclusiveMs,
+  normalizeLegacyMoticoEstadoToUnified,
+) {
+  const since = new Date(sinceMs).toISOString();
+  const until = new Date(untilExclusiveMs).toISOString();
+  const shopify = [];
+  try {
+    const sRows = await pool.query(
+      `SELECT shopify_order_id, internal_status, price_override, updated_by,
+              COALESCE(last_despachado_at, updated_at) AS despachado_at
+       FROM shopify_order_local_fields
+       WHERE organization_id = $1
+         AND COALESCE(last_despachado_at, updated_at) >= $2::timestamptz
+         AND COALESCE(last_despachado_at, updated_at) < $3::timestamptz`,
+      [organizationId, since, until],
+    );
+    for (const r of sRows.rows) {
+      if (normalizeLegacyMoticoEstadoToUnified(r.internal_status) !== 'despachado') continue;
+      const orderId = Number(r.shopify_order_id);
+      if (!Number.isFinite(orderId) || orderId <= 0) continue;
+      let amount = null;
+      if (r.price_override != null && String(r.price_override).trim() !== '') {
+        const amountRaw = Number(r.price_override);
+        if (Number.isFinite(amountRaw) && amountRaw >= 0) amount = amountRaw;
+      }
+      const fb = Number(r.updated_by);
+      shopify.push({
+        orderId,
+        amount,
+        despachado_at: r.despachado_at,
+        fallback_user_id: Number.isFinite(fb) && fb > 0 ? fb : null,
+      });
+    }
+  } catch (e) {
+    if (e && e.code !== '42P01') throw e;
+  }
+
+  const manual = [];
+  try {
+    const mRows = await pool.query(
+      `SELECT id, motico_status, price_override, total_price, created_by,
+              COALESCE(last_despachado_at, updated_at) AS despachado_at
+       FROM motico_manual_orders
+       WHERE organization_id = $1
+         AND COALESCE(last_despachado_at, updated_at) >= $2::timestamptz
+         AND COALESCE(last_despachado_at, updated_at) < $3::timestamptz`,
+      [organizationId, since, until],
+    );
+    for (const r of mRows.rows) {
+      if (normalizeLegacyMoticoEstadoToUnified(r.motico_status) !== 'despachado') continue;
+      const orderId = Number(r.id);
+      if (!Number.isFinite(orderId) || orderId <= 0) continue;
+      const hasOvr = r.price_override != null && String(r.price_override).trim() !== '';
+      const ovr = hasOvr ? Number(r.price_override) : NaN;
+      const totalPrice = Number(r.total_price);
+      const amount =
+        Number.isFinite(ovr) && ovr >= 0 ? ovr : Number.isFinite(totalPrice) && totalPrice >= 0 ? totalPrice : 0;
+      const fb = Number(r.created_by);
+      manual.push({
+        orderId,
+        amount,
+        despachado_at: r.despachado_at,
+        fallback_user_id: Number.isFinite(fb) && fb > 0 ? fb : null,
+      });
+    }
+  } catch (e) {
+    if (e && e.code !== '42P01') throw e;
+  }
+  return { shopify, manual };
+}
+
 /**
  * Totales de comisión por ventas (misma lógica que GET /api/comision-ventas/roles) en un rango
- * [sinceMs, untilExclusiveMs) sobre updated_at de pedidos despachados.
+ * [sinceMs, untilExclusiveMs) sobre la fecha de despacho.
  */
 async function computeOrganizationCommissionPeriodTotals(
   pool,
@@ -30,66 +113,13 @@ async function computeOrganizationCommissionPeriodTotals(
     if (e && e.code !== '42P01') throw e;
   }
 
-  const shopifyDespachados = [];
-  try {
-    const sRows = await pool.query(
-      `SELECT shopify_order_id, internal_status, motico_status, price_override, updated_at, updated_by
-       FROM shopify_order_local_fields
-       WHERE organization_id = $1`,
-      [organizationId],
-    );
-    for (const r of sRows.rows) {
-      const updatedMs = Date.parse(String(r.updated_at || ''));
-      if (!Number.isFinite(updatedMs) || updatedMs < sinceMs || updatedMs >= untilExclusiveMs) continue;
-      const stInternal = normalizeLegacyMoticoEstadoToUnified(r.internal_status);
-      if (stInternal !== 'despachado') continue;
-      const orderId = Number(r.shopify_order_id);
-      if (!Number.isFinite(orderId) || orderId <= 0) continue;
-      let amount = null;
-      if (r.price_override != null && String(r.price_override).trim() !== '') {
-        const amountRaw = Number(r.price_override);
-        if (Number.isFinite(amountRaw) && amountRaw >= 0) amount = amountRaw;
-      }
-      const fallbackUserIdRaw = Number(r.updated_by);
-      shopifyDespachados.push({
-        orderId,
-        amount,
-        fallback_user_id: Number.isFinite(fallbackUserIdRaw) && fallbackUserIdRaw > 0 ? fallbackUserIdRaw : null,
-      });
-    }
-  } catch (e) {
-    if (e && e.code !== '42P01') throw e;
-  }
-
-  const manualDespachados = [];
-  try {
-    const mRows = await pool.query(
-      `SELECT id, motico_status, price_override, total_price, updated_at, created_by
-       FROM motico_manual_orders
-       WHERE organization_id = $1`,
-      [organizationId],
-    );
-    for (const r of mRows.rows) {
-      const updatedMs = Date.parse(String(r.updated_at || ''));
-      if (!Number.isFinite(updatedMs) || updatedMs < sinceMs || updatedMs >= untilExclusiveMs) continue;
-      const st = normalizeLegacyMoticoEstadoToUnified(r.motico_status);
-      if (st !== 'despachado') continue;
-      const orderId = Number(r.id);
-      if (!Number.isFinite(orderId) || orderId <= 0) continue;
-      const hasOvr = r.price_override != null && String(r.price_override).trim() !== '';
-      const ovr = hasOvr ? Number(r.price_override) : NaN;
-      const totalPrice = Number(r.total_price);
-      const fallbackUserIdRaw = Number(r.created_by);
-      const amount = Number.isFinite(ovr) && ovr >= 0 ? ovr : Number.isFinite(totalPrice) && totalPrice >= 0 ? totalPrice : 0;
-      manualDespachados.push({
-        orderId,
-        amount,
-        fallback_user_id: Number.isFinite(fallbackUserIdRaw) && fallbackUserIdRaw > 0 ? fallbackUserIdRaw : null,
-      });
-    }
-  } catch (e) {
-    if (e && e.code !== '42P01') throw e;
-  }
+  const { shopify: shopifyDespachados, manual: manualDespachados } = await loadCommissionDespachadosInRange(
+    pool,
+    organizationId,
+    sinceMs,
+    untilExclusiveMs,
+    normalizeLegacyMoticoEstadoToUnified,
+  );
 
   const queryLatestActorMap = async (orderSource, orderIds) => {
     const out = new Map();
@@ -237,7 +267,8 @@ async function findMinDespachadoCommissionUpdatedAtMs(pool, organizationId, norm
   let min = null;
   try {
     const sRows = await pool.query(
-      `SELECT internal_status, updated_at FROM shopify_order_local_fields WHERE organization_id = $1`,
+      `SELECT internal_status, COALESCE(last_despachado_at, updated_at) AS updated_at
+       FROM shopify_order_local_fields WHERE organization_id = $1`,
       [organizationId],
     );
     for (const r of sRows.rows) {
@@ -251,7 +282,8 @@ async function findMinDespachadoCommissionUpdatedAtMs(pool, organizationId, norm
   }
   try {
     const mRows = await pool.query(
-      `SELECT motico_status, updated_at FROM motico_manual_orders WHERE organization_id = $1`,
+      `SELECT motico_status, COALESCE(last_despachado_at, updated_at) AS updated_at
+       FROM motico_manual_orders WHERE organization_id = $1`,
       [organizationId],
     );
     for (const r of mRows.rows) {
@@ -266,33 +298,35 @@ async function findMinDespachadoCommissionUpdatedAtMs(pool, organizationId, norm
   return min;
 }
 
-function lastDayOfMonthUTC(y, monthIndex) {
+function lastDayOfMonth(y, monthIndex) {
   return new Date(Date.UTC(y, monthIndex + 1, 0)).getUTCDate();
 }
 
-function ymdUTC(y, monthIndex, day) {
+function ymdStr(y, monthIndex, day) {
   return `${y}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 /**
  * Cortes cerrados: si el primer despacho no es día 1, un corte inicial hasta fin de ese mes;
  * luego quincenas 1–15 y 16–último día de cada mes. Un corte se incluye solo si ya terminó (now >= fin exclusivo).
+ * Los días empiezan y terminan a medianoche de la zona horaria `tz` (no en UTC).
  */
-function buildClosedCommissionCutSpecs(firstDispatchMs, nowMs) {
+function buildClosedCommissionCutSpecs(firstDispatchMs, nowMs, tz = 'UTC') {
   const specs = [];
-  const fd = new Date(firstDispatchMs);
-  const y0 = fd.getUTCFullYear();
-  const m0 = fd.getUTCMonth();
-  const day0 = fd.getUTCDate();
+  const fd = ymdInZone(firstDispatchMs, tz);
+  const y0 = fd.y;
+  const m0 = fd.m - 1;
+  const day0 = fd.d;
+  const dayStart = (y, monthIndex, day) => zonedDayStartMs(y, monthIndex + 1, day, tz);
 
   const pushClosed = (cut_kind, y, monthIndex, startDay, endDay) => {
-    const untilExclusiveMs = Date.UTC(y, monthIndex, endDay + 1);
+    const untilExclusiveMs = dayStart(y, monthIndex, endDay + 1);
     if (nowMs < untilExclusiveMs) return false;
     specs.push({
       cut_kind,
-      periodStartStr: ymdUTC(y, monthIndex, startDay),
-      periodEndStr: ymdUTC(y, monthIndex, endDay),
-      sinceMs: Date.UTC(y, monthIndex, startDay),
+      periodStartStr: ymdStr(y, monthIndex, startDay),
+      periodEndStr: ymdStr(y, monthIndex, endDay),
+      sinceMs: dayStart(y, monthIndex, startDay),
       untilExclusiveMs,
     });
     return true;
@@ -302,23 +336,23 @@ function buildClosedCommissionCutSpecs(firstDispatchMs, nowMs) {
     let cy = startY;
     let cm = startM;
     for (let guard = 0; guard < 2400; guard += 1) {
-      const uh1 = Date.UTC(cy, cm, 16);
+      const uh1 = dayStart(cy, cm, 16);
       if (nowMs < uh1) break;
       specs.push({
         cut_kind: 'first_half',
-        periodStartStr: ymdUTC(cy, cm, 1),
-        periodEndStr: ymdUTC(cy, cm, 15),
-        sinceMs: Date.UTC(cy, cm, 1),
+        periodStartStr: ymdStr(cy, cm, 1),
+        periodEndStr: ymdStr(cy, cm, 15),
+        sinceMs: dayStart(cy, cm, 1),
         untilExclusiveMs: uh1,
       });
-      const ld = lastDayOfMonthUTC(cy, cm);
-      const uh2 = Date.UTC(cy, cm, ld + 1);
+      const ld = lastDayOfMonth(cy, cm);
+      const uh2 = dayStart(cy, cm, ld + 1);
       if (nowMs < uh2) break;
       specs.push({
         cut_kind: 'second_half',
-        periodStartStr: ymdUTC(cy, cm, 16),
-        periodEndStr: ymdUTC(cy, cm, ld),
-        sinceMs: Date.UTC(cy, cm, 16),
+        periodStartStr: ymdStr(cy, cm, 16),
+        periodEndStr: ymdStr(cy, cm, ld),
+        sinceMs: dayStart(cy, cm, 16),
         untilExclusiveMs: uh2,
       });
       cm += 1;
@@ -330,7 +364,7 @@ function buildClosedCommissionCutSpecs(firstDispatchMs, nowMs) {
   };
 
   if (day0 > 1) {
-    const ld0 = lastDayOfMonthUTC(y0, m0);
+    const ld0 = lastDayOfMonth(y0, m0);
     pushClosed('first_partial', y0, m0, day0, ld0);
     let ny = y0;
     let nm = m0 + 1;
@@ -347,6 +381,7 @@ function buildClosedCommissionCutSpecs(firstDispatchMs, nowMs) {
 }
 
 module.exports = {
+  loadCommissionDespachadosInRange,
   computeOrganizationCommissionPeriodTotals,
   findMinDespachadoCommissionUpdatedAtMs,
   buildClosedCommissionCutSpecs,

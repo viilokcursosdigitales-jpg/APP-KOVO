@@ -10,8 +10,10 @@ const { createPool } = require('./db/pool');
 const { initDb, uniqueSlug } = require('./db/initDb');
 const { ORG_CURRENCIES, parseOrgCountryCurrency } = require('./orgCountries');
 const totp = require('./totp');
+const userTz = require('./userTimezone');
 const QRCode = require('qrcode');
 const {
+  loadCommissionDespachadosInRange,
   computeOrganizationCommissionPeriodTotals,
   findMinDespachadoCommissionUpdatedAtMs,
   buildClosedCommissionCutSpecs,
@@ -696,6 +698,46 @@ async function removeMemberFromOrganization(userId, organizationId) {
 }
 
 /** Permiso efectivo: owner | admin | member (roles personalizados heredan admin o member). */
+/** Zona horaria efectiva de un usuario (la suya, o la del país de la empresa). */
+async function resolveUserTimezone(userId, organizationId) {
+  let tz = null;
+  let country = null;
+  try {
+    const r = await pool.query(
+      `SELECT u.timezone, o.country_code FROM users u LEFT JOIN organizations o ON o.id = $2 WHERE u.id = $1`,
+      [userId, organizationId],
+    );
+    tz = r.rows[0]?.timezone || null;
+    country = r.rows[0]?.country_code || null;
+  } catch (e) {
+    if (!(e && e.code === '42703')) throw e;
+  }
+  return userTz.effectiveTimezone(tz, country);
+}
+
+/** Zona horaria de los cortes de pago de la empresa: la del dueño (así no cambia según quién los abra). */
+async function resolveOrganizationCutsTimezone(organizationId) {
+  let tz = null;
+  let country = null;
+  try {
+    const r = await pool.query(
+      `SELECT u.timezone, o.country_code
+       FROM organizations o
+       LEFT JOIN organization_members m ON m.organization_id = o.id AND m.role = 'owner' AND m.is_active = true
+       LEFT JOIN users u ON u.id = m.user_id
+       WHERE o.id = $1
+       ORDER BY m.created_at ASC NULLS LAST
+       LIMIT 1`,
+      [organizationId],
+    );
+    tz = r.rows[0]?.timezone || null;
+    country = r.rows[0]?.country_code || null;
+  } catch (e) {
+    if (!(e && (e.code === '42703' || e.code === '42P01'))) throw e;
+  }
+  return userTz.effectiveTimezone(tz, country);
+}
+
 async function getRoleTier(userId, organizationId) {
   const membership = await getMembership(userId, organizationId);
   const r = membership && membership.is_active ? membership.role : null;
@@ -1104,7 +1146,7 @@ function issueToken(userId, organizationId) {
 /** Sesión del usuario en una empresa; sin organizationId, la última empresa que usó. */
 async function buildSessionPayload(userId, organizationId) {
   const uq = await pool.query(
-    `SELECT u.id, u.name, u.email, u.created_at, u.organization_id, u.role
+    `SELECT u.id, u.name, u.email, u.created_at, u.organization_id, u.role, u.timezone, u.timezone_auto
      FROM users u WHERE u.id = $1 AND u.is_active = true`,
     [userId],
   );
@@ -1129,6 +1171,9 @@ async function buildSessionPayload(userId, organizationId) {
       name: u.name,
       email: u.email,
       created_at: u.created_at,
+      timezone: userTz.isValidTimeZone(u.timezone) ? String(u.timezone) : null,
+      timezone_auto: u.timezone_auto !== false,
+      timezone_effective: userTz.effectiveTimezone(u.timezone, org.country_code),
     },
     organization: {
       id: org.id,
@@ -2497,6 +2542,32 @@ app.post('/api/auth/login/2fa', async (req, res) => {
   }
 });
 
+/**
+ * Zona horaria de mi cuenta. auto=true: el navegador manda la del dispositivo al entrar.
+ * auto=false: zona fija elegida a mano en Cuenta.
+ */
+app.put('/api/auth/timezone', verifyToken, async (req, res) => {
+  try {
+    const auto = req.body?.auto !== false;
+    const tz = String(req.body?.timezone || '').trim();
+    if (!userTz.isValidTimeZone(tz)) {
+      return res.status(400).json({ error: 'Zona horaria no válida' });
+    }
+    await pool.query('UPDATE users SET timezone = $1, timezone_auto = $2 WHERE id = $3', [
+      tz,
+      auto,
+      req.user.userId,
+    ]);
+    return res.json({ ok: true, timezone: tz, timezone_auto: auto, timezone_effective: tz });
+  } catch (e) {
+    if (e && e.code === '42703') {
+      return res.status(503).json({ error: 'Faltan columnas de zona horaria. Reinicia el backend para ejecutar initDb.' });
+    }
+    console.error('[auth/timezone PUT]', e);
+    return res.status(500).json({ error: 'No se pudo guardar la zona horaria' });
+  }
+});
+
 /** Estado de la verificación en dos pasos de mi cuenta. */
 app.get('/api/auth/2fa', verifyToken, async (req, res) => {
   try {
@@ -3628,9 +3699,24 @@ app.get(
         .toLowerCase();
       const periodApplied = ['hoy', '7d', 'mes'].includes(periodRaw) ? periodRaw : '30d';
 
-      // Mismo criterio que «Ventas despachadas» de Ganancia diaria: pedidos CREADOS en el periodo
-      // (calendario de la tienda) que hoy están despachados, con el mismo importe.
-      const despachados = await loadDespachadosCreadosEnPeriodo(req.organizationId, periodApplied);
+      // Cuenta por FECHA DE DESPACHO (no de creación): un pedido del 25 de noviembre despachado
+      // el 1 de diciembre suma el 1 de diciembre. Los días van en la zona horaria del usuario.
+      const timezone = await resolveUserTimezone(req.user.userId, req.organizationId);
+      const nowMs = Date.now();
+      const today = userTz.ymdInZone(nowMs, timezone);
+      let sinceDay = today.d;
+      if (periodApplied === 'mes') sinceDay = 1;
+      else if (periodApplied === '7d') sinceDay = today.d - 6;
+      else if (periodApplied === '30d') sinceDay = today.d - 29;
+      const sinceMs = userTz.zonedDayStartMs(today.y, today.m, sinceDay, timezone);
+      const untilExclusiveMs = userTz.zonedDayStartMs(today.y, today.m, today.d + 1, timezone);
+      const despachados = await loadCommissionDespachadosInRange(
+        pool,
+        req.organizationId,
+        sinceMs,
+        untilExclusiveMs,
+        normalizeLegacyMoticoEstadoToUnified,
+      );
 
       const roleRows = await listOrganizationRoleRows(req.organizationId);
       const roleLabelBySlug = new Map(roleRows.map((r) => [String(r.slug), String(r.label || r.slug)]));
@@ -3653,6 +3739,8 @@ app.get(
 
       const shopifyDespachados = despachados.shopify;
       const manualDespachados = despachados.manual;
+      const missingShopifyTotals = shopifyDespachados.filter((x) => x.amount == null).map((x) => x.orderId);
+      const shopifyFetchedTotals = await fetchShopifyTotalsByOrderIds(req.organizationId, missingShopifyTotals);
 
       const queryLatestActorMap = async (orderSource, orderIds) => {
         const out = new Map();
@@ -3800,7 +3888,7 @@ app.get(
       for (const o of shopifyDespachados) {
         const actor = resolveActor(shopActorMap.get(o.orderId), o.fallback_user_id);
         const roleSlug = String(actor.role_slug || 'sin_asignar');
-        const amount = Number(o.amount || 0);
+        const amount = o.amount != null ? Number(o.amount) : Number(shopifyFetchedTotals.get(o.orderId) || 0);
         addToRole(roleSlug, amount);
         trackMember(actor, amount);
       }
@@ -3926,6 +4014,11 @@ app.get(
         view_scope: viewScope,
         can_edit_percent: roleTier === 'owner',
         period_applied: periodApplied,
+        timezone,
+        range: {
+          since: userTz.ymdString(today.y, today.m, sinceDay),
+          until: userTz.ymdString(today.y, today.m, today.d),
+        },
         rows: responseRows,
         member_rows: responseMemberRows,
         totals: responseTotals,
@@ -3989,8 +4082,10 @@ app.get(
   async (req, res) => {
     try {
       await syncCommissionPaymentCutsForOrg(req.organizationId);
+      const cutsTz = await resolveOrganizationCutsTimezone(req.organizationId);
+      const todayCuts = userTz.ymdInZone(Date.now(), cutsTz);
       const asOf =
-        parseCommissionCutsAsOfDate(req.query.as_of) || new Date().toISOString().slice(0, 10);
+        parseCommissionCutsAsOfDate(req.query.as_of) || userTz.ymdString(todayCuts.y, todayCuts.m, todayCuts.d);
       const cutsR = await pool.query(
         `SELECT id, period_start, period_end, cut_kind, commission_total, ventas_despachadas_total, payment_status, paid_at, updated_at, payment_proof_rel_path
          FROM commission_payment_cuts
@@ -4038,6 +4133,7 @@ app.get(
       });
       return res.json({
         as_of: asOf,
+        timezone: cutsTz,
         cuts,
         can_edit_payment,
         accumulated: {
@@ -6189,7 +6285,7 @@ async function ensureCommissionPaymentCutRow(
   );
 }
 
-/** Crea filas faltantes: primer corte desde el primer despacho hasta fin de mes; luego 1–15 y 16–fin de mes (UTC). */
+/** Crea filas faltantes: primer corte desde el primer despacho hasta fin de mes; luego 1–15 y 16–fin de mes (zona horaria del dueño). */
 async function syncCommissionPaymentCutsForOrg(organizationId) {
   const minMs = await findMinDespachadoCommissionUpdatedAtMs(
     pool,
@@ -6197,8 +6293,17 @@ async function syncCommissionPaymentCutsForOrg(organizationId) {
     normalizeLegacyMoticoEstadoToUnified,
   );
   if (minMs == null || !Number.isFinite(minMs)) return;
-  const specs = buildClosedCommissionCutSpecs(minMs, Date.now());
+  const tz = await resolveOrganizationCutsTimezone(organizationId);
+  const specs = buildClosedCommissionCutSpecs(minMs, Date.now(), tz);
+  const existing = await pool.query(
+    `SELECT to_char(period_start, 'YYYY-MM-DD') AS ps, to_char(period_end, 'YYYY-MM-DD') AS pe
+     FROM commission_payment_cuts WHERE organization_id = $1`,
+    [organizationId],
+  );
+  const ranges = existing.rows.map((r) => [String(r.ps), String(r.pe)]);
   for (const s of specs) {
+    // Un corte ya guardado no se recalcula ni se duplica (aunque cambie la zona horaria).
+    if (ranges.some(([ps, pe]) => ps <= s.periodEndStr && pe >= s.periodStartStr)) continue;
     await ensureCommissionPaymentCutRow(
       organizationId,
       s.periodStartStr,
@@ -9566,118 +9671,6 @@ app.get('/api/ganancia-diaria', verifyToken, scopeToOrganization, async (req, re
 });
 
 /** Detalle por día (tabla). ?months=2026-04,2026-03 opcional; sin months ni meta_period: últimos 7 días (calendario tienda). */
-/**
- * Pedidos despachados con el MISMO criterio que «Ventas despachadas» de Ganancia diaria:
- * creados en el periodo (calendario y zona horaria de la tienda Shopify), estado despachado,
- * sin pedidos de prueba ni anulados, e importe de resolveOrderRevenueAmount.
- * Lo usa Comisión por venta para que las dos cifras coincidan.
- * @param {'hoy'|'7d'|'mes'|'30d'} period
- */
-async function loadDespachadosCreadosEnPeriodo(organizationId, period) {
-  const shopRow = await getActiveShopifyConnection(pool, organizationId);
-  let iana = 'UTC';
-  if (shopRow) {
-    const sr = await shopifyRequest(shopRow.shop_domain, shopRow.access_token, 'shop.json?fields=iana_timezone');
-    if (sr.ok && sr.data && sr.data.shop && sr.data.shop.iana_timezone) iana = String(sr.data.shop.iana_timezone);
-  }
-  const todayYmd = shopCalendarYmdFromInstant(Date.now(), iana);
-  const today = gananciaDiariaYmdKey(todayYmd);
-  let since = today;
-  if (period === 'mes') since = gananciaDiariaYmdKey({ y: todayYmd.y, m: todayYmd.m, d: 1 });
-  else if (period === '7d' || period === '30d') {
-    const win = gananciaDiariaWindowFromMetaPeriod(period, todayYmd);
-    if (win) since = win.since;
-  }
-  const days = new Set(gananciaDiariaExpandYmdRange(since, today));
-  const pFirst = parseIsoDateYmd(since);
-  const pLast = parseIsoDateYmd(today);
-  const rangeMin = shopifyOrderCreatedRangeForCalendarDate(iana, pFirst.y, pFirst.m, pFirst.d).min;
-  const rangeMax = shopifyOrderCreatedRangeForCalendarDate(iana, pLast.y, pLast.m, pLast.d).max;
-  const excludeFin = new Set(['voided', 'cancelled']);
-
-  const shopify = [];
-  if (shopRow) {
-    const qs = new URLSearchParams();
-    qs.set('status', 'any');
-    qs.set('fields', SHOPIFY_ORDER_LIST_FIELDS);
-    qs.set('created_at_min', rangeMin);
-    qs.set('created_at_max', rangeMax);
-    const r = await shopifyFetchAllOrders(shopRow.shop_domain, shopRow.access_token, qs);
-    if (!r.ok) throw new Error(r.error || 'Error Shopify');
-    const normalized = normalizeShopifyOrdersForApp({ orders: r.orders });
-    const ids = normalized.map((o) => Number(o.id)).filter((n) => Number.isFinite(n));
-    let localMap = new Map();
-    try {
-      localMap = await loadLocalFieldsMap(organizationId, ids);
-    } catch (e) {
-      if (!(e && e.code === '42P01')) throw e;
-    }
-    const updatedBy = new Map();
-    if (ids.length) {
-      try {
-        const ub = await pool.query(
-          `SELECT shopify_order_id, updated_by FROM shopify_order_local_fields
-           WHERE organization_id = $1 AND shopify_order_id = ANY($2::bigint[])`,
-          [organizationId, ids],
-        );
-        for (const row of ub.rows) updatedBy.set(Number(row.shopify_order_id), Number(row.updated_by));
-      } catch (e) {
-        if (!(e && (e.code === '42P01' || e.code === '42703'))) throw e;
-      }
-    }
-    for (const raw of normalized) {
-      const lf = localMap.get(Number(raw.id));
-      const o = applyShopifyOrderKovoDisplayOverrides(raw, lf);
-      const t = Date.parse(String(o.createdAt || ''));
-      if (!Number.isFinite(t)) continue;
-      if (!days.has(gananciaDiariaYmdKey(shopCalendarYmdFromInstant(t, iana)))) continue;
-      const estado = mergeDisplayedOrderEstado(lf?.internal_status, lf?.motico_status);
-      if (isUnifiedEstadoPrueba(estado)) continue;
-      if (String(estado || '').trim().toLowerCase().replace(/\s+/g, '_') !== 'despachado') continue;
-      if (excludeFin.has(String(o.financialStatus || '').toLowerCase())) continue;
-      const amt = resolveOrderRevenueAmount(o, lf);
-      if (!Number.isFinite(amt) || amt < 0) continue;
-      const ub = updatedBy.get(Number(raw.id));
-      shopify.push({
-        orderId: Number(raw.id),
-        amount: Number(amt),
-        fallback_user_id: Number.isFinite(ub) && ub > 0 ? ub : null,
-      });
-    }
-  }
-
-  const manual = [];
-  const manualRows = await loadMoticoManualOrdersForOrgGananciaSeries(organizationId, rangeMin, rangeMax, since, today);
-  const manualIds = [];
-  const manualPicked = [];
-  for (const o of manualRows) {
-    const key = moticoManualOrderAssignedYmd(o, iana);
-    if (!key || !days.has(key)) continue;
-    if (isUnifiedEstadoPrueba(o?.motico_status)) continue;
-    if (String(o?.motico_status || '').trim().toLowerCase().replace(/\s+/g, '_') !== 'despachado') continue;
-    if (excludeFin.has(String(o?.financialStatus || '').toLowerCase())) continue;
-    const amt = resolveOrderRevenueAmount(o, null);
-    if (!Number.isFinite(amt) || amt < 0) continue;
-    const dbId = Math.abs(Number(o.id));
-    if (!Number.isFinite(dbId) || dbId <= 0) continue;
-    manualIds.push(dbId);
-    manualPicked.push({ orderId: dbId, amount: Number(amt) });
-  }
-  const createdBy = new Map();
-  if (manualIds.length) {
-    const cb = await pool.query(
-      `SELECT id, created_by FROM motico_manual_orders WHERE organization_id = $1 AND id = ANY($2::bigint[])`,
-      [organizationId, manualIds],
-    );
-    for (const row of cb.rows) createdBy.set(Number(row.id), Number(row.created_by));
-  }
-  for (const m of manualPicked) {
-    const cb = createdBy.get(m.orderId);
-    manual.push({ ...m, fallback_user_id: Number.isFinite(cb) && cb > 0 ? cb : null });
-  }
-  return { shopify, manual, since, until: today, timezone: iana };
-}
-
 app.get('/api/ganancia-diaria/series', verifyToken, scopeToOrganization, async (req, res) => {
   try {
     const cacheKey = cacheKeyForRequest(req, 'ganancia_diaria_series');

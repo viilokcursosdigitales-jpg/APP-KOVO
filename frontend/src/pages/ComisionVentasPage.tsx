@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiUrl, getStoredToken } from '../auth/api';
+import { Link } from 'react-router-dom';
 import { ds } from '../design-system/ds';
 import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
@@ -26,6 +27,8 @@ type CommissionPayload = {
   view_scope?: 'full' | 'self';
   can_edit_percent?: boolean;
   period_applied?: string;
+  timezone?: string;
+  range?: { since: string; until: string };
   rows?: CommissionRoleRow[];
   member_rows?: CommissionMemberRow[];
   totals?: {
@@ -107,6 +110,18 @@ function localTodayYmd(): string {
   return `${y}-${m}-${day}`;
 }
 
+/** «2026-12-01» → «1 dic 2026». */
+function formatYmdShort(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return ymd;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(getOrgLocale(), {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 export default function ComisionVentasPage() {
   const [period, setPeriod] = useState<'hoy' | '7d' | '30d' | 'mes'>('30d');
   const [loading, setLoading] = useState(true);
@@ -116,6 +131,8 @@ export default function ComisionVentasPage() {
   const [rows, setRows] = useState<CommissionRoleRow[]>([]);
   const [memberRows, setMemberRows] = useState<CommissionMemberRow[]>([]);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const [periodTimezone, setPeriodTimezone] = useState('');
+  const [periodRange, setPeriodRange] = useState<{ since: string; until: string } | null>(null);
   const [cuts, setCuts] = useState<CommissionCutRow[]>([]);
   const [accumulated, setAccumulated] = useState<CommissionCutsPayload['accumulated'] | null>(null);
   const [cutsLoading, setCutsLoading] = useState(false);
@@ -180,6 +197,8 @@ export default function ComisionVentasPage() {
       }
       setRows(Array.isArray(data.rows) ? data.rows : []);
       setMemberRows(Array.isArray(data.member_rows) ? data.member_rows : []);
+      setPeriodTimezone(typeof data.timezone === 'string' ? data.timezone : '');
+      setPeriodRange(data.range && data.range.since && data.range.until ? data.range : null);
       setCanEditPercent(Boolean(data.can_edit_percent));
       setLastUpdatedAt(new Date());
       await loadCuts();
@@ -543,8 +562,15 @@ export default function ComisionVentasPage() {
         </table>
       </div>
       <p style={{ margin: '8px 0 0', fontSize: 12, color: ds.textSecondary, maxWidth: 720 }}>
-        Mismo criterio que «Ventas despachadas» de Ganancia diaria: pedidos creados en el periodo (hora de tu tienda)
-        que ya están despachados.
+        Cada pedido cuenta el día en que se despachó, aunque se haya creado antes: un pedido del 25 de noviembre
+        despachado el 1 de diciembre suma el 1 de diciembre.
+        {periodRange ? ` Periodo: ${formatYmdShort(periodRange.since)} al ${formatYmdShort(periodRange.until)}.` : ''}
+        {periodTimezone ? (
+          <>
+            {' '}
+            Zona horaria: {periodTimezone} (<Link to="/profile" style={{ color: ds.brand }}>cambiar</Link>).
+          </>
+        ) : null}
       </p>
 
       <section style={{ marginTop: 28 }}>
@@ -553,8 +579,9 @@ export default function ComisionVentasPage() {
           </h2>
           <p style={{ margin: '0 0 12px', fontSize: 12, color: ds.textSecondary, maxWidth: 720 }}>
             El primer corte va desde la primera fecha con pedidos despachados hasta el último día de ese mes. Después,
-            cada mes se divide en 1–15 y 16–último día (según la fecha de actualización del pedido a despachado). Solo
-            ves cortes con fin de período hasta la fecha de hoy. Para marcar pagado, el propietario debe adjuntar una
+            cada mes se divide en 1–15 y 16–último día, según la fecha de despacho del pedido y la zona horaria del
+            dueño de la empresa. Un corte ya cerrado no se recalcula. Solo ves cortes con fin de período hasta la fecha de
+            hoy. Para marcar pagado, el propietario debe adjuntar una
             imagen de soporte; todos los que tienen acceso al módulo pueden verla.
           </p>
 

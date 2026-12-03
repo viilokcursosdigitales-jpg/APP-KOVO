@@ -4,11 +4,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import {
   apiFetch,
+  clearApiGetCache,
   getStoredToken,
   LIMITS_STORAGE_KEY,
   migrateLegacyOrgSettings,
@@ -17,6 +19,7 @@ import {
   ROLE_STORAGE_KEY,
   TOKEN_KEY,
 } from './api';
+import { deviceTimezone } from '../utils/userTimezone';
 
 export type OrgPlan = 'free' | 'pro' | 'enterprise';
 /** Rol interno guardado en servidor (owner, admin, member o slug de rol personalizado). */
@@ -28,6 +31,12 @@ export type AuthUser = {
   name: string;
   email: string;
   created_at: string;
+  /** Zona horaria guardada (IANA). */
+  timezone?: string | null;
+  /** true = se toma del dispositivo cada vez que entra. */
+  timezone_auto?: boolean;
+  /** Zona que usa el servidor para este usuario. */
+  timezone_effective?: string | null;
 };
 
 export type Organization = {
@@ -280,6 +289,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [setSessionFromPayload],
   );
+
+  // Zona horaria automática: al entrar, guarda la del dispositivo si cambió (salvo que el usuario fijara una a mano).
+  const tzSyncedRef = useRef('');
+  useEffect(() => {
+    if (!user || !token) return;
+    if (user.timezone_auto === false) return;
+    const device = deviceTimezone();
+    if (!device || device === user.timezone) return;
+    const key = `${user.id}:${device}`;
+    if (tzSyncedRef.current === key) return;
+    tzSyncedRef.current = key;
+    apiFetch('/api/auth/timezone', {
+      method: 'PUT',
+      body: JSON.stringify({ timezone: device, auto: true }),
+    })
+      .then((r) => {
+        if (!r.ok) return;
+        setUser((prev) =>
+          prev && prev.id === user.id
+            ? { ...prev, timezone: device, timezone_auto: true, timezone_effective: device }
+            : prev,
+        );
+        clearApiGetCache('/api/comision-ventas');
+      })
+      .catch(() => {});
+  }, [user, token]);
 
   const canManageOrg = roleTier === 'owner' || roleTier === 'admin';
 
