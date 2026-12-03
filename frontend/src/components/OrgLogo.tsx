@@ -3,14 +3,14 @@ import { apiFetch } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { BRANDING_UPDATED_EVENT, orgInitials, resizeLogoFile, useOrgBranding } from '../utils/orgBranding';
 
-/** Logo redondo de la empresa; si no hay imagen, sus iniciales. */
+/** Logo cuadrado con esquinas redondeadas (como un ícono de app); si no hay imagen, sus iniciales. */
 export function OrgAvatar({ logo, name, size = 64 }: { logo: string | null | undefined; name: string | null | undefined; size?: number }) {
   return (
     <div
       style={{
         width: size,
         height: size,
-        borderRadius: '50%',
+        borderRadius: Math.round(size * 0.24),
         background: logo ? '#ffffff' : ds.brandBg,
         border: `1px solid ${ds.borderCard}`,
         display: 'flex',
@@ -22,7 +22,7 @@ export function OrgAvatar({ logo, name, size = 64 }: { logo: string | null | und
       }}
     >
       {logo ? (
-        <img src={logo} alt={name ? `Logo de ${name}` : 'Logo'} style={{ width: '78%', height: '78%', objectFit: 'contain' }} />
+        <img src={logo} alt={name ? `Logo de ${name}` : 'Logo'} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
       ) : (
         <span style={{ fontSize: Math.round(size * 0.34), fontWeight: 700, color: ds.brand }}>{orgInitials(name)}</span>
       )}

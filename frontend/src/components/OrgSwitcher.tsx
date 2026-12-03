@@ -70,7 +70,7 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
       style={{
         width: size,
         height: size,
-        borderRadius: Math.round(size * 0.28),
+        borderRadius: Math.round(size * 0.24),
         background: org.logo_data_url ? '#ffffff' : ds.brandBg,
         border: `1px solid ${ds.borderCard}`,
         boxShadow: active ? `0 0 0 2px ${ds.bgApp}, 0 0 0 4px ${ds.brand}` : 'none',
@@ -82,7 +82,7 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
       }}
     >
       {org.logo_data_url ? (
-        <img src={org.logo_data_url} alt="" style={{ width: '80%', height: '80%', objectFit: 'contain' }} />
+        <img src={org.logo_data_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
       ) : (
         <span style={{ fontSize: Math.round(size * 0.36), fontWeight: 700, color: ds.brand }}>{orgInitials(org.name)}</span>
       )}
