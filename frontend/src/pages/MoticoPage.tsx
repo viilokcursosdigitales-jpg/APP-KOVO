@@ -671,7 +671,7 @@ function computePendientePagoProveedorFromRow(
 }
 
 const PENDIENTE_PROVEEDOR_POSITIVE_COLOR = '#16a34a';
-const PENDIENTE_PROVEEDOR_NEGATIVE_COLOR = '#dc2626';
+const PENDIENTE_PROVEEDOR_NEGATIVE_COLOR = 'var(--tone-red, #dc2626)';
 
 function normalizeSearchText(v: string) {
   return String(v || '')

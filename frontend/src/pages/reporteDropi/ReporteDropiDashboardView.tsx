@@ -671,9 +671,9 @@ export default function ReporteDropiDashboardView(props: Props) {
                   </div>
                 </td>
                 <td style={tdStyle}>{r.pedidos}</td>
-                <td style={tdStyle}><Badge bg="rgba(5,150,105,0.12)" color="#047857">{r.ent}</Badge></td>
-                <td style={tdStyle}><Badge bg="rgba(220,38,38,0.1)" color="#b91c1c">{r.dev}</Badge></td>
-                <td style={tdStyle}><Badge bg="rgba(217,119,6,0.12)" color="#b45309">{r.pend}</Badge></td>
+                <td style={tdStyle}><Badge bg="rgba(5,150,105,0.12)" color="var(--tone-green, #047857)">{r.ent}</Badge></td>
+                <td style={tdStyle}><Badge bg="rgba(220,38,38,0.1)" color="var(--tone-red, #b91c1c)">{r.dev}</Badge></td>
+                <td style={tdStyle}><Badge bg="rgba(217,119,6,0.12)" color="var(--tone-amber, #b45309)">{r.pend}</Badge></td>
                 <td style={tdStyle}><Badge bg={st.bg} color={st.color}>{formatPct(r.eff)}</Badge></td>
                 <td style={tdStyle}>{formatCOP(r.gan)}</td>
                 <td style={tdStyle}>
@@ -742,8 +742,8 @@ export default function ReporteDropiDashboardView(props: Props) {
                 <td style={{ ...tdStyle, fontWeight: 600 }}>{r.label}</td>
                 <td style={tdStyle}>{r.pedidos}</td>
                 <td style={tdStyle}>{r.conGuia}</td>
-                <td style={tdStyle}><Badge bg="rgba(220,38,38,0.1)" color="#b91c1c">{r.devueltos}</Badge></td>
-                <td style={tdStyle}><Badge bg="rgba(5,150,105,0.12)" color="#047857">{r.entregados}</Badge></td>
+                <td style={tdStyle}><Badge bg="rgba(220,38,38,0.1)" color="var(--tone-red, #b91c1c)">{r.devueltos}</Badge></td>
+                <td style={tdStyle}><Badge bg="rgba(5,150,105,0.12)" color="var(--tone-green, #047857)">{r.entregados}</Badge></td>
                 <td style={tdStyle}><Badge bg={st.bg} color={st.color}>{formatPct(r.effPct)}</Badge></td>
                 <td style={tdStyle}><MiniBar pct={r.effPct} color={effBarColor(r.effPct)} /></td>
               </tr>

@@ -7,6 +7,7 @@ import { OrgAvatar } from '../components/OrgLogo';
 import { MyOrganizationsSection, OrgSwitcherStrip } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
+import { applyTheme, getStoredTheme } from '../theme/themeMode';
 import {
   IconCalculadora,
   IconCart,
@@ -378,6 +379,12 @@ export function AppShell() {
   const [subscription, setSubscription] = useState<SubscriptionStatusPayload | null>(null);
   const location = useLocation();
   const { user } = useAuth();
+
+  // El modo oscuro solo vale dentro de la app; las páginas públicas (login, precios…) van siempre en claro.
+  useEffect(() => {
+    applyTheme(getStoredTheme());
+    return () => applyTheme('light');
+  }, []);
   const isBypassUser = String(user?.email || '').trim().toLowerCase() === 'cavimo25@gmail.com';
 
   useEffect(() => {

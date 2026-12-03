@@ -99,16 +99,17 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
     );
   }
 
-  let background = '#fef3c7';
+  // En modo oscuro las variables --banner-* dan un aviso oscuro legible; en claro se usan estos colores.
+  let background = 'var(--banner-warning-bg, #fef3c7)';
   let border = '#f59e0b';
-  let text = '#92400e';
+  let text = 'var(--banner-warning-text, #92400e)';
   let message = '';
 
   if (subscription.status === 'trial') {
     if (isUrgentTrial) {
-      background = '#fee2e2';
+      background = 'var(--banner-danger-bg, #fee2e2)';
       border = '#ef4444';
-      text = '#991b1b';
+      text = 'var(--banner-danger-text, #991b1b)';
     }
     message = `Estás en tu prueba gratis: te quedan ${subscription.daysLeft} ${subscription.daysLeft === 1 ? 'día' : 'días'}. Puedes pagar ya y elegir tu plan (desde 15 USD/mes).`;
   } else if (showExpiringActive) {

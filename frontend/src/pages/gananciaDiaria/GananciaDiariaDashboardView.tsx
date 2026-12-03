@@ -228,7 +228,7 @@ function MiniDelta({ value, invert = false }: { value: number | null; invert?: b
         gap: 2,
         fontSize: 11,
         fontWeight: 600,
-        color: positive ? '#059669' : '#dc2626',
+        color: positive ? 'var(--tone-green, #059669)' : 'var(--tone-red, #dc2626)',
       }}
     >
       <Icon size={12} />
@@ -526,9 +526,9 @@ function DecisionCard({
   productImageById: ProductImageMap;
 }) {
   const colors = {
-    success: { bg: 'rgba(5,150,105,0.08)', border: 'rgba(5,150,105,0.2)', fg: '#047857' },
-    warning: { bg: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.2)', fg: '#b45309' },
-    danger: { bg: 'rgba(220,38,38,0.08)', border: 'rgba(220,38,38,0.2)', fg: '#b91c1c' },
+    success: { bg: 'rgba(5,150,105,0.08)', border: 'rgba(5,150,105,0.2)', fg: 'var(--tone-green, #047857)' },
+    warning: { bg: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.2)', fg: 'var(--tone-amber, #b45309)' },
+    danger: { bg: 'rgba(220,38,38,0.08)', border: 'rgba(220,38,38,0.2)', fg: 'var(--tone-red, #b91c1c)' },
   }[tone];
 
   return (
@@ -1465,8 +1465,8 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
                             row.utilidadUnitaria == null
                               ? tdRight
                               : row.utilidadUnitaria < 0
-                                ? { ...tdRight, color: '#dc2626', fontWeight: 700 }
-                                : { ...tdRight, color: '#059669', fontWeight: 700 };
+                                ? { ...tdRight, color: 'var(--tone-red, #dc2626)', fontWeight: 700 }
+                                : { ...tdRight, color: 'var(--tone-green, #059669)', fontWeight: 700 };
                           const costosYGastos =
                             row.costoProductoEntregado + row.gastoAdmin + row.costoFlete;
                           return (
@@ -1697,23 +1697,23 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
                             pctUtilUnitEntregados == null
                               ? dailyTdRight
                               : pctUtilUnitEntregados < 0
-                                ? { ...dailyTdRight, color: '#dc2626', fontWeight: 700 }
+                                ? { ...dailyTdRight, color: 'var(--tone-red, #dc2626)', fontWeight: 700 }
                                 : pctUtilUnitEntregados > 0
-                                  ? { ...dailyTdRight, color: '#059669', fontWeight: 700 }
+                                  ? { ...dailyTdRight, color: 'var(--tone-green, #059669)', fontWeight: 700 }
                                   : dailyTdRight;
                           const utilidadUnitStyle: CSSProperties =
                             utilidadUnitRow == null
                               ? dailyTdRight
                               : utilidadUnitRow < 0
-                                ? { ...dailyTdRight, color: '#dc2626', fontWeight: 700 }
-                                : { ...dailyTdRight, color: '#059669', fontWeight: 700 };
+                                ? { ...dailyTdRight, color: 'var(--tone-red, #dc2626)', fontWeight: 700 }
+                                : { ...dailyTdRight, color: 'var(--tone-green, #059669)', fontWeight: 700 };
                           const utilidadStyle: CSSProperties =
                             utilidadRow == null
                               ? dailyTdRight
                               : utilidadRow < 0
-                                ? { ...dailyTdRight, color: '#dc2626', fontWeight: 600 }
+                                ? { ...dailyTdRight, color: 'var(--tone-red, #dc2626)', fontWeight: 600 }
                                 : utilidadRow > 0
-                                  ? { ...dailyTdRight, color: '#059669', fontWeight: 600 }
+                                  ? { ...dailyTdRight, color: 'var(--tone-green, #059669)', fontWeight: 600 }
                                   : dailyTdRight;
                           const rowBg = ds.bgCard;
 

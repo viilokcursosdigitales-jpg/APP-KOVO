@@ -14,8 +14,8 @@ export const DROPi_C = {
   margenHigh: '#059669',
   margenMid: '#d97706',
   margenLow: '#dc2626',
-  gainText: '#059669',
-  costText: '#dc2626',
+  gainText: 'var(--tone-green, #059669)',
+  costText: 'var(--tone-red, #dc2626)',
 } as const;
 
 export const dashboardCard: CSSProperties = {
@@ -54,15 +54,15 @@ export function sparkFromMetrics(label: string, primary: number, secondary = 0):
 }
 
 export function effBadgeStyle(pct: number): { bg: string; color: string } {
-  if (pct >= 80) return { bg: 'rgba(5,150,105,0.12)', color: '#047857' };
-  if (pct >= 60) return { bg: 'rgba(217,119,6,0.12)', color: '#b45309' };
-  return { bg: 'rgba(220,38,38,0.1)', color: '#b91c1c' };
+  if (pct >= 80) return { bg: 'rgba(5,150,105,0.12)', color: 'var(--tone-green, #047857)' };
+  if (pct >= 60) return { bg: 'rgba(217,119,6,0.12)', color: 'var(--tone-amber, #b45309)' };
+  return { bg: 'rgba(220,38,38,0.1)', color: 'var(--tone-red, #b91c1c)' };
 }
 
 export function marginBadgeStyle(pct: number): { bg: string; color: string } {
-  if (pct >= 22) return { bg: 'rgba(5,150,105,0.12)', color: '#047857' };
-  if (pct >= 15) return { bg: 'rgba(217,119,6,0.12)', color: '#b45309' };
-  return { bg: 'rgba(220,38,38,0.1)', color: '#b91c1c' };
+  if (pct >= 22) return { bg: 'rgba(5,150,105,0.12)', color: 'var(--tone-green, #047857)' };
+  if (pct >= 15) return { bg: 'rgba(217,119,6,0.12)', color: 'var(--tone-amber, #b45309)' };
+  return { bg: 'rgba(220,38,38,0.1)', color: 'var(--tone-red, #b91c1c)' };
 }
 
 export function effBarColor(pct: number): string {

@@ -32,6 +32,19 @@ export function setTheme(mode: ThemeMode): void {
   applyTheme(mode);
 }
 
+/** Páginas públicas: están diseñadas en claro y no usan el modo oscuro. */
+const PUBLIC_PATHS = new Set([
+  '/',
+  '/precios',
+  '/login',
+  '/register',
+  '/aceptar-invitacion',
+  '/forgot-password',
+  '/reset-password',
+  '/privacy',
+]);
+
 export function initThemeFromStorage(): void {
-  applyTheme(getStoredTheme());
+  const path = typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') || '/' : '/';
+  applyTheme(PUBLIC_PATHS.has(path) ? 'light' : getStoredTheme());
 }

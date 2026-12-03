@@ -51,8 +51,8 @@ const C = {
   badgeCoralText: '#993C1D',
   badgeBlueBg: '#E6F1FB',
   badgeBlueText: '#185FA5',
-  costText: '#993C1D',
-  gainText: '#0F6E56',
+  costText: 'var(--tone-coral, #993C1D)',
+  gainText: 'var(--tone-green, #0F6E56)',
   kpiEfectividadBorder: '#0F6E56',
 } as const;
 

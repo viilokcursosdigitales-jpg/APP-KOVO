@@ -7,8 +7,8 @@ import { type DatePreset, DATE_PRESETS, buildDateRange } from '../utils/datePres
 import { formatOrgMoneyShort } from '../utils/orgCurrency';
 
 const C = {
-  costText: '#993C1D',
-  gainText: '#0F6E56',
+  costText: 'var(--tone-coral, #993C1D)',
+  gainText: 'var(--tone-green, #0F6E56)',
   badgeGreenBg: '#EAF3DE',
   badgeGreenText: '#3B6D11',
   badgeAmberBg: '#FAEEDA',

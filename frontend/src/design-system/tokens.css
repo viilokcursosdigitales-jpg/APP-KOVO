@@ -64,9 +64,28 @@ html[data-theme='dark'] {
   --color-bg-subtle: #20252d;
   --color-background-secondary: var(--color-bg-subtle);
 
-  --color-border-card: #2a303a;
-  --color-border-side: #252a33;
-  --color-border-row: #222730;
+  --color-border-card: #313844;
+  --color-border-side: #2a303a;
+  --color-border-row: #262b34;
+
+  /* Campos de texto: un poco más hundidos que la tarjeta, con borde visible */
+  --color-bg-input: #10141a;
+  --color-border-input: #3d4552;
+
+  /*
+   * Tonos para ganancias, pérdidas y estados (texto sobre la tarjeta oscura).
+   * Solo existen en modo oscuro: en claro se usa el color original escrito como respaldo.
+   */
+  --tone-green: #4ade80;
+  --tone-red: #f87171;
+  --tone-amber: #fbbf24;
+  --tone-coral: #ff9a76;
+
+  /* Aviso de prueba / plan (barra superior) */
+  --banner-warning-bg: rgba(245, 158, 11, 0.14);
+  --banner-warning-text: #fcd34d;
+  --banner-danger-bg: rgba(239, 68, 68, 0.14);
+  --banner-danger-text: #fca5a5;
 
   --color-text-primary: #ffffff;
   --color-text-secondary: #f1f3f5;
@@ -116,6 +135,48 @@ input::placeholder,
 textarea::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
+}
+
+/*
+ * Modo oscuro: controles nativos (listas, calendarios, barras de desplazamiento) en oscuro,
+ * y campos de texto legibles aunque su estilo no indique fondo ni color de letra.
+ * Los estilos en línea con fondo propio siguen mandando.
+ */
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+html[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+html[data-theme='dark'] select,
+html[data-theme='dark'] textarea {
+  background-color: var(--color-bg-input);
+  color: var(--color-text-primary);
+  border-color: var(--color-border-input);
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: #8b93a0;
+}
+
+html[data-theme='dark'] select option {
+  background-color: var(--color-bg-card);
+  color: var(--color-text-primary);
+}
+
+html[data-theme='dark'] input:disabled,
+html[data-theme='dark'] select:disabled,
+html[data-theme='dark'] textarea:disabled {
+  color: var(--color-text-hint);
+}
+
+/* Autocompletar del navegador: sin el fondo amarillo/blanco que tapa la letra */
+html[data-theme='dark'] input:-webkit-autofill,
+html[data-theme='dark'] input:-webkit-autofill:hover,
+html[data-theme='dark'] input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-text-primary);
+  box-shadow: 0 0 0 1000px var(--color-bg-input) inset;
+  caret-color: var(--color-text-primary);
 }
 
 .kovo-kpi-grid {

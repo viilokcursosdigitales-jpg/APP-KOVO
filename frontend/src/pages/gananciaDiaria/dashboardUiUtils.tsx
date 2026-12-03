@@ -114,7 +114,7 @@ export function deltaLabel(change: number | null, invert = false): ReactNode {
   const positive = invert ? change <= 0 : change >= 0;
   const arrow = change >= 0 ? '↑' : '↓';
   return (
-    <span style={{ fontSize: 12, fontWeight: 600, color: positive ? '#059669' : '#dc2626' }}>
+    <span style={{ fontSize: 12, fontWeight: 600, color: positive ? 'var(--tone-green, #059669)' : 'var(--tone-red, #dc2626)' }}>
       {arrow} {Math.abs(change).toFixed(1)}% vs periodo anterior
     </span>
   );
@@ -365,12 +365,12 @@ export function computeInsights(
 
 export function estadoBadgeStyle(estado: ProductEstado): CSSProperties {
   if (estado === 'escalar') {
-    return { background: 'rgba(5, 150, 105, 0.12)', color: '#047857', border: '1px solid rgba(5, 150, 105, 0.25)' };
+    return { background: 'rgba(5, 150, 105, 0.12)', color: 'var(--tone-green, #047857)', border: '1px solid rgba(5, 150, 105, 0.25)' };
   }
   if (estado === 'apagar') {
-    return { background: 'rgba(220, 38, 38, 0.1)', color: '#b91c1c', border: '1px solid rgba(220, 38, 38, 0.22)' };
+    return { background: 'rgba(220, 38, 38, 0.1)', color: 'var(--tone-red, #b91c1c)', border: '1px solid rgba(220, 38, 38, 0.22)' };
   }
-  return { background: 'rgba(245, 158, 11, 0.12)', color: '#b45309', border: '1px solid rgba(245, 158, 11, 0.25)' };
+  return { background: 'rgba(245, 158, 11, 0.12)', color: 'var(--tone-amber, #b45309)', border: '1px solid rgba(245, 158, 11, 0.25)' };
 }
 
 export function estadoLabel(estado: ProductEstado): string {
