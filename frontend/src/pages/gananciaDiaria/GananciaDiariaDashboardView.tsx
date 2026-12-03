@@ -1,11 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
   Ban,
-  Calendar,
-  ChevronDown,
   Info,
   Megaphone,
   Package,
@@ -60,22 +58,6 @@ const filterInputStyle: CSSProperties = {
   boxSizing: 'border-box',
   transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
 };
-
-function quickRangeButtonStyle(active: boolean, disabled?: boolean): CSSProperties {
-  return {
-    padding: '6px 12px',
-    borderRadius: 8,
-    border: `1px solid ${active ? '#6366f1' : ds.borderCard}`,
-    background: active ? 'rgba(99, 102, 241, 0.08)' : ds.bgCard,
-    color: active ? '#6366f1' : ds.textSecondary,
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: disabled ? 'not-allowed' : 'pointer',
-    opacity: disabled ? 0.45 : 1,
-    whiteSpace: 'nowrap',
-    transition: 'all 0.15s ease',
-  };
-}
 
 const thStyle: CSSProperties = {
   textAlign: 'left',
@@ -727,16 +709,6 @@ export type GananciaDiariaDashboardViewProps = {
   selectedProductId: string;
   setSelectedProductId: (v: string) => void;
   availableProducts: { key: string; label: string; product_id: number | null }[];
-  availableMonths: string[];
-  appliedPeriodLabel: string;
-  monthsPanelOpen: boolean;
-  setMonthsPanelOpen: (v: boolean) => void;
-  pendingMonths: string[];
-  togglePendingMonth: (ym: string) => void;
-  applyMonthFilter: () => void;
-  openMonthsPanel: () => void;
-  monthDropdownRef: RefObject<HTMLDivElement | null>;
-  dayKeys: string[];
   daysInRange: SeriesDayRow[];
   daysForTable: SeriesDayRow[];
   daysInRangeAllProducts: SeriesDayRow[];
@@ -761,27 +733,14 @@ export type GananciaDiariaDashboardViewProps = {
     utilidadNeta: number | null;
   };
   selectedRangeDates: { from: string; to: string };
-  rangeSliderTrackRef: RefObject<HTMLDivElement | null>;
-  startPercent: number;
-  endPercent: number;
-  effectiveRangeIdx: { start: number; end: number };
-  maxRangeIdx: number;
-  draggingRangeThumb: 'start' | 'end' | null;
-  setDraggingRangeThumb: (v: 'start' | 'end' | null) => void;
-  updateRangeThumbAtClientX: (thumb: 'start' | 'end', clientX: number) => void;
-  setRangeStartIdx: (v: number | ((p: number) => number)) => void;
-  setRangeEndIdx: (v: number | ((p: number) => number)) => void;
-  ayerTargetYmd: string | null;
-  applyRangeAyer: () => void;
-  rangeQuickPreset: 'ayer' | null;
-  isFullRange: boolean;
+  /** Selector de fechas (calendario) que va en la barra de filtros. */
+  periodPicker: ReactNode;
   seriesMetaNote: string | null;
   loadSeries: (options?: { force?: boolean }) => Promise<void>;
   formatMoney: (n: number, currency?: string | null) => string;
   formatRoas: (v: number | null) => string;
   formatPercent: (num: number, den: number) => string;
   formatTableDate: (iso: string) => string;
-  formatMonthLabel: (ym: string) => string;
   utilidadMostradaPorDia: (
     row: SeriesDayRow,
     comparable: boolean | undefined,
@@ -806,18 +765,7 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
     selectedProductId,
     setSelectedProductId,
     availableProducts,
-    availableMonths,
-    appliedPeriodLabel,
-    monthsPanelOpen,
-    setMonthsPanelOpen,
-    pendingMonths,
-    togglePendingMonth,
-    applyMonthFilter,
-    openMonthsPanel,
-    monthDropdownRef,
-    dayKeys,
     daysInRange,
-    daysForTable,
     daysInRangeAllProducts,
     prevPeriodDays,
     prevPeriodDaysAllProducts,
@@ -826,27 +774,13 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
     productImageById = {},
     totals,
     prevTotals,
-    selectedRangeDates,
-    rangeSliderTrackRef,
-    startPercent,
-    endPercent,
-    effectiveRangeIdx,
-    maxRangeIdx,
-    setDraggingRangeThumb,
-    updateRangeThumbAtClientX,
-    setRangeStartIdx,
-    setRangeEndIdx,
-    ayerTargetYmd,
-    applyRangeAyer,
-    rangeQuickPreset,
-    isFullRange,
+    periodPicker,
     seriesMetaNote,
     loadSeries,
     formatMoney,
     formatRoas,
     formatPercent,
     formatTableDate,
-    formatMonthLabel,
     utilidadMostradaPorDia,
   } = props;
 
@@ -958,103 +892,9 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
             </div>
           </div>
 
-          <div style={{ minWidth: 140, flex: '0 1 140px' }}>
+          <div style={{ flex: '0 1 auto' }}>
             <span style={filterLabelStyle}>Período</span>
-            <div ref={monthDropdownRef as RefObject<HTMLDivElement>} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                disabled={!availableMonths.length}
-                onClick={() => (monthsPanelOpen ? setMonthsPanelOpen(false) : openMonthsPanel())}
-                style={{
-                  ...filterInputStyle,
-                  textAlign: 'left',
-                  cursor: !availableMonths.length ? 'not-allowed' : 'pointer',
-                  opacity: !availableMonths.length ? 0.55 : 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                }}
-              >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {appliedPeriodLabel}
-                </span>
-                <ChevronDown size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
-              </button>
-              {monthsPanelOpen ? (
-                <div
-                  style={{
-                    position: 'absolute',
-                    right: 0,
-                    left: 0,
-                    top: '100%',
-                    marginTop: 6,
-                    minWidth: 260,
-                    maxHeight: 320,
-                    overflowY: 'auto',
-                    background: ds.bgCard,
-                    border: `1px solid ${ds.borderCard}`,
-                    borderRadius: 12,
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
-                    zIndex: 30,
-                    padding: '12px 14px',
-                  }}
-                >
-                  <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 10 }}>
-                    Selecciona uno o varios meses (calendario tienda)
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {availableMonths.map((ym) => (
-                      <label
-                        key={ym}
-                        style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={pendingMonths.includes(ym)}
-                          onChange={() => togglePendingMonth(ym)}
-                        />
-                        <span style={{ textTransform: 'capitalize' }}>{formatMonthLabel(ym)}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      onClick={() => setMonthsPanelOpen(false)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 8,
-                        border: `1px solid ${ds.borderCard}`,
-                        background: ds.bgSubtle,
-                        fontSize: 13,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={applyMonthFilter}
-                      disabled={pendingMonths.length === 0}
-                      style={{
-                        padding: '6px 14px',
-                        borderRadius: 8,
-                        border: 'none',
-                        background: '#6366f1',
-                        color: '#fff',
-                        fontWeight: 600,
-                        fontSize: 13,
-                        cursor: pendingMonths.length === 0 ? 'not-allowed' : 'pointer',
-                        opacity: pendingMonths.length === 0 ? 0.5 : 1,
-                      }}
-                    >
-                      Aplicar
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+            {periodPicker}
           </div>
 
           <div style={{ minWidth: 100, flex: '0 1 100px' }}>
@@ -1067,118 +907,6 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
               placeholder="0"
               style={filterInputStyle}
             />
-          </div>
-
-          <div style={{ minWidth: 200, flex: '1 1 220px' }}>
-            <span style={filterLabelStyle}>Rango de fechas</span>
-            <div
-              style={{
-                ...filterInputStyle,
-                padding: '10px 12px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: ds.textSecondary, marginBottom: 8 }}>
-                <Calendar size={13} style={{ color: '#6366f1' }} />
-                <span>
-                  {selectedRangeDates.from ? formatTableDate(selectedRangeDates.from) : '—'} —{' '}
-                  {selectedRangeDates.to ? formatTableDate(selectedRangeDates.to) : '—'}
-                </span>
-              </div>
-              <div
-                ref={rangeSliderTrackRef as RefObject<HTMLDivElement>}
-                style={{ position: 'relative', height: 24, userSelect: 'none', touchAction: 'none', marginBottom: 8 }}
-              >
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    top: '50%',
-                    height: 4,
-                    transform: 'translateY(-50%)',
-                    borderRadius: 999,
-                    background: ds.bgSubtle,
-                  }}
-                />
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: `${startPercent}%`,
-                    width: `${Math.max(0, endPercent - startPercent)}%`,
-                    top: '50%',
-                    height: 4,
-                    transform: 'translateY(-50%)',
-                    borderRadius: 999,
-                    background: '#6366f1',
-                  }}
-                />
-                {(['start', 'end'] as const).map((thumb) => {
-                  const isStart = thumb === 'start';
-                  const x = isStart ? startPercent : endPercent;
-                  return (
-                    <button
-                      key={thumb}
-                      type="button"
-                      aria-label={isStart ? 'Inicio del rango' : 'Fin del rango'}
-                      disabled={dayKeys.length <= 1}
-                      onPointerDown={(e) => {
-                        if (dayKeys.length <= 1) return;
-                        e.preventDefault();
-                        setDraggingRangeThumb(thumb);
-                        updateRangeThumbAtClientX(thumb, e.clientX);
-                      }}
-                      onKeyDown={(e) => {
-                        if (dayKeys.length <= 1) return;
-                        const delta = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-                        if (!delta) return;
-                        e.preventDefault();
-                        if (isStart) {
-                          setRangeStartIdx((prev) => Math.max(0, Math.min(prev + delta, effectiveRangeIdx.end)));
-                        } else {
-                          setRangeEndIdx((prev) => Math.min(maxRangeIdx, Math.max(prev + delta, effectiveRangeIdx.start)));
-                        }
-                      }}
-                      style={{
-                        position: 'absolute',
-                        left: `calc(${x}% - 7px)`,
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        width: 14,
-                        height: 14,
-                        borderRadius: '50%',
-                        border: '2px solid #6366f1',
-                        background: '#fff',
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.15)',
-                        cursor: dayKeys.length <= 1 ? 'not-allowed' : 'grab',
-                        padding: 0,
-                      }}
-                    />
-                  );
-                })}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                <button
-                  type="button"
-                  disabled={!ayerTargetYmd}
-                  onClick={applyRangeAyer}
-                  style={quickRangeButtonStyle(rangeQuickPreset === 'ayer', !ayerTargetYmd)}
-                >
-                  Ayer
-                </button>
-                <button
-                  type="button"
-                  disabled={dayKeys.length === 0 || isFullRange}
-                  onClick={() => {
-                    if (dayKeys.length === 0) return;
-                    setRangeStartIdx(0);
-                    setRangeEndIdx(dayKeys.length - 1);
-                  }}
-                  style={quickRangeButtonStyle(false, dayKeys.length === 0 || isFullRange)}
-                >
-                  Quitar rango
-                </button>
-              </div>
-            </div>
           </div>
 
           <button
@@ -1583,9 +1311,6 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
                   </h2>
                   <p style={{ margin: '2px 0 0', fontSize: 11, color: ds.textMuted }}>
                     {daysInRange.length} día{daysInRange.length === 1 ? '' : 's'} en el rango
-                    {daysInRange.length !== daysForTable.length
-                      ? ` (de ${daysForTable.length} cargados)`
-                      : ''}
                   </p>
                 </div>
                 {!seriesLoading && daysInRange.length > 0 ? (

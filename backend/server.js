@@ -698,6 +698,36 @@ async function removeMemberFromOrganization(userId, organizationId) {
 }
 
 /** Permiso efectivo: owner | admin | member (roles personalizados heredan admin o member). */
+/**
+ * Rango elegido en el calendario (?since=YYYY-MM-DD&until=YYYY-MM-DD).
+ * Devuelve null si no viene o no es válido. `until` no pasa de `todayKey`; `since` no pasa de `until`.
+ */
+function parseCalendarRangeQuery(query, todayKey, maxDays = 400) {
+  const re = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const a = String(query?.since || '').trim();
+  const b = String(query?.until || '').trim();
+  const ma = re.exec(a);
+  const mb = re.exec(b);
+  if (!ma || !mb) return null;
+  const norm = (m) => {
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    if (dt.getUTCMonth() !== Number(m[2]) - 1) return null;
+    return dt.toISOString().slice(0, 10);
+  };
+  let since = norm(ma);
+  let until = norm(mb);
+  if (!since || !until) return null;
+  if (since > until) [since, until] = [until, since];
+  if (todayKey && until > todayKey) until = todayKey;
+  if (since > until) since = until;
+  const spanDays = Math.round((Date.parse(`${until}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86400000) + 1;
+  if (spanDays > maxDays) {
+    const d = new Date(Date.parse(`${until}T00:00:00Z`) - (maxDays - 1) * 86400000);
+    since = d.toISOString().slice(0, 10);
+  }
+  return { since, until };
+}
+
 /** Zona horaria efectiva de un usuario (la suya, o la del país de la empresa). */
 async function resolveUserTimezone(userId, organizationId) {
   let tz = null;
@@ -3708,8 +3738,22 @@ app.get(
       if (periodApplied === 'mes') sinceDay = 1;
       else if (periodApplied === '7d') sinceDay = today.d - 6;
       else if (periodApplied === '30d') sinceDay = today.d - 29;
-      const sinceMs = userTz.zonedDayStartMs(today.y, today.m, sinceDay, timezone);
-      const untilExclusiveMs = userTz.zonedDayStartMs(today.y, today.m, today.d + 1, timezone);
+      let rangeSince = { y: today.y, m: today.m, d: sinceDay };
+      let rangeUntil = { y: today.y, m: today.m, d: today.d };
+      // Rango libre elegido en el calendario (días en la zona horaria del usuario).
+      const custom = parseCalendarRangeQuery(
+        req.query,
+        userTz.ymdString(today.y, today.m, today.d),
+        3660,
+      );
+      if (custom) {
+        const [sy, sm, sd] = custom.since.split('-').map(Number);
+        const [uy, um, ud] = custom.until.split('-').map(Number);
+        rangeSince = { y: sy, m: sm, d: sd };
+        rangeUntil = { y: uy, m: um, d: ud };
+      }
+      const sinceMs = userTz.zonedDayStartMs(rangeSince.y, rangeSince.m, rangeSince.d, timezone);
+      const untilExclusiveMs = userTz.zonedDayStartMs(rangeUntil.y, rangeUntil.m, rangeUntil.d + 1, timezone);
       const despachados = await loadCommissionDespachadosInRange(
         pool,
         req.organizationId,
@@ -4013,11 +4057,11 @@ app.get(
       return res.json({
         view_scope: viewScope,
         can_edit_percent: roleTier === 'owner',
-        period_applied: periodApplied,
+        period_applied: custom ? 'custom' : periodApplied,
         timezone,
         range: {
-          since: userTz.ymdString(today.y, today.m, sinceDay),
-          until: userTz.ymdString(today.y, today.m, today.d),
+          since: userTz.ymdString(rangeSince.y, rangeSince.m, rangeSince.d),
+          until: userTz.ymdString(rangeUntil.y, rangeUntil.m, rangeUntil.d),
         },
         rows: responseRows,
         member_rows: responseMemberRows,
@@ -9716,7 +9760,13 @@ app.get('/api/ganancia-diaria/series', verifyToken, scopeToOrganization, async (
     }
 
     let sortedAsc = [];
-    if (metaPeriodRaw) {
+    // Rango libre elegido en el calendario (calendario de la tienda). Manda sobre months y meta_period.
+    const customRange = parseCalendarRangeQuery(req.query, gananciaDiariaYmdKey(todayYmd), 400);
+    if (customRange) {
+      sortedAsc = gananciaDiariaExpandYmdRange(customRange.since, customRange.until);
+      requested = [...new Set(sortedAsc.map((d) => String(d).slice(0, 7)))].sort();
+    }
+    if (!sortedAsc.length && metaPeriodRaw) {
       const win = gananciaDiariaWindowFromMetaPeriod(metaPeriodRaw, todayYmd);
       if (win) {
         let since = win.since;

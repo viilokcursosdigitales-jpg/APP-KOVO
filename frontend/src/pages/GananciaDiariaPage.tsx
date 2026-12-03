@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, orgScopedKey } from '../auth/api';
-import { formatYmdLocal } from '../utils/datePresets';
 import {
   clearGananciaSeriesCache,
   consumeGananciaSeriesStale,
   isGananciaSeriesStale,
 } from '../utils/gananciaSeriesCache';
 import { GananciaDiariaDashboardView } from './gananciaDiaria/GananciaDiariaDashboardView';
+import { DateRangePicker } from '../components/DateRangePicker';
+import { addDays, dateKey, parseKey, presetValue, type DateRangeValue } from '../utils/dateRange';
 import { fetchShopifyProductImageMap, type ProductImageMap } from './gananciaDiaria/productImages';
 import type { ComplementaryProductDetail } from './gananciaDiaria/dashboardUiUtils';
 import { getOrgLocale } from '../utils/orgCurrency';
@@ -60,14 +61,6 @@ type SeriesPayload = {
   code?: string;
 };
 
-function shiftYmd(ymd: string, deltaDays: number): string {
-  const p = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!p) return ymd;
-  const d = new Date(Number(p[1]), Number(p[2]) - 1, Number(p[3]));
-  d.setDate(d.getDate() + deltaDays);
-  return formatYmdLocal(d);
-}
-
 function formatMoney(n: number, currency: string | null | undefined): string {
   if (!Number.isFinite(n)) return '—';
   const c = (currency || 'USD').trim().toUpperCase();
@@ -91,19 +84,6 @@ function formatPercent(numerator: number, denominator: number): string {
 function formatRoas(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return '—';
   return `${value.toFixed(2)}x`;
-}
-
-function formatMonthLabel(ym: string): string {
-  const m = ym.match(/^(\d{4})-(\d{2})$/);
-  if (!m) return ym;
-  const y = parseInt(m[1], 10);
-  const mo = parseInt(m[2], 10);
-  if (!Number.isFinite(y) || mo < 1 || mo > 12) return ym;
-  try {
-    return new Intl.DateTimeFormat(getOrgLocale(), { month: 'long', year: 'numeric' }).format(new Date(y, mo - 1, 1));
-  } catch {
-    return ym;
-  }
 }
 
 function formatTableDate(iso: string): string {
@@ -364,22 +344,14 @@ function aggregateProductAnalysis(
     });
 }
 
-function currentMonthKeyLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
 export default function GananciaDiariaPage() {
   const [productImageById, setProductImageById] = useState<ProductImageMap>({});
-  const [selectedMonths, setSelectedMonths] = useState<string[]>(() => [currentMonthKeyLocal()]);
+  const [range, setRange] = useState<DateRangeValue>(() => presetValue('Desde inicio de mes hasta ahora'));
   const [selectedProductId, setSelectedProductId] = useState<string>('');
   const [seriesLoading, setSeriesLoading] = useState(true);
   const [seriesError, setSeriesError] = useState('');
   const [seriesData, setSeriesData] = useState<SeriesPayload | null>(null);
-  const [monthOptions, setMonthOptions] = useState<string[]>([]);
   const [productOptions, setProductOptions] = useState<{ key: string; label: string; product_id: number | null }[]>([]);
-  const [monthsPanelOpen, setMonthsPanelOpen] = useState(false);
-  const [pendingMonths, setPendingMonths] = useState<string[]>([]);
   const [adminPercentInput, setAdminPercentInput] = useState(() => {
     try {
       return localStorage.getItem(orgScopedKey('kovo_ganancia_admin_percent')) || '0';
@@ -394,18 +366,14 @@ export default function GananciaDiariaPage() {
       return '20';
     }
   });
-  const [rangeStartIdx, setRangeStartIdx] = useState(0);
-  const [rangeEndIdx, setRangeEndIdx] = useState(0);
-  const [draggingRangeThumb, setDraggingRangeThumb] = useState<'start' | 'end' | null>(null);
-  const monthDropdownRef = useRef<HTMLDivElement>(null);
-  const rangeSliderTrackRef = useRef<HTMLDivElement>(null);
 
   const loadSeries = useCallback(async (options?: { force?: boolean }) => {
     const force = options?.force === true;
     const qs = new URLSearchParams();
-    if (selectedMonths.length > 0) {
-      qs.set('months', selectedMonths.join(','));
-    }
+    // Se pide también el periodo anterior de la misma duración, para las comparaciones (↑ ↓).
+    const spanDays = Math.round((parseKey(range.to).getTime() - parseKey(range.from).getTime()) / 86400000) + 1;
+    qs.set('since', dateKey(addDays(parseKey(range.from), -spanDays)));
+    qs.set('until', range.to);
     if (force) qs.set('refresh', '1');
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     if (force) clearGananciaSeriesCache();
@@ -420,7 +388,6 @@ export default function GananciaDiariaPage() {
         return;
       }
       setSeriesData(body);
-      if (body.available_months?.length) setMonthOptions(body.available_months);
       if (Array.isArray(body.product_options)) setProductOptions(body.product_options);
     } catch {
       setSeriesData(null);
@@ -428,7 +395,7 @@ export default function GananciaDiariaPage() {
     } finally {
       setSeriesLoading(false);
     }
-  }, [selectedMonths]);
+  }, [range.from, range.to]);
 
   useEffect(() => {
     let cancelled = false;
@@ -471,47 +438,12 @@ export default function GananciaDiariaPage() {
     }
   }, [goalPctInput]);
 
-  useEffect(() => {
-    if (!monthsPanelOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const el = monthDropdownRef.current;
-      if (!el || el.contains(e.target as Node)) return;
-      setMonthsPanelOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [monthsPanelOpen]);
-
   const seriesMetaNote = useMemo(() => {
     if (!seriesData?.meta_partial_errors?.length) return null;
     return seriesData.meta_partial_errors.map((e) => `${e.adAccountId}: ${e.error}`).join(' · ');
   }, [seriesData]);
 
-  const appliedPeriodLabel = useMemo(() => {
-    if (selectedMonths.length > 0) return selectedMonths.map(formatMonthLabel).join(', ');
-    if (seriesData?.implicit_window_days === 7) return 'Últimos 7 días';
-    const m = seriesData?.months_applied;
-    if (m?.length) return m.map(formatMonthLabel).join(', ');
-    return 'Predeterminado';
-  }, [selectedMonths, seriesData?.implicit_window_days, seriesData?.months_applied]);
-
-  const availableMonths = monthOptions.length > 0 ? monthOptions : seriesData?.available_months ?? [];
   const availableProducts = productOptions.length > 0 ? productOptions : seriesData?.product_options ?? [];
-
-  const openMonthsPanel = () => {
-    setPendingMonths(selectedMonths.length > 0 ? [...selectedMonths] : []);
-    setMonthsPanelOpen(true);
-  };
-
-  const togglePendingMonth = (ym: string) => {
-    setPendingMonths((prev) => (prev.includes(ym) ? prev.filter((x) => x !== ym) : [...prev, ym].sort()));
-  };
-
-  const applyMonthFilter = () => {
-    if (pendingMonths.length === 0) return;
-    setSelectedMonths([...new Set(pendingMonths)].sort());
-    setMonthsPanelOpen(false);
-  };
 
   const days = seriesData?.days ?? [];
   const seriesVentasCur = seriesData?.ventas_currency;
@@ -532,107 +464,10 @@ export default function GananciaDiariaPage() {
       filterDayRowByProduct(row, selectedProductMeta.productId, comparable, selectedProductMeta.label),
     );
   }, [days, selectedProductMeta, comparable]);
-  const dayKeys = useMemo(() => {
-    const s = new Set<string>();
-    for (const row of daysForTable) s.add(String(row.date || '').trim());
-    return [...s].filter(Boolean).sort();
-  }, [daysForTable]);
-
-  const dayKeysSig = useMemo(() => dayKeys.join('|'), [dayKeys]);
-
-  useEffect(() => {
-    if (dayKeys.length === 0) {
-      setRangeStartIdx(0);
-      setRangeEndIdx(0);
-      return;
-    }
-    const last = dayKeys.length - 1;
-    setRangeStartIdx(0);
-    setRangeEndIdx(last);
-  }, [dayKeysSig]);
-
-  const effectiveRangeIdx = useMemo(() => {
-    if (dayKeys.length === 0) return { start: 0, end: 0 };
-    const last = dayKeys.length - 1;
-    const a = Math.max(0, Math.min(rangeStartIdx, last));
-    const b = Math.max(0, Math.min(rangeEndIdx, last));
-    return a <= b ? { start: a, end: b } : { start: b, end: a };
-  }, [dayKeys, rangeStartIdx, rangeEndIdx]);
-
-  const selectedRangeDates = useMemo(() => {
-    if (dayKeys.length === 0) return { from: '', to: '' };
-    return {
-      from: dayKeys[effectiveRangeIdx.start] || '',
-      to: dayKeys[effectiveRangeIdx.end] || '',
-    };
-  }, [dayKeys, effectiveRangeIdx]);
-
-  const maxRangeIdx = Math.max(dayKeys.length - 1, 0);
-  const startPercent = maxRangeIdx > 0 ? (effectiveRangeIdx.start / maxRangeIdx) * 100 : 0;
-  const endPercent = maxRangeIdx > 0 ? (effectiveRangeIdx.end / maxRangeIdx) * 100 : 100;
-
-  const updateRangeThumbAtClientX = useCallback(
-    (thumb: 'start' | 'end', clientX: number) => {
-      const track = rangeSliderTrackRef.current;
-      if (!track || dayKeys.length === 0) return;
-      const rect = track.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const rel = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      const idx = Math.round(rel * maxRangeIdx);
-      if (thumb === 'start') {
-        setRangeStartIdx(Math.max(0, Math.min(idx, effectiveRangeIdx.end)));
-      } else {
-        setRangeEndIdx(Math.min(maxRangeIdx, Math.max(idx, effectiveRangeIdx.start)));
-      }
-    },
-    [dayKeys.length, maxRangeIdx, effectiveRangeIdx.start, effectiveRangeIdx.end],
-  );
-
-  useEffect(() => {
-    if (!draggingRangeThumb) return;
-    const onMove = (ev: PointerEvent) => {
-      updateRangeThumbAtClientX(draggingRangeThumb, ev.clientX);
-    };
-    const onUp = () => setDraggingRangeThumb(null);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-  }, [draggingRangeThumb, updateRangeThumbAtClientX]);
-
-  const ayerTargetYmd = useMemo(() => {
-    if (dayKeys.length === 0) return null;
-    const yesterday = shiftYmd(formatYmdLocal(), -1);
-    if (dayKeys.includes(yesterday)) return yesterday;
-    const today = formatYmdLocal();
-    if (dayKeys.length >= 2 && dayKeys[dayKeys.length - 1] === today) {
-      return dayKeys[dayKeys.length - 2];
-    }
-    return null;
-  }, [dayKeys]);
-
-  const applyRangeAyer = useCallback(() => {
-    if (!ayerTargetYmd) return;
-    const idx = dayKeys.indexOf(ayerTargetYmd);
-    if (idx < 0) return;
-    setRangeStartIdx(idx);
-    setRangeEndIdx(idx);
-  }, [dayKeys, ayerTargetYmd]);
-
-  const rangeQuickPreset = useMemo((): 'ayer' | null => {
-    if (dayKeys.length === 0) return null;
-    const { start, end } = effectiveRangeIdx;
-    if (ayerTargetYmd && start === end && dayKeys[start] === ayerTargetYmd) return 'ayer';
-    return null;
-  }, [dayKeys, effectiveRangeIdx, ayerTargetYmd]);
-
-  const isFullRange =
-    dayKeys.length > 0 && effectiveRangeIdx.start === 0 && effectiveRangeIdx.end === dayKeys.length - 1;
+  const selectedRangeDates = useMemo(() => ({ from: range.from, to: range.to }), [range.from, range.to]);
 
   const daysInRange = useMemo(() => {
-    if (dayKeys.length === 0 || !selectedRangeDates.from || !selectedRangeDates.to) return daysForTable;
+    if (!selectedRangeDates.from || !selectedRangeDates.to) return daysForTable;
     const lo = selectedRangeDates.from;
     const hi = selectedRangeDates.to;
     return daysForTable.filter((row) => {
@@ -641,10 +476,10 @@ export default function GananciaDiariaPage() {
       if (hi && d > hi) return false;
       return true;
     });
-  }, [daysForTable, dayKeys, selectedRangeDates]);
+  }, [daysForTable, selectedRangeDates]);
 
   const daysInRangeAllProducts = useMemo(() => {
-    if (dayKeys.length === 0 || !selectedRangeDates.from || !selectedRangeDates.to) return days;
+    if (!selectedRangeDates.from || !selectedRangeDates.to) return days;
     const lo = selectedRangeDates.from;
     const hi = selectedRangeDates.to;
     return days.filter((row) => {
@@ -653,7 +488,7 @@ export default function GananciaDiariaPage() {
       if (hi && d > hi) return false;
       return true;
     });
-  }, [days, dayKeys, selectedRangeDates]);
+  }, [days, selectedRangeDates]);
 
   const productAnalysisRows = useMemo(
     () => aggregateProductAnalysis(daysInRangeAllProducts, comparable, adminPercent),
@@ -770,16 +605,6 @@ export default function GananciaDiariaPage() {
       selectedProductId={selectedProductId}
       setSelectedProductId={setSelectedProductId}
       availableProducts={availableProducts}
-      availableMonths={availableMonths}
-      appliedPeriodLabel={appliedPeriodLabel}
-      monthsPanelOpen={monthsPanelOpen}
-      setMonthsPanelOpen={setMonthsPanelOpen}
-      pendingMonths={pendingMonths}
-      togglePendingMonth={togglePendingMonth}
-      applyMonthFilter={applyMonthFilter}
-      openMonthsPanel={openMonthsPanel}
-      monthDropdownRef={monthDropdownRef}
-      dayKeys={dayKeys}
       daysInRange={daysInRange}
       daysForTable={daysForTable}
       daysInRangeAllProducts={daysInRangeAllProducts}
@@ -791,27 +616,13 @@ export default function GananciaDiariaPage() {
       totals={totals}
       prevTotals={prevTotals}
       selectedRangeDates={selectedRangeDates}
-      rangeSliderTrackRef={rangeSliderTrackRef}
-      startPercent={startPercent}
-      endPercent={endPercent}
-      effectiveRangeIdx={effectiveRangeIdx}
-      maxRangeIdx={maxRangeIdx}
-      draggingRangeThumb={draggingRangeThumb}
-      setDraggingRangeThumb={setDraggingRangeThumb}
-      updateRangeThumbAtClientX={updateRangeThumbAtClientX}
-      setRangeStartIdx={setRangeStartIdx}
-      setRangeEndIdx={setRangeEndIdx}
-      ayerTargetYmd={ayerTargetYmd}
-      applyRangeAyer={applyRangeAyer}
-      rangeQuickPreset={rangeQuickPreset}
-      isFullRange={isFullRange}
+      periodPicker={<DateRangePicker value={range} onChange={setRange} label={null} align="left" />}
       seriesMetaNote={seriesMetaNote}
       loadSeries={loadSeries}
       formatMoney={formatMoney}
       formatRoas={formatRoas}
       formatPercent={formatPercent}
       formatTableDate={formatTableDate}
-      formatMonthLabel={formatMonthLabel}
       utilidadMostradaPorDia={utilidadMostradaPorDia}
     />
   );

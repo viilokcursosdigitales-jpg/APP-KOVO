@@ -104,7 +104,19 @@ const navBtn: React.CSSProperties = {
   fontFamily: ds.font,
 };
 
-export function DateRangePicker({ value, onChange }: { value: DateRangeValue; onChange: (v: DateRangeValue) => void }) {
+export function DateRangePicker({
+  value,
+  onChange,
+  label = 'Rango de tiempo',
+  align = 'right',
+}: {
+  value: DateRangeValue;
+  onChange: (v: DateRangeValue) => void;
+  /** Texto a la izquierda del botón; null para no mostrarlo. */
+  label?: string | null;
+  /** Hacia qué lado se abre el calendario. */
+  align?: 'left' | 'right';
+}) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRangeValue>(value);
   const [hover, setHover] = useState<string | null>(null);
@@ -113,6 +125,9 @@ export function DateRangePicker({ value, onChange }: { value: DateRangeValue; on
     return { y: d.getFullYear(), m: d.getMonth() - 1 };
   });
   const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // Posición en pantalla del calendario: se ajusta para que nunca se salga de la ventana.
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const maxKey = dateKey(today());
 
   const openPicker = () => {
@@ -123,6 +138,27 @@ export function DateRangePicker({ value, onChange }: { value: DateRangeValue; on
     setView({ y: d.getFullYear(), m: d.getMonth() - 1 });
     setOpen(true);
   };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const btn = buttonRef.current;
+      if (!btn) return;
+      const r = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const width = Math.min(860, vw - 24);
+      const preferred = align === 'left' ? r.left : r.right - width;
+      const left = Math.max(12, Math.min(preferred, vw - width - 12));
+      setPos({ top: r.bottom + 8, left, width });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, align]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -173,8 +209,9 @@ export function DateRangePicker({ value, onChange }: { value: DateRangeValue; on
 
   return (
     <div ref={rootRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Rango de tiempo</span>
+      {label ? <span style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{label}</span> : null}
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => (open ? setOpen(false) : openPicker())}
         aria-haspopup="dialog"
@@ -203,12 +240,13 @@ export function DateRangePicker({ value, onChange }: { value: DateRangeValue; on
           role="dialog"
           aria-label="Elegir rango de fechas"
           style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            right: 0,
+            position: 'fixed',
+            top: pos ? pos.top : 0,
+            left: pos ? pos.left : 0,
+            visibility: pos ? 'visible' : 'hidden',
             zIndex: 60,
-            width: 'min(860px, calc(100vw - 24px))',
-            maxHeight: 'calc(100vh - 120px)',
+            width: pos ? pos.width : 'min(860px, calc(100vw - 24px))',
+            maxHeight: pos ? Math.max(300, window.innerHeight - pos.top - 12) : 'calc(100vh - 120px)',
             overflow: 'auto',
             background: ds.bgCard,
             border: `1px solid ${ds.borderCard}`,

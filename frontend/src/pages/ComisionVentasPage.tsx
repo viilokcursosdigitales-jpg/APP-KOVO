@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiUrl, getStoredToken } from '../auth/api';
 import { Link } from 'react-router-dom';
+import { DateRangePicker } from '../components/DateRangePicker';
 import { ds } from '../design-system/ds';
+import { presetValue, type DateRangeValue } from '../utils/dateRange';
 import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type CommissionRoleRow = {
@@ -123,7 +125,7 @@ function formatYmdShort(ymd: string): string {
 }
 
 export default function ComisionVentasPage() {
-  const [period, setPeriod] = useState<'hoy' | '7d' | '30d' | 'mes'>('30d');
+  const [range, setRange] = useState<DateRangeValue>(() => presetValue('Últimos 30 días'));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -183,7 +185,8 @@ export default function ComisionVentasPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await apiFetch(`/api/comision-ventas/roles?period=${encodeURIComponent(period)}`);
+      const qs = new URLSearchParams({ since: range.from, until: range.to });
+      const res = await apiFetch(`/api/comision-ventas/roles?${qs.toString()}`);
       const data = (await res.json().catch(() => ({}))) as CommissionPayload;
       if (!res.ok) {
         setError(typeof data.error === 'string' ? data.error : 'No se pudo cargar la comisión por ventas');
@@ -213,11 +216,11 @@ export default function ComisionVentasPage() {
     } finally {
       setLoading(false);
     }
-  }, [period, loadCuts]);
+  }, [range.from, range.to, loadCuts]);
 
   useEffect(() => {
     void load();
-  }, [load, period]);
+  }, [load]);
 
   const roleRowBySlug = useMemo(() => {
     const m = new Map<string, CommissionRoleRow>();
@@ -380,26 +383,7 @@ export default function ComisionVentasPage() {
           gap: 10,
         }}
       >
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: ds.textSecondary }}>
-          Período
-          <select
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as 'hoy' | '7d' | '30d' | 'mes')}
-            style={{
-              border: `1px solid ${ds.borderCard}`,
-              background: ds.bgCard,
-              borderRadius: 8,
-              padding: '8px 10px',
-              fontSize: 13,
-              color: ds.textPrimary,
-            }}
-          >
-            <option value="hoy">Hoy</option>
-            <option value="7d">Últimos 7 días</option>
-            <option value="30d">Últimos 30 días</option>
-            <option value="mes">Mes actual</option>
-          </select>
-        </label>
+        <DateRangePicker value={range} onChange={setRange} label="Período" align="left" />
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
