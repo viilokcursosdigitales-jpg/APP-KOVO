@@ -542,6 +542,10 @@ export default function ComisionVentasPage() {
           </tbody>
         </table>
       </div>
+      <p style={{ margin: '8px 0 0', fontSize: 12, color: ds.textSecondary, maxWidth: 720 }}>
+        Mismo criterio que «Ventas despachadas» de Ganancia diaria: pedidos creados en el periodo (hora de tu tienda)
+        que ya están despachados.
+      </p>
 
       <section style={{ marginTop: 28 }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, color: ds.textPrimary }}>

@@ -3626,23 +3626,11 @@ app.get(
       const periodRaw = String(req.query.period || '30d')
         .trim()
         .toLowerCase();
-      const now = new Date();
-      let sinceDate = null;
-      let periodApplied = '30d';
-      if (periodRaw === 'hoy') {
-        sinceDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        periodApplied = 'hoy';
-      } else if (periodRaw === '7d') {
-        sinceDate = new Date(now.getTime() - 7 * 86400000);
-        periodApplied = '7d';
-      } else if (periodRaw === 'mes') {
-        sinceDate = new Date(now.getFullYear(), now.getMonth(), 1);
-        periodApplied = 'mes';
-      } else {
-        sinceDate = new Date(now.getTime() - 30 * 86400000);
-        periodApplied = '30d';
-      }
-      const sinceMs = sinceDate.getTime();
+      const periodApplied = ['hoy', '7d', 'mes'].includes(periodRaw) ? periodRaw : '30d';
+
+      // Mismo criterio que «Ventas despachadas» de Ganancia diaria: pedidos CREADOS en el periodo
+      // (calendario de la tienda) que hoy están despachados, con el mismo importe.
+      const despachados = await loadDespachadosCreadosEnPeriodo(req.organizationId, periodApplied);
 
       const roleRows = await listOrganizationRoleRows(req.organizationId);
       const roleLabelBySlug = new Map(roleRows.map((r) => [String(r.slug), String(r.label || r.slug)]));
@@ -3663,70 +3651,8 @@ app.get(
         if (e && e.code !== '42P01') throw e;
       }
 
-      const shopifyDespachados = [];
-      try {
-        const sRows = await pool.query(
-          `SELECT shopify_order_id, internal_status, motico_status, price_override, updated_at, updated_by
-           FROM shopify_order_local_fields
-           WHERE organization_id = $1`,
-          [req.organizationId],
-        );
-        for (const r of sRows.rows) {
-          const updatedMs = Date.parse(String(r.updated_at || ''));
-          if (!Number.isFinite(updatedMs) || updatedMs < sinceMs) continue;
-          /* Mismo criterio que KPI "Ventas despachado" en Pedidos: internal_status unificado. */
-          const stInternal = normalizeLegacyMoticoEstadoToUnified(r.internal_status);
-          if (stInternal !== 'despachado') continue;
-          const orderId = Number(r.shopify_order_id);
-          if (!Number.isFinite(orderId) || orderId <= 0) continue;
-          /* NULL en price_override debe significar "usar total Shopify", no 0 (Number(null) === 0). */
-          let amount = null;
-          if (r.price_override != null && String(r.price_override).trim() !== '') {
-            const amountRaw = Number(r.price_override);
-            if (Number.isFinite(amountRaw) && amountRaw >= 0) amount = amountRaw;
-          }
-          const fallbackUserIdRaw = Number(r.updated_by);
-          shopifyDespachados.push({
-            orderId,
-            amount,
-            fallback_user_id:
-              Number.isFinite(fallbackUserIdRaw) && fallbackUserIdRaw > 0 ? fallbackUserIdRaw : null,
-          });
-        }
-      } catch (e) {
-        if (e && e.code !== '42P01') throw e;
-      }
-
-      const manualDespachados = [];
-      try {
-        const mRows = await pool.query(
-          `SELECT id, motico_status, price_override, total_price, updated_at, created_by
-           FROM motico_manual_orders
-           WHERE organization_id = $1`,
-          [req.organizationId],
-        );
-        for (const r of mRows.rows) {
-          const updatedMs = Date.parse(String(r.updated_at || ''));
-          if (!Number.isFinite(updatedMs) || updatedMs < sinceMs) continue;
-          const st = normalizeLegacyMoticoEstadoToUnified(r.motico_status);
-          if (st !== 'despachado') continue;
-          const orderId = Number(r.id);
-          if (!Number.isFinite(orderId) || orderId <= 0) continue;
-          const hasOvr = r.price_override != null && String(r.price_override).trim() !== '';
-          const ovr = hasOvr ? Number(r.price_override) : NaN;
-          const totalPrice = Number(r.total_price);
-          const fallbackUserIdRaw = Number(r.created_by);
-          const amount = Number.isFinite(ovr) && ovr >= 0 ? ovr : Number.isFinite(totalPrice) && totalPrice >= 0 ? totalPrice : 0;
-          manualDespachados.push({
-            orderId,
-            amount,
-            fallback_user_id:
-              Number.isFinite(fallbackUserIdRaw) && fallbackUserIdRaw > 0 ? fallbackUserIdRaw : null,
-          });
-        }
-      } catch (e) {
-        if (e && e.code !== '42P01') throw e;
-      }
+      const shopifyDespachados = despachados.shopify;
+      const manualDespachados = despachados.manual;
 
       const queryLatestActorMap = async (orderSource, orderIds) => {
         const out = new Map();
@@ -3767,8 +3693,6 @@ app.get(
         manualDespachados.map((x) => x.orderId),
       );
 
-      const missingShopifyTotals = shopifyDespachados.filter((x) => x.amount == null).map((x) => x.orderId);
-      const shopifyFetchedTotals = await fetchShopifyTotalsByOrderIds(req.organizationId, missingShopifyTotals);
 
       const ventasByRole = new Map();
       const membersByKey = new Map();
@@ -3876,7 +3800,7 @@ app.get(
       for (const o of shopifyDespachados) {
         const actor = resolveActor(shopActorMap.get(o.orderId), o.fallback_user_id);
         const roleSlug = String(actor.role_slug || 'sin_asignar');
-        const amount = o.amount != null ? o.amount : Number(shopifyFetchedTotals.get(o.orderId) || 0);
+        const amount = Number(o.amount || 0);
         addToRole(roleSlug, amount);
         trackMember(actor, amount);
       }
@@ -9642,6 +9566,118 @@ app.get('/api/ganancia-diaria', verifyToken, scopeToOrganization, async (req, re
 });
 
 /** Detalle por día (tabla). ?months=2026-04,2026-03 opcional; sin months ni meta_period: últimos 7 días (calendario tienda). */
+/**
+ * Pedidos despachados con el MISMO criterio que «Ventas despachadas» de Ganancia diaria:
+ * creados en el periodo (calendario y zona horaria de la tienda Shopify), estado despachado,
+ * sin pedidos de prueba ni anulados, e importe de resolveOrderRevenueAmount.
+ * Lo usa Comisión por venta para que las dos cifras coincidan.
+ * @param {'hoy'|'7d'|'mes'|'30d'} period
+ */
+async function loadDespachadosCreadosEnPeriodo(organizationId, period) {
+  const shopRow = await getActiveShopifyConnection(pool, organizationId);
+  let iana = 'UTC';
+  if (shopRow) {
+    const sr = await shopifyRequest(shopRow.shop_domain, shopRow.access_token, 'shop.json?fields=iana_timezone');
+    if (sr.ok && sr.data && sr.data.shop && sr.data.shop.iana_timezone) iana = String(sr.data.shop.iana_timezone);
+  }
+  const todayYmd = shopCalendarYmdFromInstant(Date.now(), iana);
+  const today = gananciaDiariaYmdKey(todayYmd);
+  let since = today;
+  if (period === 'mes') since = gananciaDiariaYmdKey({ y: todayYmd.y, m: todayYmd.m, d: 1 });
+  else if (period === '7d' || period === '30d') {
+    const win = gananciaDiariaWindowFromMetaPeriod(period, todayYmd);
+    if (win) since = win.since;
+  }
+  const days = new Set(gananciaDiariaExpandYmdRange(since, today));
+  const pFirst = parseIsoDateYmd(since);
+  const pLast = parseIsoDateYmd(today);
+  const rangeMin = shopifyOrderCreatedRangeForCalendarDate(iana, pFirst.y, pFirst.m, pFirst.d).min;
+  const rangeMax = shopifyOrderCreatedRangeForCalendarDate(iana, pLast.y, pLast.m, pLast.d).max;
+  const excludeFin = new Set(['voided', 'cancelled']);
+
+  const shopify = [];
+  if (shopRow) {
+    const qs = new URLSearchParams();
+    qs.set('status', 'any');
+    qs.set('fields', SHOPIFY_ORDER_LIST_FIELDS);
+    qs.set('created_at_min', rangeMin);
+    qs.set('created_at_max', rangeMax);
+    const r = await shopifyFetchAllOrders(shopRow.shop_domain, shopRow.access_token, qs);
+    if (!r.ok) throw new Error(r.error || 'Error Shopify');
+    const normalized = normalizeShopifyOrdersForApp({ orders: r.orders });
+    const ids = normalized.map((o) => Number(o.id)).filter((n) => Number.isFinite(n));
+    let localMap = new Map();
+    try {
+      localMap = await loadLocalFieldsMap(organizationId, ids);
+    } catch (e) {
+      if (!(e && e.code === '42P01')) throw e;
+    }
+    const updatedBy = new Map();
+    if (ids.length) {
+      try {
+        const ub = await pool.query(
+          `SELECT shopify_order_id, updated_by FROM shopify_order_local_fields
+           WHERE organization_id = $1 AND shopify_order_id = ANY($2::bigint[])`,
+          [organizationId, ids],
+        );
+        for (const row of ub.rows) updatedBy.set(Number(row.shopify_order_id), Number(row.updated_by));
+      } catch (e) {
+        if (!(e && (e.code === '42P01' || e.code === '42703'))) throw e;
+      }
+    }
+    for (const raw of normalized) {
+      const lf = localMap.get(Number(raw.id));
+      const o = applyShopifyOrderKovoDisplayOverrides(raw, lf);
+      const t = Date.parse(String(o.createdAt || ''));
+      if (!Number.isFinite(t)) continue;
+      if (!days.has(gananciaDiariaYmdKey(shopCalendarYmdFromInstant(t, iana)))) continue;
+      const estado = mergeDisplayedOrderEstado(lf?.internal_status, lf?.motico_status);
+      if (isUnifiedEstadoPrueba(estado)) continue;
+      if (String(estado || '').trim().toLowerCase().replace(/\s+/g, '_') !== 'despachado') continue;
+      if (excludeFin.has(String(o.financialStatus || '').toLowerCase())) continue;
+      const amt = resolveOrderRevenueAmount(o, lf);
+      if (!Number.isFinite(amt) || amt < 0) continue;
+      const ub = updatedBy.get(Number(raw.id));
+      shopify.push({
+        orderId: Number(raw.id),
+        amount: Number(amt),
+        fallback_user_id: Number.isFinite(ub) && ub > 0 ? ub : null,
+      });
+    }
+  }
+
+  const manual = [];
+  const manualRows = await loadMoticoManualOrdersForOrgGananciaSeries(organizationId, rangeMin, rangeMax, since, today);
+  const manualIds = [];
+  const manualPicked = [];
+  for (const o of manualRows) {
+    const key = moticoManualOrderAssignedYmd(o, iana);
+    if (!key || !days.has(key)) continue;
+    if (isUnifiedEstadoPrueba(o?.motico_status)) continue;
+    if (String(o?.motico_status || '').trim().toLowerCase().replace(/\s+/g, '_') !== 'despachado') continue;
+    if (excludeFin.has(String(o?.financialStatus || '').toLowerCase())) continue;
+    const amt = resolveOrderRevenueAmount(o, null);
+    if (!Number.isFinite(amt) || amt < 0) continue;
+    const dbId = Math.abs(Number(o.id));
+    if (!Number.isFinite(dbId) || dbId <= 0) continue;
+    manualIds.push(dbId);
+    manualPicked.push({ orderId: dbId, amount: Number(amt) });
+  }
+  const createdBy = new Map();
+  if (manualIds.length) {
+    const cb = await pool.query(
+      `SELECT id, created_by FROM motico_manual_orders WHERE organization_id = $1 AND id = ANY($2::bigint[])`,
+      [organizationId, manualIds],
+    );
+    for (const row of cb.rows) createdBy.set(Number(row.id), Number(row.created_by));
+  }
+  for (const m of manualPicked) {
+    const cb = createdBy.get(m.orderId);
+    manual.push({ ...m, fallback_user_id: Number.isFinite(cb) && cb > 0 ? cb : null });
+  }
+  return { shopify, manual, since, until: today, timezone: iana };
+}
+
 app.get('/api/ganancia-diaria/series', verifyToken, scopeToOrganization, async (req, res) => {
   try {
     const cacheKey = cacheKeyForRequest(req, 'ganancia_diaria_series');
