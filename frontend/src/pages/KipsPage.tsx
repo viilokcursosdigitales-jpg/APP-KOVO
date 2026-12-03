@@ -14,6 +14,7 @@ import {
   IconTrendingUp,
 } from '../design-system/icons';
 import { KipsPygStatement, type KipsPygInput } from '../kips/KipsPygStatement';
+import { getOrgLocale } from '../utils/orgCurrency';
 
 type TabKey = 'resumen' | 'producto';
 type PeriodKey = '7d' | '14d' | '30d' | 'este_ano' | 'custom';
@@ -224,13 +225,13 @@ function money(n: number, currency?: string | null): string {
   if (!Number.isFinite(n)) return '—';
   const c = (currency || 'USD').trim().toUpperCase();
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
       currency: c.length === 3 ? c : 'USD',
       maximumFractionDigits: 0,
     }).format(n);
   } catch {
-    return n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
+    return n.toLocaleString(getOrgLocale(), { maximumFractionDigits: 0 });
   }
 }
 
@@ -351,7 +352,7 @@ function formatRangeLabel(days: SeriesDay[]): string {
     const p = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!p) return iso;
     try {
-      return new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).format(
+      return new Intl.DateTimeFormat(getOrgLocale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(
         new Date(parseInt(p[1], 10), parseInt(p[2], 10) - 1, parseInt(p[3], 10)),
       );
     } catch {
@@ -366,7 +367,7 @@ function formatTableDate(iso: string): string {
   const p = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!p) return iso;
   try {
-    return new Intl.DateTimeFormat('es-CO', { weekday: 'short', day: 'numeric', month: 'short' }).format(
+    return new Intl.DateTimeFormat(getOrgLocale(), { weekday: 'short', day: 'numeric', month: 'short' }).format(
       new Date(parseInt(p[1], 10), parseInt(p[2], 10) - 1, parseInt(p[3], 10)),
     );
   } catch {
@@ -1081,7 +1082,7 @@ export default function KipsPage() {
               icon={<IconCart />}
               value={
                 <>
-                  {Math.round(totals.pedidosConfirmados).toLocaleString('es-CO')}
+                  {Math.round(totals.pedidosConfirmados).toLocaleString(getOrgLocale())}
                   {deltaTag(totals.pedidosConfirmados, prevTotals.pedidosConfirmados)}
                 </>
               }
@@ -1101,7 +1102,7 @@ export default function KipsPage() {
               variant="conversion"
               label="Pedidos confirmados"
               icon={<IconShare />}
-              value={Math.round(totals.pedidosConfirmados).toLocaleString('es-CO')}
+              value={Math.round(totals.pedidosConfirmados).toLocaleString(getOrgLocale())}
             />
           </div>
 
@@ -1230,7 +1231,7 @@ export default function KipsPage() {
                 </div>
                 <div>
                   <div style={{ color: ds.textMuted }}>Compras estimadas</div>
-                  <div style={{ fontWeight: 700 }}>{diagnostic.optimalPurchases.toLocaleString('es-CO')}</div>
+                  <div style={{ fontWeight: 700 }}>{diagnostic.optimalPurchases.toLocaleString(getOrgLocale())}</div>
                 </div>
               </div>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: ds.textSecondary, lineHeight: 1.5 }}>

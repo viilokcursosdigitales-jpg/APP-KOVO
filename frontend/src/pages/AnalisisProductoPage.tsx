@@ -5,6 +5,7 @@ import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { ds } from '../design-system/ds';
 import { StatusBadge, type StatusBadgeVariant } from '../design-system/StatusBadge';
 import { buildDateRange } from '../utils/datePresets';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type ProductStatus = 'ganador' | 'prueba' | 'perdedor';
 type DateFilter = 'hoy' | 'ayer' | '3d' | '7d' | '14d' | '30d' | 'custom';
@@ -111,9 +112,9 @@ type TopProductAgg = {
 };
 
 function money(n: number): string {
-  return new Intl.NumberFormat('es-CO', {
+  return new Intl.NumberFormat(getOrgLocale(), {
     style: 'currency',
-    currency: 'COP',
+    currency: getOrgCurrency(),
     maximumFractionDigits: 0,
   }).format(n);
 }
@@ -602,7 +603,7 @@ export default function AnalisisProductoPage() {
     .reverse()
     .map((d) => {
       try {
-        return new Intl.DateTimeFormat('es-CO', { weekday: 'narrow' }).format(new Date(`${d.date}T12:00:00`));
+        return new Intl.DateTimeFormat(getOrgLocale(), { weekday: 'narrow' }).format(new Date(`${d.date}T12:00:00`));
       } catch {
         return 'D';
       }

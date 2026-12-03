@@ -1,6 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { CalculatorInputsState, CurrencyCode, Pack, PackId, PackKpis } from '../types';
 import { bestPackId, calcMix, calcPack } from '../utils/calculations';
+import { getOrgCurrency } from '../../utils/orgCurrency';
+
+/** La calculadora admite COP, USD y MXN: empieza en la moneda de la empresa si es una de ellas. */
+function orgCalculatorCurrency(): CurrencyCode {
+  const c = getOrgCurrency();
+  return c === 'USD' || c === 'MXN' ? c : 'COP';
+}
 
 const defaultPacks: [Pack, Pack, Pack] = [
   { id: 1, label: 'Pack 1u', units: 1, precioVenta: 69_900 },
@@ -19,7 +26,7 @@ const initialInputs: CalculatorInputsState = {
   devueltosPct: 20,
   adminPct: 4,
   metaUtilidadPct: 10,
-  currency: 'COP',
+  currency: orgCalculatorCurrency(),
   mixPct: [34, 33, 33],
 };
 

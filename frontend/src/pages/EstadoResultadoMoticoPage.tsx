@@ -4,6 +4,7 @@ import { coerceOrderInternalEstadoForSelect } from '../constants/orderInternalEs
 import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { type DatePreset, DATE_PRESETS, buildDateRange } from '../utils/datePresets';
+import { formatOrgMoneyShort } from '../utils/orgCurrency';
 
 const C = {
   costText: '#993C1D',
@@ -50,12 +51,7 @@ type PnlTotals = {
 };
 
 function formatCOP(n: number): string {
-  if (!Number.isFinite(n)) return '—';
-  const rounded = Math.round(n);
-  const sign = rounded < 0 ? '-' : '';
-  const digits = Math.abs(rounded).toString();
-  const withSeparators = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${sign}$${withSeparators}`;
+  return formatOrgMoneyShort(n);
 }
 
 function formatPct(n: number, digits = 1): string {

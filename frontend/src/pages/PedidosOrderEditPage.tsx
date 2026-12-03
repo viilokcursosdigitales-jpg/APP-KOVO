@@ -5,6 +5,7 @@ import { parseMoneyAmount } from '../utils/moneyParse';
 import { markGananciaSeriesStale } from '../utils/gananciaSeriesCache';
 import { ds } from '../design-system/ds';
 import { labelStyle } from './authStyles';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type ShippingAddress = {
   name?: string;
@@ -179,9 +180,9 @@ function parseNonNegativeDecimalInput(value: string): number | null {
 }
 
 function formatMoneyAmount(n: number, currency: string): string {
-  const cur = String(currency || '').trim().toUpperCase() || 'COP';
+  const cur = String(currency || '').trim().toUpperCase() || getOrgCurrency();
   try {
-    return new Intl.NumberFormat('es-CO', { style: 'currency', currency: cur }).format(n);
+    return new Intl.NumberFormat(getOrgLocale(), { style: 'currency', currency: cur }).format(n);
   } catch {
     return `${n.toFixed(2)} ${cur}`;
   }
@@ -199,7 +200,7 @@ function formatAuditDate(iso: string | null): string {
   if (!iso) return 'Fecha no disponible';
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return 'Fecha no disponible';
-  return new Intl.DateTimeFormat('es-CO', {
+  return new Intl.DateTimeFormat(getOrgLocale(), {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(t));
@@ -226,7 +227,7 @@ export default function PedidosOrderEditPage() {
   const variantsLoadedRef = useRef<Set<number>>(new Set());
   const [auditLogs, setAuditLogs] = useState<OrderAuditLog[]>([]);
   const [draft, setDraft] = useState<EditDraft>(() => emptyDraft());
-  const [configuredCurrency, setConfiguredCurrency] = useState('COP');
+  const [configuredCurrency, setConfiguredCurrency] = useState(getOrgCurrency);
 
   const locked = useMemo(() => {
     const st = String(order?.internal_status || '').trim().toLowerCase();
@@ -365,7 +366,7 @@ export default function PedidosOrderEditPage() {
       const list = productsRes.ok ? normalizeProducts(prodData) : [];
       if (settingsRes.ok) {
         const settingsData = (await settingsRes.json().catch(() => ({}))) as { default_currency?: string | null };
-        const cur = String(settingsData.default_currency || 'COP')
+        const cur = String(settingsData.default_currency || getOrgCurrency())
           .trim()
           .toUpperCase();
         if (cur) setConfiguredCurrency(cur);

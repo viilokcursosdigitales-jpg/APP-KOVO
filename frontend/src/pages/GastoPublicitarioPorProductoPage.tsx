@@ -13,6 +13,7 @@ import {
   IconTarget,
   IconTrendingUp,
 } from '../design-system/icons';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type PeriodKey = '7d' | '14d' | '30d' | 'year' | 'custom';
 
@@ -179,16 +180,16 @@ function parsePercentInput(raw: string): number {
   return n;
 }
 
-function money(n: number, currency = 'COP'): string {
+function money(n: number, currency = getOrgCurrency()): string {
   if (!Number.isFinite(n)) return '—';
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
-      currency: currency.length === 3 ? currency : 'COP',
+      currency: currency.length === 3 ? currency : getOrgCurrency(),
       maximumFractionDigits: 0,
     }).format(n);
   } catch {
-    return n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
+    return n.toLocaleString(getOrgLocale(), { maximumFractionDigits: 0 });
   }
 }
 
@@ -323,7 +324,7 @@ function formatRangeLabel(period: PeriodKey, year: number, customFrom: string, c
   if (period === 'year') return `Año ${year}`;
   if (period === 'custom' && customFrom && customTo) {
     try {
-      const fmt = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
+      const fmt = new Intl.DateTimeFormat(getOrgLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
       return `${fmt.format(new Date(`${customFrom}T12:00:00`))} – ${fmt.format(new Date(`${customTo}T12:00:00`))}`;
     } catch {
       return `${customFrom} – ${customTo}`;
@@ -369,7 +370,7 @@ export default function GastoPublicitarioPorProductoPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState<string | null>(null);
-  const [currency, setCurrency] = useState('COP');
+  const [currency, setCurrency] = useState(getOrgCurrency);
   const [allDays, setAllDays] = useState<SeriesDay[]>([]);
   const [metaSpend, setMetaSpend] = useState<Record<string, number>>({});
   const [metaConnected, setMetaConnected] = useState(false);
@@ -427,7 +428,7 @@ export default function GastoPublicitarioPorProductoPage() {
       }
 
       setAllDays(Array.isArray(seriesBody.days) ? seriesBody.days : []);
-      setCurrency((seriesBody.ventas_currency || 'COP').toUpperCase());
+      setCurrency((seriesBody.ventas_currency || getOrgCurrency()).toUpperCase());
       setWarning(seriesBody.warning ?? null);
 
       const spendBody = spendRes
@@ -1013,7 +1014,7 @@ export default function GastoPublicitarioPorProductoPage() {
                                 {money(p.cpa, currency)}
                               </Td>
                               <Td isLast={isLast} style={{ textAlign: 'right' }}>
-                                {p.pedidos.toLocaleString('es-CO')}
+                                {p.pedidos.toLocaleString(getOrgLocale())}
                               </Td>
                               <Td
                                 isLast={isLast}
@@ -1087,7 +1088,7 @@ export default function GastoPublicitarioPorProductoPage() {
                           { label: 'Gasto publicitario', value: money(p.gasto, currency), ch: pctChange(p.gasto, prev?.gasto ?? 0) },
                           { label: 'ROAS', value: roasFmt(p.roas), ch: pctChange(p.roas, prev?.roas ?? 0) },
                           { label: 'CPA', value: money(p.cpa, currency), ch: pctChange(p.cpa, prev?.cpa ?? 0) },
-                          { label: 'Compras', value: p.pedidos.toLocaleString('es-CO'), ch: pctChange(p.pedidos, prev?.pedidos ?? 0) },
+                          { label: 'Compras', value: p.pedidos.toLocaleString(getOrgLocale()), ch: pctChange(p.pedidos, prev?.pedidos ?? 0) },
                           { label: 'Utilidad neta', value: money(p.utilidad, currency), ch: pctChange(p.utilidad, prev?.utilidad ?? 0) },
                           { label: '% Utilidad neta', value: pct(p.netPct), ch: pctChange(p.netPct, prev?.netPct ?? 0) },
                         ].map((k) => (

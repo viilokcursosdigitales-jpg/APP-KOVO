@@ -39,6 +39,7 @@ import {
   type MoticoLineItemRow,
   type MoticoShippingAddress,
 } from '../utils/moticoPrintGuide';
+import { getOrgCurrency } from '../utils/orgCurrency';
 
 const POLL_MS = 40_000;
 const SAVE_DEBOUNCE_MS = 450;
@@ -595,7 +596,7 @@ export default function PedidosPage() {
 
   const [guideProducts, setGuideProducts] = useState<ShopifyProductRow[]>([]);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
-  const [templateCurrency, setTemplateCurrency] = useState('COP');
+  const [templateCurrency, setTemplateCurrency] = useState(getOrgCurrency);
   const [guideHint, setGuideHint] = useState('');
   const [guidesExcelPreview, setGuidesExcelPreview] = useState<{
     previewRows: MoticoGuidesExcelPreviewRow[];
@@ -1192,9 +1193,9 @@ export default function PedidosPage() {
       return sum + val;
     }, 0);
     const totalVentasDespachadoCurrency =
-      String(despachados[0]?.currency || calculable[0]?.currency || 'COP')
+      String(despachados[0]?.currency || calculable[0]?.currency || getOrgCurrency())
         .trim()
-        .toUpperCase() || 'COP';
+        .toUpperCase() || getOrgCurrency();
     const pedidosCancelados = calculable.filter((o) => String(o.internal_status || '') === 'cancelado').length;
     const pedidosSinDespachar = calculable.filter((o) => {
       const st = String(o.internal_status || '');
@@ -1221,10 +1222,10 @@ export default function PedidosPage() {
       if (!res.ok) return;
       const data = (await res.json()) as { logo_data_url?: string | null; default_currency?: string | null };
       setLogoDataUrl(typeof data.logo_data_url === 'string' ? data.logo_data_url : null);
-      const cur = String(data.default_currency || 'COP')
+      const cur = String(data.default_currency || getOrgCurrency())
         .trim()
         .toUpperCase();
-      setTemplateCurrency(cur || 'COP');
+      setTemplateCurrency(cur || getOrgCurrency());
     } catch {
       /* noop */
     }

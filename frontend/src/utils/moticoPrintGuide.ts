@@ -3,6 +3,7 @@ import {
   moticoGuideVariableFromLineSource,
   type MoticoGuideLineSource,
 } from './moticoGuidesExcelExport';
+import { getOrgLocale } from '../utils/orgCurrency';
 
 export type MoticoShippingAddress = {
   name: string;
@@ -104,13 +105,13 @@ export function formatValorCobrarDisplay(amount: number, currency: string): stri
   if (!Number.isFinite(amount)) return '—';
   const c = String(currency || '').toUpperCase();
   if (c === 'COP') {
-    return `$${new Intl.NumberFormat('es-CO', {
+    return `$${new Intl.NumberFormat(getOrgLocale(), {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(Math.round(amount))}`;
   }
   try {
-    return new Intl.NumberFormat('es-CO', { style: 'currency', currency: c.length === 3 ? c : 'USD' }).format(amount);
+    return new Intl.NumberFormat(getOrgLocale(), { style: 'currency', currency: c.length === 3 ? c : 'USD' }).format(amount);
   } catch {
     return `${amount.toFixed(2)} ${currency}`;
   }

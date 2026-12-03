@@ -1,6 +1,7 @@
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 /** Moneda mostrada en Meta Ads: análisis de creativos y embudo. */
-const LOCALE = 'es-CO';
-const CURRENCY = 'COP';
+const LOCALE = getOrgLocale();
+const CURRENCY = getOrgCurrency();
 
 export function formatMetaMoney(n: number): string {
   try {

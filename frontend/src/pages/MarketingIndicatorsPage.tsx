@@ -5,6 +5,7 @@ import { ds } from '../design-system/ds';
 import { DataTable, Th, Td, tableBase } from '../design-system/DataTable';
 import { PageHeader } from '../design-system/PageHeader';
 import type { ProductMarketingTargets } from '../meta/marketingTargetEval';
+import { CURRENCY_NAMES, getOrgCurrency } from '../utils/orgCurrency';
 
 type ProductRow = { id: number; title: string };
 
@@ -199,7 +200,7 @@ export default function MarketingIndicatorsPage() {
       ) : null}
 
       <p style={{ margin: '0 0 16px', fontSize: 13, color: ds.textSecondary, maxWidth: 720, lineHeight: 1.5 }}>
-        CPM y CPC en COP (peso colombiano); CTR en % (igual que en Meta); ROAS en veces (enteros, p. ej. 3); CPA en COP.
+        CPM y CPC en {getOrgCurrency()} ({CURRENCY_NAMES[getOrgCurrency()]?.toLowerCase()}); CTR en % (igual que en Meta); ROAS en veces (enteros, p. ej. 3); CPA en {getOrgCurrency()}.
         Valores sin decimales. Deja vacío lo que no quieras
         usar.{' '}
         <Link to="/meta-ads" style={{ color: ds.brand, fontWeight: 600 }}>
@@ -215,11 +216,11 @@ export default function MarketingIndicatorsPage() {
           <thead>
             <tr>
               <Th>Producto</Th>
-              <Th>CPM objetivo (COP)</Th>
+              <Th>CPM objetivo ({getOrgCurrency()})</Th>
               <Th>CTR objetivo (%)</Th>
-              <Th>CPC objetivo (COP)</Th>
+              <Th>CPC objetivo ({getOrgCurrency()})</Th>
               <Th>ROAS objetivo (×)</Th>
-              <Th>CPA objetivo (COP)</Th>
+              <Th>CPA objetivo ({getOrgCurrency()})</Th>
               <Th>Acción</Th>
             </tr>
           </thead>

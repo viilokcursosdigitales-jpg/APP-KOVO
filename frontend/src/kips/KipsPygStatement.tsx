@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from 'react';
 import { ds } from '../design-system/ds';
+import { getOrgLocale } from '../utils/orgCurrency';
 
 export type KipsPygInput = {
   ventasDespachadas: number;
@@ -37,13 +38,13 @@ function money(n: number | null, currency: string | null): string {
   if (n == null || !Number.isFinite(n)) return '—';
   const c = (currency || 'USD').trim().toUpperCase();
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
       currency: c.length === 3 ? c : 'USD',
       maximumFractionDigits: 0,
     }).format(n);
   } catch {
-    return n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
+    return n.toLocaleString(getOrgLocale(), { maximumFractionDigits: 0 });
   }
 }
 
@@ -86,7 +87,7 @@ function buildPygRows(data: KipsPygInput): PygRow[] {
       sub: true,
     },
     {
-      concepto: `Pedidos despachados (${pedidosDespachados.toLocaleString('es-CO')} u.)`,
+      concepto: `Pedidos despachados (${pedidosDespachados.toLocaleString(getOrgLocale())} u.)`,
       monto: null,
       pctBase: null,
       subSub: true,
@@ -106,7 +107,7 @@ function buildPygRows(data: KipsPygInput): PygRow[] {
       total: true,
     },
     {
-      concepto: `Pedidos confirmados (${confirmadosPct}% · ${Math.round(pedidosConfirmados).toLocaleString('es-CO')} u.)`,
+      concepto: `Pedidos confirmados (${confirmadosPct}% · ${Math.round(pedidosConfirmados).toLocaleString(getOrgLocale())} u.)`,
       monto: null,
       pctBase: null,
       sub: true,
@@ -114,14 +115,14 @@ function buildPygRows(data: KipsPygInput): PygRow[] {
     },
     { concepto: 'COSTOS DIRECTOS', monto: null, pctBase: null, section: true },
     {
-      concepto: `Costo del producto (${money(costoProductoUnit, data.currency)}/u × ${Math.round(cantidadEntregada).toLocaleString('es-CO')} u.)`,
+      concepto: `Costo del producto (${money(costoProductoUnit, data.currency)}/u × ${Math.round(cantidadEntregada).toLocaleString(getOrgLocale())} u.)`,
       monto: -costoProducto,
       pctBase: ventasEntregadas,
       sub: true,
       negative: true,
     },
     {
-      concepto: `Costo de envío (${money(costoEnvioPedido, data.currency)}/ped. × ${Math.round(pedidosEntregados).toLocaleString('es-CO')} ped.)`,
+      concepto: `Costo de envío (${money(costoEnvioPedido, data.currency)}/ped. × ${Math.round(pedidosEntregados).toLocaleString(getOrgLocale())} ped.)`,
       monto: -costoEnvio,
       pctBase: ventasEntregadas,
       sub: true,

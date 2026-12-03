@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { formatOrgMoneyShort } from '../utils/orgCurrency';
 
 export const DROPI_COL = {
   fechaReporte: 0,
@@ -357,10 +358,5 @@ export function computeDropiGuiaMetrics(rows: DropiRow[]): DropiGuiaMetrics {
 }
 
 export function formatDropiCOP(n: number): string {
-  if (!Number.isFinite(n)) return '—';
-  const rounded = Math.round(n);
-  const sign = rounded < 0 ? '-' : '';
-  const digits = Math.abs(rounded).toString();
-  const withSeparators = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${sign}$${withSeparators}`;
+  return formatOrgMoneyShort(n);
 }

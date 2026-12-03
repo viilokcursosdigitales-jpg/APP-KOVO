@@ -36,6 +36,7 @@ import {
   type SeriesDayRow,
 } from './dashboardUiUtils';
 import { productImageUrl, type ProductImageMap } from './productImages';
+import { getOrgLocale } from '../../utils/orgCurrency';
 
 /* ─── Shared styles ─── */
 
@@ -683,7 +684,7 @@ function ComplementaryProductTableRow({
       <td style={tdCompRight}>{fmt(comp.ventas_entregadas || 0)}</td>
       <td style={tdCompRight}>{fmt(costosComp)}</td>
       <td style={tdCompRight}>
-        <div>{(comp.cantidad || 0).toLocaleString('es-CO')}</div>
+        <div>{(comp.cantidad || 0).toLocaleString(getOrgLocale())}</div>
         {pctCantidad != null ? (
           <div style={{ fontSize: 11, color: '#6366f1', fontWeight: 600, marginTop: 2 }}>
             {pctCantidad.toFixed(1)}% vs pedidos
@@ -1750,7 +1751,7 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
                               <td style={dailyTdRight}>{fmt(row.ventas_despachadas_total)}</td>
                               <td style={dailyTdRight}>{fmt(ventasEntregadasRow)}</td>
                               <td style={dailyTdRight}>{row.ventas_despachadas_pedidos}</td>
-                              <td style={dailyTdRight}>{Number(row.cantidad_producto_total || 0).toLocaleString('es-CO')}</td>
+                              <td style={dailyTdRight}>{Number(row.cantidad_producto_total || 0).toLocaleString(getOrgLocale())}</td>
                               <td style={dailyTdRight}>{fmt(gastoAdminRow)}</td>
                               <td style={dailyTdRight}>{fmt(row.costo_producto_total || 0)}</td>
                               <td style={dailyTdRight}>{fmt(costoProductoEntregadoRow)}</td>
@@ -1820,7 +1821,7 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
                           <td style={{ ...dailyTdRight, fontWeight: 700 }}>{fmt(totals.ventasEntregadas)}</td>
                           <td style={{ ...dailyTdRight, fontWeight: 700 }}>{totals.pedidos}</td>
                           <td style={{ ...dailyTdRight, fontWeight: 700 }}>
-                            {Number(totals.cantidadProducto || 0).toLocaleString('es-CO')}
+                            {Number(totals.cantidadProducto || 0).toLocaleString(getOrgLocale())}
                           </td>
                           <td style={{ ...dailyTdRight, fontWeight: 700 }}>
                             {fmt(totals.ventasEntregadas * (adminPercent / 100))}

@@ -22,6 +22,7 @@ import {
   readDropiExcel,
   type DropiRow,
 } from '../utils/dropiExcel';
+import { formatOrgMoneyShort } from '../utils/orgCurrency';
 
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement);
 
@@ -77,12 +78,7 @@ function rowInDateRange(r: DropiRow, start: string, end: string): boolean {
 }
 
 function formatCOP(n: number): string {
-  if (!Number.isFinite(n)) return '—';
-  const rounded = Math.round(n);
-  const sign = rounded < 0 ? '-' : '';
-  const digits = Math.abs(rounded).toString();
-  const withSeparators = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${sign}$${withSeparators}`;
+  return formatOrgMoneyShort(n);
 }
 
 function formatPct(n: number, digits = 1): string {

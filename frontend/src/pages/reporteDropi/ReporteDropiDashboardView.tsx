@@ -35,6 +35,7 @@ import {
   colorForCarrierIndex,
   colorForStatus,
 } from './reporteDropiUi';
+import { getOrgCurrency, getOrgLocale } from '../../utils/orgCurrency';
 
 export type DropiKpiView = {
   totalPedidos: number;
@@ -573,7 +574,7 @@ export default function ReporteDropiDashboardView(props: Props) {
           </button>
           {fileName ? (
             <div style={{ fontSize: 12, color: ds.textSecondary, paddingBottom: 10 }}>
-              <strong style={{ color: ds.textPrimary }}>{fileName}</strong> · {rawRowCount.toLocaleString('es-CO')} filas
+              <strong style={{ color: ds.textPrimary }}>{fileName}</strong> · {rawRowCount.toLocaleString(getOrgLocale())} filas
             </div>
           ) : null}
 
@@ -646,7 +647,7 @@ export default function ReporteDropiDashboardView(props: Props) {
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
             <SummaryPill label="Cancelados" value={`${kpi.cancelados} (${formatPct(kpi.totalPedidos > 0 ? (kpi.cancelados / kpi.totalPedidos) * 100 : 0)})`} />
-            <SummaryPill label="Total ventas" value={`${formatCOP(kpi.totalVentas)} COP`} />
+            <SummaryPill label="Total ventas" value={`${formatCOP(kpi.totalVentas)} ${getOrgCurrency()}`} />
             <SummaryPill label="Ganancia neta" value={`${formatCOP(kpi.gananciaNeta)} · Margen ${formatPct(kpi.margenPct)}`} />
           </div>
         </section>
@@ -875,7 +876,7 @@ export default function ReporteDropiDashboardView(props: Props) {
         </section>
 
         <footer style={{ fontSize: 11, color: ds.textMuted, paddingTop: 8, borderTop: `1px solid ${ds.borderRow}` }}>
-          % efectividad = entregados / pedidos con guía · Datos referenciales · Todas las ventas en COP
+          % efectividad = entregados / pedidos con guía · Datos referenciales · Todas las ventas en {getOrgCurrency()}
         </footer>
       </div>
 

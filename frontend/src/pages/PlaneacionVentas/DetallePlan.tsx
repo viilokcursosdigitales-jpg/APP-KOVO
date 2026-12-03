@@ -24,6 +24,7 @@ import {
   sincronizarPresupuestoSiObjetivosRoas,
   tieneObjetivosRoas,
 } from '../../utils/calculosVentas';
+import { getOrgLocale } from '../../utils/orgCurrency';
 
 const COLORES_BORDE = [
   ds.brand,
@@ -47,7 +48,7 @@ const fieldStyle: CSSProperties = {
 
 function fmtFecha(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('es-CO', {
+    return new Intl.DateTimeFormat(getOrgLocale(), {
       dateStyle: 'medium',
       timeStyle: 'short',
     }).format(new Date(iso));
@@ -147,15 +148,15 @@ export default function DetallePlan() {
     return [
       {
         label: 'Pedidos meta / día (estim.)',
-        value: pedidosPorDiaEstimado(t.totalPedidosMeta, d).toLocaleString('es-CO'),
+        value: pedidosPorDiaEstimado(t.totalPedidosMeta, d).toLocaleString(getOrgLocale()),
       },
       {
         label: 'Pedidos confirmados / día (estim.)',
-        value: pedidosPorDiaEstimado(t.totalPedidosConfirmados, d).toLocaleString('es-CO'),
+        value: pedidosPorDiaEstimado(t.totalPedidosConfirmados, d).toLocaleString(getOrgLocale()),
       },
       {
         label: 'Pedidos entregados / día (estim.)',
-        value: pedidosPorDiaEstimado(t.totalPedidosEntregados, d).toLocaleString('es-CO'),
+        value: pedidosPorDiaEstimado(t.totalPedidosEntregados, d).toLocaleString(getOrgLocale()),
       },
       { label: 'Facturación / día (estim.)', value: dineroPorDiaEstimado(t.totalFacturacion, d) },
       { label: 'Utilidad / día (estim.)', value: dineroPorDiaEstimado(t.totalUtilidad, d) },
@@ -561,7 +562,7 @@ export default function DetallePlan() {
           label="Pedidos meta / mes"
           value={
             <>
-              {a.totales.totalPedidosMeta.toLocaleString('es-CO')}
+              {a.totales.totalPedidosMeta.toLocaleString(getOrgLocale())}
               <span style={{ fontSize: 13, fontWeight: 500, color: ds.textMuted, marginLeft: 6 }}>
                 (~{Math.max(1, Math.ceil(a.totales.totalPedidosMeta / diasCalculo))}/día)
               </span>
@@ -574,7 +575,7 @@ export default function DetallePlan() {
           label="Entregados / mes"
           value={
             <>
-              {a.totales.totalPedidosEntregados.toLocaleString('es-CO')}
+              {a.totales.totalPedidosEntregados.toLocaleString(getOrgLocale())}
               <span style={{ fontSize: 13, fontWeight: 500, color: ds.textMuted, marginLeft: 6 }}>
                 (~{Math.max(1, Math.ceil(a.totales.totalPedidosEntregados / diasCalculo))}/día)
               </span>
@@ -882,13 +883,13 @@ export default function DetallePlan() {
                   {pc.distribucionVentas}%
                 </Td>
                 <Td isLast={false} style={{ textAlign: 'right' }}>
-                  {pc.pedidosMeta.toLocaleString('es-CO')}
+                  {pc.pedidosMeta.toLocaleString(getOrgLocale())}
                 </Td>
                 <Td isLast={false} style={{ textAlign: 'right' }}>
-                  {pc.pedidosConfirmados.toLocaleString('es-CO')}
+                  {pc.pedidosConfirmados.toLocaleString(getOrgLocale())}
                 </Td>
                 <Td isLast={false} style={{ textAlign: 'right' }}>
-                  {pc.pedidosEntregados.toLocaleString('es-CO')}
+                  {pc.pedidosEntregados.toLocaleString(getOrgLocale())}
                 </Td>
                 <Td isLast={false} style={{ textAlign: 'right' }}>
                   {formatCop(pc.facturacion)}

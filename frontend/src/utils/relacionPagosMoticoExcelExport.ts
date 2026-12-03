@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { getOrgCurrency } from '../utils/orgCurrency';
 
 const HEADER_FILL = 'FF6C47FF';
 const THIN_BORDER: Partial<ExcelJS.Borders> = {
@@ -45,7 +46,7 @@ export type RelacionMoticoDespachoExcelRow = {
 };
 
 function moneyNumFmt(currency: string): string {
-  const c = String(currency || 'COP').trim().toUpperCase() || 'COP';
+  const c = String(currency || getOrgCurrency()).trim().toUpperCase() || getOrgCurrency();
   if (c === 'COP' || c === 'CLP' || c === 'JPY') return '#,##0';
   return '#,##0.00';
 }

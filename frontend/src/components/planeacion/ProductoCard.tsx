@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { ds } from '../../design-system/ds';
 import { IconChevronDown, IconTrash } from '../../design-system/icons';
 import type { ProductoPlan } from '../../types/planVentas';
+import { getOrgCurrency } from '../../utils/orgCurrency';
 
 const fieldStyle: CSSProperties = {
   width: '100%',
@@ -91,7 +92,7 @@ export function ProductoCard({
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
             <label style={labelMini}>
-              Precio venta (COP)
+              Precio venta ({getOrgCurrency()})
               <input
                 type="number"
                 min={0}

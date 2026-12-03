@@ -486,3 +486,9 @@ CREATE INDEX IF NOT EXISTS idx_organization_members_org ON organization_members 
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_reason TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_by INTEGER;
+
+-- País y moneda de cada empresa (la moneda se usa en toda la app). Las empresas antiguas quedan sin país
+-- y con la moneda que ya tenían en sus plantillas, o COP.
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS country_code VARCHAR(2);
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS currency_code VARCHAR(8);
+UPDATE organizations o SET currency_code = COALESCE((SELECT UPPER(m.default_currency) FROM motico_org_settings m WHERE m.organization_id = o.id), 'COP') WHERE o.currency_code IS NULL;

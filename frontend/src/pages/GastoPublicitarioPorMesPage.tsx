@@ -12,6 +12,7 @@ import {
   IconTarget,
   IconTrendingUp,
 } from '../design-system/icons';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type SeriesDay = {
   date: string;
@@ -93,22 +94,22 @@ function monthFullLabel(ym: string): string {
   const y = parseInt(ym.slice(0, 4), 10);
   const mo = parseInt(ym.slice(5, 7), 10);
   try {
-    return new Intl.DateTimeFormat('es-CO', { month: 'long' }).format(new Date(y, mo - 1, 1));
+    return new Intl.DateTimeFormat(getOrgLocale(), { month: 'long' }).format(new Date(y, mo - 1, 1));
   } catch {
     return ym;
   }
 }
 
-function money(n: number, currency = 'COP'): string {
+function money(n: number, currency = getOrgCurrency()): string {
   if (!Number.isFinite(n)) return '—';
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
-      currency: currency.length === 3 ? currency : 'COP',
+      currency: currency.length === 3 ? currency : getOrgCurrency(),
       maximumFractionDigits: 0,
     }).format(n);
   } catch {
-    return n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
+    return n.toLocaleString(getOrgLocale(), { maximumFractionDigits: 0 });
   }
 }
 
@@ -318,7 +319,7 @@ export default function GastoPublicitarioPorMesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState<string | null>(null);
-  const [currency, setCurrency] = useState('COP');
+  const [currency, setCurrency] = useState(getOrgCurrency);
   const [currentDays, setCurrentDays] = useState<SeriesDay[]>([]);
   const [prevDays, setPrevDays] = useState<SeriesDay[]>([]);
   const [adEntries, setAdEntries] = useState<AdSpendEntry[]>([]);
@@ -355,7 +356,7 @@ export default function GastoPublicitarioPorMesPage() {
 
       setCurrentDays(Array.isArray(seriesBody.days) ? seriesBody.days : []);
       setPrevDays(Array.isArray(prevBody.days) ? prevBody.days : []);
-      setCurrency((seriesBody.ventas_currency || 'COP').toUpperCase());
+      setCurrency((seriesBody.ventas_currency || getOrgCurrency()).toUpperCase());
       setWarning(seriesBody.warning ?? null);
 
       const shopBody = await shopRes.json().catch(() => ({}));
@@ -897,7 +898,7 @@ export default function GastoPublicitarioPorMesPage() {
                                   {money(r.cpa, currency)}
                                 </Td>
                                 <Td isLast={isLast} style={{ textAlign: 'right' }}>
-                                  {r.pedidos.toLocaleString('es-CO')}
+                                  {r.pedidos.toLocaleString(getOrgLocale())}
                                 </Td>
                                 <Td isLast={isLast} style={{ textAlign: 'right' }}>
                                   {money(r.utilidad, currency)}

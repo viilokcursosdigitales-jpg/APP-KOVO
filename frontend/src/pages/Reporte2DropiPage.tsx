@@ -19,6 +19,7 @@ import {
   readDropiExcel,
   type DropiRow,
 } from '../utils/dropiExcel';
+import { getOrgLocale } from '../utils/orgCurrency';
 
 type ProductRow = {
   producto: string;
@@ -356,9 +357,9 @@ export default function Reporte2DropiPage() {
       </div>
 
       <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textMuted, lineHeight: 1.5 }}>
-        {metrics.totalPedidos.toLocaleString('es-CO')} pedidos con guía
+        {metrics.totalPedidos.toLocaleString(getOrgLocale())} pedidos con guía
         {productFilter ? ` · filtro: ${productFilter}` : ''}
-        {totalSinGuia > 0 ? ` · ${totalSinGuia.toLocaleString('es-CO')} pedidos sin guía excluidos` : ''}
+        {totalSinGuia > 0 ? ` · ${totalSinGuia.toLocaleString(getOrgLocale())} pedidos sin guía excluidos` : ''}
       </p>
 
       <div className="kovo-kpi-grid-dash" style={{ marginBottom: 20 }}>
@@ -371,7 +372,7 @@ export default function Reporte2DropiPage() {
         <KpiCard
           variant="traffic"
           label="Total pedidos (con guía)"
-          value={metrics.totalPedidos.toLocaleString('es-CO')}
+          value={metrics.totalPedidos.toLocaleString(getOrgLocale())}
           icon={<IconReceipt size={18} stroke={1.75} />}
         />
         <KpiCard
@@ -422,7 +423,7 @@ export default function Reporte2DropiPage() {
                     <tr key={r.producto}>
                       <Td isLast={isLast}>{r.producto}</Td>
                       <Td isLast={isLast} style={{ textAlign: 'right' }}>
-                        {r.pedidos.toLocaleString('es-CO')}
+                        {r.pedidos.toLocaleString(getOrgLocale())}
                       </Td>
                       <Td isLast={isLast} style={{ textAlign: 'right' }}>
                         {formatDropiCOP(r.venta)}

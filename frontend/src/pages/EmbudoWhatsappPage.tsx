@@ -6,6 +6,7 @@ import { presetValue, type DateRangeValue } from '../utils/dateRange';
 import { ds } from '../design-system/ds';
 import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { PageHeader } from '../design-system/PageHeader';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type Stage = { key: string; label: string; value: number | null };
 type Leak = { fromLabel: string; toLabel: string; lostRate: number } | null;
@@ -76,9 +77,9 @@ function useMoney(currency: string | null) {
   return (n: number | null | undefined) => {
     if (n == null) return '—';
     try {
-      return new Intl.NumberFormat('es-CO', {
+      return new Intl.NumberFormat(getOrgLocale(), {
         style: 'currency',
-        currency: currency || 'COP',
+        currency: currency || getOrgCurrency(),
         maximumFractionDigits: 0,
       }).format(n);
     } catch {

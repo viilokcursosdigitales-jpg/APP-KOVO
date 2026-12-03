@@ -4,6 +4,7 @@ import { apiFetch, clearApiGetCache, TOKEN_KEY } from '../auth/api';
 import { firstAllowedPath } from '../appModules';
 import { ds } from '../design-system/ds';
 import { BRANDING_UPDATED_EVENT, orgInitials, resizeLogoFile } from '../utils/orgBranding';
+import { CountryCurrencyFields } from './OrgCountryFields';
 
 type OrgItem = {
   id: number;
@@ -612,6 +613,8 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
 export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [logo, setLogo] = useState<string | null>(null);
+  const [country, setCountry] = useState('');
+  const [currency, setCurrency] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -644,12 +647,16 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
       setError('Escribe el nombre de la empresa (mínimo 2 letras).');
       return;
     }
+    if (!country || !currency) {
+      setError('Elige el país de la empresa.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const r = await apiFetch('/api/organizations', {
         method: 'POST',
-        body: JSON.stringify({ name: n, logo_data_url: logo }),
+        body: JSON.stringify({ name: n, logo_data_url: logo, country_code: country, currency_code: currency }),
       });
       const j = (await r.json().catch(() => ({}))) as SessionWithToken;
       if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo crear la empresa');
@@ -802,6 +809,18 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
             fontSize: 14,
             textAlign: 'center',
             transition: 'border-color 0.16s ease, box-shadow 0.16s ease',
+          }}
+        />
+
+        <CountryCurrencyFields
+          country={country}
+          currency={currency}
+          disabled={busy}
+          centered
+          onChange={(c, cur) => {
+            setCountry(c);
+            setCurrency(cur);
+            if (error) setError(null);
           }}
         />
 

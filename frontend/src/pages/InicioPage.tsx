@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, orgScopedKey } from '../auth/api';
 import { ds } from '../design-system/ds';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type PeriodKey = 'hoy' | 'ayer' | '7d';
 
@@ -67,9 +68,9 @@ function monthKeys(count: number): string {
 }
 
 function formatMoney(n: number): string {
-  return new Intl.NumberFormat('es-CO', {
+  return new Intl.NumberFormat(getOrgLocale(), {
     style: 'currency',
-    currency: 'COP',
+    currency: getOrgCurrency(),
     maximumFractionDigits: 0,
   }).format(Number.isFinite(n) ? n : 0);
 }
@@ -107,7 +108,7 @@ function linePath(values: number[], width: number, height: number): string {
 
 function dayLabel(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('es-CO', { weekday: 'narrow' }).format(new Date(`${iso}T12:00:00`));
+    return new Intl.DateTimeFormat(getOrgLocale(), { weekday: 'narrow' }).format(new Date(`${iso}T12:00:00`));
   } catch {
     return 'D';
   }

@@ -35,6 +35,7 @@ import {
   type MoticoLineItemRow,
   type MoticoShippingAddress,
 } from '../utils/moticoPrintGuide';
+import { getOrgCurrency } from '../utils/orgCurrency';
 
 const POLL_MS = 40_000;
 const SEARCH_DEBOUNCE_MS = 240;
@@ -841,7 +842,7 @@ export default function MoticoPage() {
   const [refreshing, setRefreshing] = useState(false);
 
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
-  const [templateCurrency, setTemplateCurrency] = useState('COP');
+  const [templateCurrency, setTemplateCurrency] = useState(getOrgCurrency);
   const [logoSaving, setLogoSaving] = useState(false);
   const [logoMessage, setLogoMessage] = useState('');
   const [logoPanelOpen, setLogoPanelOpen] = useState(false);
@@ -997,7 +998,7 @@ export default function MoticoPage() {
       const base = o.price_override != null ? Number(o.price_override) : Number.parseFloat(String(o.shopifyTotal || o.total || '0'));
       if (Number.isFinite(base) && base >= 0) total += base;
     }
-    const currency = filteredOrders.find((o) => String(o.motico_status || '') === 'despachado')?.currency || templateCurrency || 'COP';
+    const currency = filteredOrders.find((o) => String(o.motico_status || '') === 'despachado')?.currency || templateCurrency || getOrgCurrency();
     return { total, count, currency };
   }, [filteredOrders, templateCurrency]);
 
@@ -1021,7 +1022,7 @@ export default function MoticoPage() {
       totalPagado += pagado;
       totalPendiente += pendiente;
     }
-    const currency = filteredOrders[0]?.currency || templateCurrency || 'COP';
+    const currency = filteredOrders[0]?.currency || templateCurrency || getOrgCurrency();
     return { totalPagado, totalPendiente, currency };
   }, [filteredOrders, templateCurrency]);
 
@@ -1066,10 +1067,10 @@ export default function MoticoPage() {
         default_currency?: string | null;
       };
       setLogoDataUrl(typeof data.logo_data_url === 'string' ? data.logo_data_url : null);
-      const cur = String(data.default_currency || 'COP')
+      const cur = String(data.default_currency || getOrgCurrency())
         .trim()
         .toUpperCase();
-      setTemplateCurrency(cur || 'COP');
+      setTemplateCurrency(cur || getOrgCurrency());
     } catch {
       /* noop */
     }

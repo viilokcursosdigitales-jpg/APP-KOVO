@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 /** Propiedades de línea Shopify (cart properties). */
 export type MoticoLineItemProperty = { name: string; value: string };
@@ -189,19 +190,19 @@ export function mapLineItemToExportLine(li: MoticoGuideLineSource): Omit<MoticoG
 
 function formatCobroDisplay(value: number, currency: string): string {
   if (!Number.isFinite(value)) return '$0';
-  const c = String(currency || 'COP')
+  const c = String(currency || getOrgCurrency())
     .trim()
     .toUpperCase();
   if (c === 'COP') {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
-      currency: 'COP',
+      currency: getOrgCurrency(),
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(Math.round(value));
   }
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
       currency: c.length === 3 ? c : 'USD',
       minimumFractionDigits: 2,
@@ -212,7 +213,7 @@ function formatCobroDisplay(value: number, currency: string): string {
   }
 }
 
-const LOCALE_RELACION_EXCEL = 'es-CO';
+const LOCALE_RELACION_EXCEL = getOrgLocale();
 
 /**
  * Relación Excel / vista previa: minúsculas con mayúscula solo en la inicial de cada palabra (letras Unicode).
@@ -390,7 +391,7 @@ function moticoGuidesExcelFilename(filePrefix: string): string {
 export async function buildMoticoGuidesLayoutExcelBlob(
   orders: MoticoGuideExportOrder[],
   filePrefix = 'motico_guias_pedidos',
-  currency = 'COP',
+  currency = getOrgCurrency(),
 ): Promise<{ blob: Blob; filename: string } | null> {
   if (!orders.length) return null;
   const wb = new ExcelJS.Workbook();
@@ -412,7 +413,7 @@ export async function buildMoticoGuidesLayoutExcelBlob(
 export async function downloadMoticoGuidesLayoutExcel(
   orders: MoticoGuideExportOrder[],
   filePrefix = 'motico_guias_pedidos',
-  currency = 'COP',
+  currency = getOrgCurrency(),
 ): Promise<void> {
   const built = await buildMoticoGuidesLayoutExcelBlob(orders, filePrefix, currency);
   if (!built) return;

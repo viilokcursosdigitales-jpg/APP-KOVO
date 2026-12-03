@@ -35,6 +35,10 @@ export type Organization = {
   name: string;
   slug: string;
   plan: OrgPlan;
+  /** País de la empresa (CO, MX, ES…); null en empresas creadas antes de pedirlo. */
+  country_code?: string | null;
+  /** Moneda de la empresa: se usa en toda la app. */
+  currency_code?: string | null;
 };
 
 export type PlanLimits = {

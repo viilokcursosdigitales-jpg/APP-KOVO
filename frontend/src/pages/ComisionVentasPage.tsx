@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiUrl, getStoredToken } from '../auth/api';
 import { ds } from '../design-system/ds';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type CommissionRoleRow = {
   role_slug: string;
@@ -64,13 +65,13 @@ type CommissionCutsPayload = {
 
 function formatMoney(amount: number): string {
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
-      currency: 'COP',
+      currency: getOrgCurrency(),
       maximumFractionDigits: 0,
     }).format(Number.isFinite(amount) ? amount : 0);
   } catch {
-    return `${Math.round(Number.isFinite(amount) ? amount : 0).toLocaleString('es-CO')} COP`;
+    return `${Math.round(Number.isFinite(amount) ? amount : 0).toLocaleString(getOrgLocale())} ${getOrgCurrency()}`;
   }
 }
 
@@ -89,12 +90,12 @@ function formatPercent(value: number): string {
 function formatUpdatedAt(d: Date | null): string {
   if (!d) return '—';
   try {
-    return new Intl.DateTimeFormat('es-CO', {
+    return new Intl.DateTimeFormat(getOrgLocale(), {
       dateStyle: 'medium',
       timeStyle: 'short',
     }).format(d);
   } catch {
-    return d.toLocaleString('es-CO');
+    return d.toLocaleString(getOrgLocale());
   }
 }
 
@@ -496,7 +497,7 @@ export default function ComisionVentasPage() {
                         color: ds.textPrimary,
                       }}
                     >
-                      {Number(m.pedidos_despachados || 0).toLocaleString('es-CO')}
+                      {Number(m.pedidos_despachados || 0).toLocaleString(getOrgLocale())}
                     </td>
                     <td style={{ borderTop: `1px solid ${ds.borderRow}`, padding: '8px 12px', textAlign: 'right' }}>
                       <strong style={{ color: ds.textPrimary }}>{formatMoney(ventas)}</strong>

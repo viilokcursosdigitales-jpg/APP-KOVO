@@ -19,6 +19,7 @@ import {
 } from './marketingTargetEval';
 import { formatMetaMoneyWhole } from './formatMetaMoney';
 import { resolveMetaDataIssue } from './metaDataIssues';
+import { getOrgLocale } from '../utils/orgCurrency';
 
 export type MetaInsightPeriod = 'hoy' | 'ayer' | '3d' | '7d' | '14d' | '30d' | 'este_ano' | 'custom';
 
@@ -81,7 +82,7 @@ function writeMetaInsightsCache(key: string, entry: Omit<MetaInsightsCacheEntry,
 /** ROAS como en Meta Ads (decimales, no redondeo entero). */
 function formatRoasMeta(n: number) {
   if (!Number.isFinite(n) || n <= 0) return '—';
-  return `${n.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 3 })}×`;
+  return `${n.toLocaleString(getOrgLocale(), { minimumFractionDigits: 0, maximumFractionDigits: 3 })}×`;
 }
 
 type InsightLevel = 'campaigns' | 'adsets' | 'ads';

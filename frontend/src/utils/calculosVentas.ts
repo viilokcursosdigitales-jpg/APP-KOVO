@@ -7,12 +7,13 @@ import type {
   ValidacionPlan,
   PlanAnalizado,
 } from '../types/planVentas';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 /** Formato peso colombiano para UI. */
 export function formatCop(value: number): string {
-  return new Intl.NumberFormat('es-CO', {
+  return new Intl.NumberFormat(getOrgLocale(), {
     style: 'currency',
-    currency: 'COP',
+    currency: getOrgCurrency(),
     maximumFractionDigits: 0,
   }).format(Number.isFinite(value) ? value : 0);
 }

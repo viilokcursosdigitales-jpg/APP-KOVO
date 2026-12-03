@@ -9,6 +9,7 @@ import {
 import { GananciaDiariaDashboardView } from './gananciaDiaria/GananciaDiariaDashboardView';
 import { fetchShopifyProductImageMap, type ProductImageMap } from './gananciaDiaria/productImages';
 import type { ComplementaryProductDetail } from './gananciaDiaria/dashboardUiUtils';
+import { getOrgLocale } from '../utils/orgCurrency';
 
 type ProductDaySlice = {
   label?: string;
@@ -71,13 +72,13 @@ function formatMoney(n: number, currency: string | null | undefined): string {
   if (!Number.isFinite(n)) return '—';
   const c = (currency || 'USD').trim().toUpperCase();
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
       currency: c.length === 3 ? c : 'USD',
       maximumFractionDigits: 0,
     }).format(n);
   } catch {
-    return `${n.toLocaleString('es-CO', { maximumFractionDigits: 0 })} ${c}`;
+    return `${n.toLocaleString(getOrgLocale(), { maximumFractionDigits: 0 })} ${c}`;
   }
 }
 
@@ -99,7 +100,7 @@ function formatMonthLabel(ym: string): string {
   const mo = parseInt(m[2], 10);
   if (!Number.isFinite(y) || mo < 1 || mo > 12) return ym;
   try {
-    return new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(new Date(y, mo - 1, 1));
+    return new Intl.DateTimeFormat(getOrgLocale(), { month: 'long', year: 'numeric' }).format(new Date(y, mo - 1, 1));
   } catch {
     return ym;
   }
@@ -109,7 +110,7 @@ function formatTableDate(iso: string): string {
   const p = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!p) return iso;
   try {
-    return new Intl.DateTimeFormat('es-CO', { weekday: 'short', day: 'numeric', month: 'short' }).format(
+    return new Intl.DateTimeFormat(getOrgLocale(), { weekday: 'short', day: 'numeric', month: 'short' }).format(
       new Date(parseInt(p[1], 10), parseInt(p[2], 10) - 1, parseInt(p[3], 10)),
     );
   } catch {

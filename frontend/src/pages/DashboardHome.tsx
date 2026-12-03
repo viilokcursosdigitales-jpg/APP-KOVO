@@ -8,6 +8,7 @@ import { KpiCard } from '../design-system/KpiCard';
 import { PageHeader } from '../design-system/PageHeader';
 import { StatusBadge, type StatusBadgeVariant } from '../design-system/StatusBadge';
 import { type DatePreset, DATE_PRESETS, buildDateRange } from '../utils/datePresets';
+import { getOrgLocale } from '../utils/orgCurrency';
 
 const DEMO_TOP_PRODUCTS = [
   { product_id: 1, title: 'Crema hidratante', orders_count: 42, orders_despachados: 36, sales_total: 2100, sales_despachados: 1820 },
@@ -86,7 +87,7 @@ function formatMoney(n: number, currency: string) {
   const curRaw = currency && currency.length === 3 ? currency : 'EUR';
   const cur = curRaw.toUpperCase();
   if (cur === 'COP') {
-    const formatted = new Intl.NumberFormat('es-CO', {
+    const formatted = new Intl.NumberFormat(getOrgLocale(), {
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(n);

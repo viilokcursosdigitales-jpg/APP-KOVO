@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { createPool } = require('./db/pool');
 const { initDb, uniqueSlug } = require('./db/initDb');
+const { ORG_CURRENCIES, parseOrgCountryCurrency } = require('./orgCountries');
 const {
   computeOrganizationCommissionPeriodTotals,
   findMinDespachadoCommissionUpdatedAtMs,
@@ -1111,7 +1112,10 @@ async function buildSessionPayload(userId, organizationId) {
   const membership = orgId ? await getMembership(u.id, orgId) : null;
   if (!membership || !membership.is_active) return null;
   u.role = membership.role;
-  const oq = await pool.query('SELECT id, name, slug, plan FROM organizations WHERE id = $1', [orgId]);
+  const oq = await pool.query(
+    'SELECT id, name, slug, plan, country_code, currency_code FROM organizations WHERE id = $1',
+    [orgId],
+  );
   const org = oq.rows[0];
   if (!org) return null;
   const limits = await getUsageSnapshot(org.id);
@@ -1129,6 +1133,8 @@ async function buildSessionPayload(userId, organizationId) {
       name: org.name,
       slug: org.slug,
       plan: org.plan,
+      country_code: org.country_code || null,
+      currency_code: org.currency_code || 'COP',
     },
     role: u.role,
     role_tier,
@@ -2473,7 +2479,7 @@ const MAX_ORGANIZATIONS_PER_USER = 25;
 app.get('/api/organizations', verifyToken, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT o.id, o.name, o.logo_data_url, m.role
+      `SELECT o.id, o.name, o.logo_data_url, o.country_code, o.currency_code, m.role
        FROM organization_members m
        JOIN organizations o ON o.id = m.organization_id
        WHERE m.user_id = $1 AND m.is_active = true AND o.deleted_at IS NULL
@@ -2487,6 +2493,8 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
         id: r.id,
         name: r.name,
         logo_data_url: r.logo_data_url || null,
+        country_code: r.country_code || null,
+        currency_code: r.currency_code || 'COP',
         role: r.role,
         can_access: !!access.canAccess,
         status: access.status || null,
@@ -2517,6 +2525,8 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       }
       logo = rawLogo;
     }
+    const place = parseOrgCountryCurrency(req.body?.country_code, req.body?.currency_code);
+    if (place.error) return res.status(400).json({ error: place.error });
     const count = (
       await pool.query(
         `SELECT COUNT(*)::int AS c FROM organization_members WHERE user_id = $1 AND is_active = true`,
@@ -2536,16 +2546,25 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       // su prueba de 3 días o su plan en Whop. Cada empresa tiene su propia suscripción.
       const orgIns = whopBilling.whopConfigured()
         ? await client.query(
-            `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, logo_data_url)
-             VALUES ($1, $2, 'free', NULL, 'expired', $3) RETURNING id`,
-            [name, slug, logo],
+            `INSERT INTO organizations
+               (name, slug, plan, trial_started_at, subscription_status, logo_data_url, country_code, currency_code)
+             VALUES ($1, $2, 'free', NULL, 'expired', $3, $4, $5) RETURNING id`,
+            [name, slug, logo, place.country, place.currency],
           )
         : await client.query(
-            `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, logo_data_url)
-             VALUES ($1, $2, 'free', now(), 'trial', $3) RETURNING id`,
-            [name, slug, logo],
+            `INSERT INTO organizations
+               (name, slug, plan, trial_started_at, subscription_status, logo_data_url, country_code, currency_code)
+             VALUES ($1, $2, 'free', now(), 'trial', $3, $4, $5) RETURNING id`,
+            [name, slug, logo, place.country, place.currency],
           );
       orgId = orgIns.rows[0].id;
+      // La moneda de la empresa también es la de sus plantillas y pedidos manuales.
+      await client.query(
+        `INSERT INTO motico_org_settings (organization_id, default_currency, updated_at)
+         VALUES ($1, $2, now())
+         ON CONFLICT (organization_id) DO UPDATE SET default_currency = EXCLUDED.default_currency, updated_at = now()`,
+        [orgId, place.currency],
+      );
       await client.query(
         `INSERT INTO organization_members (user_id, organization_id, role, is_active)
          VALUES ($1, $2, 'owner', true)`,
@@ -3058,6 +3077,35 @@ app.put('/api/organization/logo', verifyToken, scopeToOrganization, requireRole(
     res.status(500).json({ error: 'No se pudo guardar el logo' });
   }
 });
+
+/** País y moneda de la empresa abierta: la moneda se usa en toda la app (informes, pedidos, plantillas). */
+app.put(
+  '/api/organization/country',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const place = parseOrgCountryCurrency(req.body?.country_code, req.body?.currency_code);
+      if (place.error) return res.status(400).json({ error: place.error });
+      await pool.query('UPDATE organizations SET country_code = $2, currency_code = $3 WHERE id = $1', [
+        req.organizationId,
+        place.country,
+        place.currency,
+      ]);
+      await pool.query(
+        `INSERT INTO motico_org_settings (organization_id, default_currency, updated_at)
+         VALUES ($1, $2, now())
+         ON CONFLICT (organization_id) DO UPDATE SET default_currency = EXCLUDED.default_currency, updated_at = now()`,
+        [req.organizationId, place.currency],
+      );
+      res.json({ ok: true, country_code: place.country, currency_code: place.currency });
+    } catch (e) {
+      console.error('[organization/country]', e.message);
+      res.status(500).json({ error: 'No se pudo guardar el país de la empresa' });
+    }
+  },
+);
 
 app.post(
   '/api/organizations/:id/ingest-token',
@@ -11057,7 +11105,7 @@ app.put('/api/motico/settings', verifyToken, scopeToOrganization, async (req, re
       logo = current.rows[0]?.logo_data_url || null;
     }
 
-    const allowedCurrencies = new Set(['COP', 'USD', 'EUR', 'MXN', 'PEN', 'CLP', 'ARS']);
+    const allowedCurrencies = ORG_CURRENCIES;
     let defaultCurrency = 'COP';
     if (hasCurrency) {
       const rawCurrency = String(body.default_currency || '')

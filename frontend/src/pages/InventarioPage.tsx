@@ -3,6 +3,7 @@ import { apiFetch } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { StatusBadge, type StatusBadgeVariant } from '../design-system/StatusBadge';
+import { getOrgCurrency } from '../utils/orgCurrency';
 
 const INVENTORY_POLL_MS = 25_000;
 
@@ -161,7 +162,7 @@ export default function InventarioPage() {
   const [savingPricing, setSavingPricing] = useState<Record<number, boolean>>({});
   const [pricingErrors, setPricingErrors] = useState<Record<number, string>>({});
   const [pricingSaved, setPricingSaved] = useState<Record<number, boolean>>({});
-  const [templateCurrency, setTemplateCurrency] = useState('COP');
+  const [templateCurrency, setTemplateCurrency] = useState(getOrgCurrency);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,10 +171,10 @@ export default function InventarioPage() {
         const res = await apiFetch('/api/motico/settings');
         if (!res.ok || cancelled) return;
         const data = (await res.json().catch(() => ({}))) as { default_currency?: string | null };
-        const cur = String(data.default_currency || 'COP')
+        const cur = String(data.default_currency || getOrgCurrency())
           .trim()
           .toUpperCase();
-        if (!cancelled) setTemplateCurrency(cur || 'COP');
+        if (!cancelled) setTemplateCurrency(cur || getOrgCurrency());
       } catch {
         /* noop */
       }

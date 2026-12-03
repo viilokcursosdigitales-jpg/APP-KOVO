@@ -26,6 +26,7 @@ import {
   triggerExcelBlobDownload,
   type RelacionMoticoDespachoExcelRow,
 } from '../utils/relacionPagosMoticoExcelExport';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type MoticoRelacionPagoEstado = 'pendiente_pago' | 'pagado' | 'cancelado' | 'devolucion';
 
@@ -182,9 +183,9 @@ function highlightText(text: string, rawTerm: string): ReactNode {
 }
 
 function formatMoneyAmount(n: number, currency: string) {
-  const c = (currency || 'COP').trim() || 'COP';
+  const c = (currency || getOrgCurrency()).trim() || getOrgCurrency();
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
       currency: c,
       maximumFractionDigits: 0,
@@ -305,7 +306,7 @@ function formatFechaUltimoDespachado(iso: string | null | undefined): string {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return '—';
   try {
-    return new Intl.DateTimeFormat('es-CO', {
+    return new Intl.DateTimeFormat(getOrgLocale(), {
       dateStyle: 'short',
       timeStyle: 'short',
     }).format(new Date(t));
@@ -491,7 +492,7 @@ export default function RelacionPagosMoticoPage() {
   }, [shopifyConnected, loadEstados, orders.length]);
 
   const defaultCurrency = useMemo(
-    () => rows[0]?.currency || rowsAfterEstadoFilters[0]?.currency || baseRows[0]?.currency || 'COP',
+    () => rows[0]?.currency || rowsAfterEstadoFilters[0]?.currency || baseRows[0]?.currency || getOrgCurrency(),
     [rows, rowsAfterEstadoFilters, baseRows],
   );
 
@@ -691,7 +692,7 @@ export default function RelacionPagosMoticoPage() {
       const cur =
         despachadosForExcel.find((o) => String(o.currency || '').trim())?.currency?.trim() ||
         baseRows.find((o) => String(o.currency || '').trim())?.currency?.trim() ||
-        'COP';
+        getOrgCurrency();
       const excelRows: RelacionMoticoDespachoExcelRow[] = despachadosForExcel.map((o) => {
         const ref = orderRef(o);
         const estado = coerceOrderInternalEstadoForSelect(o.motico_status || o.internal_status);
@@ -753,7 +754,7 @@ export default function RelacionPagosMoticoPage() {
   );
 
   const fmtPct = (p0to100: number) =>
-    new Intl.NumberFormat('es-CO', { style: 'percent', maximumFractionDigits: 1, minimumFractionDigits: 0 }).format(
+    new Intl.NumberFormat(getOrgLocale(), { style: 'percent', maximumFractionDigits: 1, minimumFractionDigits: 0 }).format(
       p0to100 / 100,
     );
 

@@ -8,6 +8,7 @@ import { UpgradeButton } from '../components/UpgradeButton';
 import { PLAN_INCLUDES } from '../utils/billing';
 import { OrgLogoUploader } from '../components/OrgLogo';
 import { MyOrganizationsSection } from '../components/OrgSwitcher';
+import { CountryCurrencyFields } from '../components/OrgCountryFields';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 
 type MemberRow = {
@@ -59,16 +60,6 @@ type RoleModuleRow = {
   locked?: boolean;
 };
 
-const TEMPLATE_CURRENCY_OPTIONS = [
-  { value: 'COP', label: 'COP - Peso colombiano' },
-  { value: 'USD', label: 'USD - Dólar estadounidense' },
-  { value: 'EUR', label: 'EUR - Euro' },
-  { value: 'MXN', label: 'MXN - Peso mexicano' },
-  { value: 'PEN', label: 'PEN - Sol peruano' },
-  { value: 'CLP', label: 'CLP - Peso chileno' },
-  { value: 'ARS', label: 'ARS - Peso argentino' },
-] as const;
-
 export default function Settings() {
   const { user, organization, role, limits, refreshUser, canManageOrg } = useAuth();
   const [orgName, setOrgName] = useState(organization?.name ?? '');
@@ -102,9 +93,12 @@ export default function Settings() {
   const [roleModErr, setRoleModErr] = useState('');
 
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
-  const [templateCurrency, setTemplateCurrency] = useState('COP');
-  const [templateCurrencySaving, setTemplateCurrencySaving] = useState(false);
-  const [templateCurrencyMsg, setTemplateCurrencyMsg] = useState('');
+  const [orgCountry, setOrgCountry] = useState(organization?.country_code ?? '');
+  const [orgCurrency, setOrgCurrency] = useState(
+    organization?.country_code ? (organization?.currency_code ?? '') : '',
+  );
+  const [countrySaving, setCountrySaving] = useState(false);
+  const [countryMsg, setCountryMsg] = useState('');
 
   const loadRoleModules = useCallback(async () => {
     setRoleModErr('');
@@ -167,55 +161,37 @@ export default function Settings() {
     if (canManageOrg) void loadRoleModules();
   }, [canManageOrg, loadRoleModules]);
 
-  useEffect(() => {
-    if (!canManageOrg) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await apiFetch('/api/motico/settings');
-        if (!res.ok || cancelled) return;
-        const data = (await res.json().catch(() => ({}))) as { default_currency?: string | null };
-        const cur = String(data.default_currency || 'COP')
-          .trim()
-          .toUpperCase();
-        if (!cancelled) {
-          const valid = TEMPLATE_CURRENCY_OPTIONS.some((o) => o.value === cur);
-          setTemplateCurrency(valid ? cur : 'COP');
-        }
-      } catch {
-        /* noop */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [canManageOrg]);
-
   const selectTheme = useCallback((mode: ThemeMode) => {
     setTheme(mode);
     setThemeMode(mode);
   }, []);
 
-  const saveTemplateCurrency = useCallback(async () => {
-    setTemplateCurrencyMsg('');
-    setTemplateCurrencySaving(true);
+  const saveCountry = useCallback(async () => {
+    setCountryMsg('');
+    if (!orgCountry || !orgCurrency) {
+      setCountryMsg('Elige el país de la empresa');
+      return;
+    }
+    setCountrySaving(true);
     try {
-      const res = await apiFetch('/api/motico/settings', {
+      const res = await apiFetch('/api/organization/country', {
         method: 'PUT',
-        body: JSON.stringify({ default_currency: templateCurrency }),
+        body: JSON.stringify({ country_code: orgCountry, currency_code: orgCurrency }),
       });
       const d = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setTemplateCurrencyMsg(typeof d.error === 'string' ? d.error : 'No se pudo guardar la moneda');
+        setCountryMsg(typeof d.error === 'string' ? d.error : 'No se pudo guardar el país');
         return;
       }
-      setTemplateCurrencyMsg('Moneda guardada');
+      // La moneda se usa en toda la app: se recarga para que todas las pantallas la tomen.
+      await refreshUser();
+      window.location.reload();
     } catch {
-      setTemplateCurrencyMsg('Error de red al guardar la moneda');
+      setCountryMsg('Error de red al guardar el país');
     } finally {
-      setTemplateCurrencySaving(false);
+      setCountrySaving(false);
     }
-  }, [templateCurrency]);
+  }, [orgCountry, orgCurrency, refreshUser]);
 
   async function saveOrganization(e: FormEvent) {
     e.preventDefault();
@@ -597,64 +573,63 @@ export default function Settings() {
           </div>
         </section>
 
-        <section
-          style={{
-            background: ds.bgCard,
-            borderRadius: 14,
-            padding: '18px 20px',
-            marginBottom: 20,
-            border: `1px solid ${ds.borderCard}`,
-          }}
-        >
-          <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
-            Moneda base de plantillas
-          </h2>
-          <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
-            Esta moneda se usa como base en las plantillas de Motico (impresion y exportaciones).
-          </p>
-          <label style={{ ...labelStyle, maxWidth: 340 }}>
-            Moneda
-            <select
-              value={templateCurrency}
-              onChange={(e) => {
-                setTemplateCurrency(e.target.value);
-                setTemplateCurrencyMsg('');
-              }}
-              style={{ ...inputStyle, marginTop: 8 }}
-            >
-              {TEMPLATE_CURRENCY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {templateCurrencyMsg ? (
-            <p
-              style={{
-                margin: '8px 0 0',
-                fontSize: 13,
-                color: templateCurrencyMsg.toLowerCase().includes('guardada') ? ds.successText : ds.dangerText,
-              }}
-            >
-              {templateCurrencyMsg}
-            </p>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => void saveTemplateCurrency()}
-            disabled={templateCurrencySaving}
+        {canManageOrg ? (
+          <section
             style={{
-              ...primaryButton,
-              marginTop: 16,
-              width: 'auto',
-              minWidth: 180,
-              cursor: templateCurrencySaving ? 'wait' : 'pointer',
+              background: ds.bgCard,
+              borderRadius: 14,
+              padding: '18px 20px',
+              marginBottom: 20,
+              border: `1px solid ${ds.borderCard}`,
             }}
           >
-            {templateCurrencySaving ? 'Guardando…' : 'Guardar moneda'}
-          </button>
-        </section>
+            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
+              País y moneda
+            </h2>
+            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
+              La moneda de la empresa se usa en toda la app: inicio, informes, pedidos, plantillas e
+              impresiones.
+            </p>
+            <div style={{ maxWidth: 340 }}>
+              <CountryCurrencyFields
+                country={orgCountry}
+                currency={orgCurrency}
+                disabled={countrySaving}
+                onChange={(c, cur) => {
+                  setOrgCountry(c);
+                  setOrgCurrency(cur);
+                  setCountryMsg('');
+                }}
+              />
+            </div>
+            {countryMsg ? (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.dangerText }}>{countryMsg}</p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void saveCountry()}
+              disabled={
+                countrySaving ||
+                !orgCountry ||
+                (orgCountry === organization?.country_code && orgCurrency === organization?.currency_code)
+              }
+              style={{
+                ...primaryButton,
+                marginTop: 16,
+                width: 'auto',
+                minWidth: 180,
+                cursor: countrySaving ? 'wait' : 'pointer',
+                opacity:
+                  !orgCountry ||
+                  (orgCountry === organization?.country_code && orgCurrency === organization?.currency_code)
+                    ? 0.5
+                    : 1,
+              }}
+            >
+              {countrySaving ? 'Guardando…' : 'Guardar país y moneda'}
+            </button>
+          </section>
+        ) : null}
 
         {/* Mi organización */}
         <section

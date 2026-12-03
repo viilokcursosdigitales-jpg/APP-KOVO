@@ -5,6 +5,7 @@ import { ModalConfirmar } from '../components/planeacion/ModalConfirmar';
 import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { PageHeader } from '../design-system/PageHeader';
 import { ds } from '../design-system/ds';
+import { getOrgCurrency, getOrgLocale } from '../utils/orgCurrency';
 
 type PlatformKey = 'meta' | 'tiktok' | 'google' | 'otros';
 
@@ -47,7 +48,7 @@ function todayYmdLocal(): string {
 
 function formatSpendDate(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('es-CO', {
+    return new Intl.DateTimeFormat(getOrgLocale(), {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -58,9 +59,9 @@ function formatSpendDate(iso: string): string {
 }
 
 function formatMoney(amount: number, currency: string): string {
-  const cur = String(currency || 'COP').toUpperCase();
+  const cur = String(currency || getOrgCurrency()).toUpperCase();
   try {
-    return new Intl.NumberFormat('es-CO', {
+    return new Intl.NumberFormat(getOrgLocale(), {
       style: 'currency',
       currency: cur,
       maximumFractionDigits: cur === 'COP' ? 0 : 2,
@@ -70,7 +71,7 @@ function formatMoney(amount: number, currency: string): string {
   }
 }
 
-function emptyForm(currency = 'COP') {
+function emptyForm(currency = getOrgCurrency()) {
   return {
     spend_date: todayYmdLocal(),
     platform: 'meta' as PlatformKey,
@@ -85,7 +86,7 @@ export default function GastoPublicitarioPage() {
   const [entries, setEntries] = useState<AdSpendEntry[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [shopifyOk, setShopifyOk] = useState(false);
-  const [currency, setCurrency] = useState('COP');
+  const [currency, setCurrency] = useState(getOrgCurrency);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
