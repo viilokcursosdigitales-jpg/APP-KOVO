@@ -11,6 +11,7 @@ import {
   apiFetch,
   getStoredToken,
   LIMITS_STORAGE_KEY,
+  migrateLegacyOrgSettings,
   MODULE_ACCESS_STORAGE_KEY,
   ORG_STORAGE_KEY,
   ROLE_STORAGE_KEY,
@@ -137,6 +138,7 @@ function persistSession(session: SessionPayload | null) {
     return;
   }
   localStorage.setItem('kovo_user_id', String(session.user.id));
+  migrateLegacyOrgSettings(session.organization.id);
   localStorage.setItem(ORG_STORAGE_KEY, JSON.stringify(session.organization));
   localStorage.setItem(
     ROLE_STORAGE_KEY,
@@ -250,6 +252,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [logout, setSessionFromPayload]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== TOKEN_KEY || e.oldValue === e.newValue) return;
+      window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     const onExpired = () => logout();

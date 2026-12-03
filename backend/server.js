@@ -385,7 +385,8 @@ function getPlanLimits(plan) {
 
 async function countActiveUsers(organizationId) {
   const r = await pool.query(
-    'SELECT COUNT(*)::int AS c FROM users WHERE organization_id = $1 AND is_active = true',
+    `SELECT COUNT(*)::int AS c FROM organization_members m JOIN users u ON u.id = m.user_id
+     WHERE m.organization_id = $1 AND m.is_active = true AND u.is_active = true`,
     [organizationId],
   );
   return r.rows[0].c;
@@ -618,25 +619,83 @@ async function loadSessionFromAccessToken(accessToken, req) {
     return 'user';
   }
 
+  // Empresa activa: la del token (cada pestaña/dispositivo puede estar en una distinta);
+  // los tokens antiguos sin empresa usan la última empresa del usuario.
+  const tokenOrg = Number(decoded.o);
+  const orgId = Number.isInteger(tokenOrg) && tokenOrg > 0 ? tokenOrg : row.organization_id;
+  const membership = await getMembership(row.userId, orgId);
+  if (!membership || !membership.is_active) {
+    return 'user';
+  }
+
   req.user = {
     userId: row.userId,
     email: row.email,
     name: row.name,
     created_at: row.created_at,
-    organizationId: row.organization_id,
-    role: row.role,
+    organizationId: orgId,
+    role: membership.role,
   };
-  req.organizationId = row.organization_id;
+  req.organizationId = orgId;
   return true;
+}
+
+/**
+ * Rol y estado de un usuario en una empresa. Usa organization_members y, si aún no tiene la fila,
+ * su empresa guardada en users (cuentas creadas antes de las varias empresas).
+ * @returns {Promise<{ role: string, is_active: boolean } | null>}
+ */
+async function getMembership(userId, organizationId) {
+  const m = await pool.query(
+    `SELECT role, is_active FROM organization_members WHERE user_id = $1 AND organization_id = $2`,
+    [userId, organizationId],
+  );
+  if (m.rows[0]) {
+    const u = await pool.query(`SELECT is_active FROM users WHERE id = $1`, [userId]);
+    return { role: m.rows[0].role || 'member', is_active: !!m.rows[0].is_active && !!u.rows[0]?.is_active };
+  }
+  const u = await pool.query(
+    `SELECT role, is_active FROM users WHERE id = $1 AND organization_id = $2`,
+    [userId, organizationId],
+  );
+  if (!u.rows[0]) return null;
+  return { role: u.rows[0].role || 'member', is_active: !!u.rows[0].is_active };
+}
+
+/**
+ * Saca a un usuario de una empresa. Si no le queda ninguna otra empresa activa, la cuenta queda
+ * desactivada (como antes); si le queda otra y esta era su última empresa usada, pasa a esa otra.
+ */
+async function removeMemberFromOrganization(userId, organizationId) {
+  await pool.query(
+    'UPDATE organization_members SET is_active = false WHERE user_id = $1 AND organization_id = $2',
+    [userId, organizationId],
+  );
+  const other = (
+    await pool.query(
+      `SELECT organization_id, role FROM organization_members
+       WHERE user_id = $1 AND organization_id <> $2 AND is_active = true
+       ORDER BY created_at ASC LIMIT 1`,
+      [userId, organizationId],
+    )
+  ).rows[0];
+  if (!other) {
+    await pool.query('UPDATE users SET is_active = false WHERE id = $1 AND organization_id = $2', [
+      userId,
+      organizationId,
+    ]);
+    return;
+  }
+  await pool.query(
+    'UPDATE users SET organization_id = $1, role = $2 WHERE id = $3 AND organization_id = $4',
+    [other.organization_id, other.role, userId, organizationId],
+  );
 }
 
 /** Permiso efectivo: owner | admin | member (roles personalizados heredan admin o member). */
 async function getRoleTier(userId, organizationId) {
-  const { rows } = await pool.query(
-    `SELECT role FROM users WHERE id = $1 AND organization_id = $2 AND is_active = true`,
-    [userId, organizationId],
-  );
-  const r = rows[0]?.role;
+  const membership = await getMembership(userId, organizationId);
+  const r = membership && membership.is_active ? membership.role : null;
   if (r == null) return null;
   if (r === 'owner') return 'owner';
   if (r === 'admin') return 'admin';
@@ -672,7 +731,7 @@ async function uniqueCustomRoleSlug(organizationId, label) {
     }
     const clash = await pool.query(
       `SELECT 1 FROM organization_custom_roles WHERE organization_id = $1 AND slug = $2
-       UNION ALL SELECT 1 FROM users WHERE organization_id = $1 AND role = $2 LIMIT 1`,
+       UNION ALL SELECT 1 FROM organization_members WHERE organization_id = $1 AND role = $2 LIMIT 1`,
       [organizationId, slug],
     );
     if (clash.rowCount === 0) return String(slug).slice(0, 64);
@@ -1033,11 +1092,14 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function issueToken(userId) {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES });
+/** El token lleva la empresa activa (o) para que cada pestaña o dispositivo trabaje en su empresa. */
+function issueToken(userId, organizationId) {
+  const payload = organizationId ? { userId, o: Number(organizationId) } : { userId };
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES });
 }
 
-async function buildSessionPayload(userId) {
+/** Sesión del usuario en una empresa; sin organizationId, la última empresa que usó. */
+async function buildSessionPayload(userId, organizationId) {
   const uq = await pool.query(
     `SELECT u.id, u.name, u.email, u.created_at, u.organization_id, u.role
      FROM users u WHERE u.id = $1 AND u.is_active = true`,
@@ -1045,13 +1107,15 @@ async function buildSessionPayload(userId) {
   );
   const u = uq.rows[0];
   if (!u) return null;
-  const oq = await pool.query('SELECT id, name, slug, plan FROM organizations WHERE id = $1', [
-    u.organization_id,
-  ]);
+  const orgId = organizationId || u.organization_id;
+  const membership = orgId ? await getMembership(u.id, orgId) : null;
+  if (!membership || !membership.is_active) return null;
+  u.role = membership.role;
+  const oq = await pool.query('SELECT id, name, slug, plan FROM organizations WHERE id = $1', [orgId]);
   const org = oq.rows[0];
   if (!org) return null;
   const limits = await getUsageSnapshot(org.id);
-  const role_tier = (await getRoleTier(u.id, u.organization_id)) || 'member';
+  const role_tier = (await getRoleTier(u.id, org.id)) || 'member';
   const module_access = await resolveModuleAccessForSession(org.id, u.role, role_tier);
   return {
     user: {
@@ -2176,6 +2240,11 @@ app.post('/api/auth/register', async (req, res) => {
        VALUES ($1, $2, $3, $4, 'owner', true) RETURNING id`,
       [n, em, password_hash, orgId],
     );
+    await pool.query(
+      `INSERT INTO organization_members (user_id, organization_id, role, is_active)
+       VALUES ($1, $2, 'owner', true) ON CONFLICT (user_id, organization_id) DO NOTHING`,
+      [userIns.rows[0].id, orgId],
+    );
 
     const session = await buildSessionPayload(userIns.rows[0].id);
     return res.status(201).json(session);
@@ -2265,6 +2334,12 @@ app.post('/api/auth/accept-invitation', async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, true) RETURNING id`,
       [name, em, password_hash, invRow.organization_id, invRow.role],
     );
+    await client.query(
+      `INSERT INTO organization_members (user_id, organization_id, role, is_active)
+       VALUES ($1, $2, $3, true)
+       ON CONFLICT (user_id, organization_id) DO UPDATE SET role = EXCLUDED.role, is_active = true`,
+      [userIns.rows[0].id, invRow.organization_id, invRow.role],
+    );
     await client.query(`UPDATE invitations SET accepted_at = now() WHERE id = $1`, [invRow.id]);
     await client.query('COMMIT');
     const uid = userIns.rows[0].id;
@@ -2272,7 +2347,7 @@ app.post('/api/auth/accept-invitation', async (req, res) => {
     if (!session) {
       return res.status(500).json({ error: 'Cuenta creada pero no se pudo iniciar sesión' });
     }
-    return res.status(201).json({ token: issueToken(uid), ...session });
+    return res.status(201).json({ token: issueToken(uid, invRow.organization_id), ...session });
   } catch (e) {
     try {
       await client.query('ROLLBACK');
@@ -2301,8 +2376,8 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     }
 
-    const token = issueToken(row.id);
-    const session = await buildSessionPayload(row.id);
+    const token = issueToken(row.id, row.organization_id);
+    const session = await buildSessionPayload(row.id, row.organization_id);
     if (!session) {
       return res.status(401).json({ error: 'Cuenta no disponible' });
     }
@@ -2390,9 +2465,143 @@ app.post('/api/auth/reset-password', async (req, res) => {
   }
 });
 
+/* ---------- Varias empresas por cuenta (como Whop) ---------- */
+
+const MAX_ORGANIZATIONS_PER_USER = 25;
+
+/** Empresas de la cuenta, para el selector del menú lateral. */
+app.get('/api/organizations', verifyToken, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT o.id, o.name, o.logo_data_url, m.role
+       FROM organization_members m
+       JOIN organizations o ON o.id = m.organization_id
+       WHERE m.user_id = $1 AND m.is_active = true
+       ORDER BY m.created_at ASC, o.id ASC`,
+      [req.user.userId],
+    );
+    const organizations = [];
+    for (const r of rows) {
+      const access = await computeSubscriptionAccess(r.id, req.user.email);
+      organizations.push({
+        id: r.id,
+        name: r.name,
+        logo_data_url: r.logo_data_url || null,
+        role: r.role,
+        can_access: !!access.canAccess,
+        status: access.status || null,
+      });
+    }
+    return res.json({ organizations, current_organization_id: req.organizationId });
+  } catch (e) {
+    console.error('[organizations list]', e);
+    return res.status(500).json({ error: 'No se pudieron cargar tus empresas' });
+  }
+});
+
+/** Crea otra empresa con su nombre y logo; quien la crea es su propietario y entra en ella. */
+app.post('/api/organizations', verifyToken, async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    if (name.length < 2 || name.length > 80) {
+      return res.status(400).json({ error: 'El nombre de la empresa debe tener entre 2 y 80 caracteres' });
+    }
+    const rawLogo = req.body ? req.body.logo_data_url : undefined;
+    let logo = null;
+    if (rawLogo !== null && rawLogo !== undefined && rawLogo !== '') {
+      if (typeof rawLogo !== 'string' || rawLogo.length > 600000) {
+        return res.status(400).json({ error: 'El logo es demasiado grande (máx. ~450 KB).' });
+      }
+      if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(rawLogo)) {
+        return res.status(400).json({ error: 'Formato no válido: usa PNG, JPG o WebP.' });
+      }
+      logo = rawLogo;
+    }
+    const count = (
+      await pool.query(
+        `SELECT COUNT(*)::int AS c FROM organization_members WHERE user_id = $1 AND is_active = true`,
+        [req.user.userId],
+      )
+    ).rows[0].c;
+    if (count >= MAX_ORGANIZATIONS_PER_USER) {
+      return res.status(400).json({ error: `Puedes tener hasta ${MAX_ORGANIZATIONS_PER_USER} empresas por cuenta.` });
+    }
+
+    const slug = await uniqueSlug(pool, name);
+    const client = await pool.connect();
+    let orgId;
+    try {
+      await client.query('BEGIN');
+      // Igual que al registrarse: con Whop, la empresa empieza sin acceso hasta activar
+      // su prueba de 3 días o su plan en Whop. Cada empresa tiene su propia suscripción.
+      const orgIns = whopBilling.whopConfigured()
+        ? await client.query(
+            `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, logo_data_url)
+             VALUES ($1, $2, 'free', NULL, 'expired', $3) RETURNING id`,
+            [name, slug, logo],
+          )
+        : await client.query(
+            `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, logo_data_url)
+             VALUES ($1, $2, 'free', now(), 'trial', $3) RETURNING id`,
+            [name, slug, logo],
+          );
+      orgId = orgIns.rows[0].id;
+      await client.query(
+        `INSERT INTO organization_members (user_id, organization_id, role, is_active)
+         VALUES ($1, $2, 'owner', true)`,
+        [req.user.userId, orgId],
+      );
+      await client.query(`UPDATE users SET organization_id = $1, role = 'owner' WHERE id = $2`, [
+        orgId,
+        req.user.userId,
+      ]);
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    const session = await buildSessionPayload(req.user.userId, orgId);
+    return res.status(201).json({ token: issueToken(req.user.userId, orgId), ...session });
+  } catch (e) {
+    console.error('[organizations create]', e);
+    return res.status(500).json({ error: 'No se pudo crear la empresa' });
+  }
+});
+
+/** Cambia la empresa activa: devuelve un token nuevo para esa empresa. */
+app.post('/api/auth/switch-organization', verifyToken, async (req, res) => {
+  try {
+    const orgId = parseInt(String(req.body?.organizationId ?? ''), 10);
+    if (!Number.isFinite(orgId) || orgId <= 0) {
+      return res.status(400).json({ error: 'Empresa no válida' });
+    }
+    const membership = await getMembership(req.user.userId, orgId);
+    if (!membership || !membership.is_active) {
+      return res.status(403).json({ error: 'No perteneces a esa empresa' });
+    }
+    // La última empresa usada es la que se abre la próxima vez que inicie sesión.
+    await pool.query('UPDATE users SET organization_id = $1, role = $2 WHERE id = $3', [
+      orgId,
+      membership.role,
+      req.user.userId,
+    ]);
+    const session = await buildSessionPayload(req.user.userId, orgId);
+    if (!session) {
+      return res.status(403).json({ error: 'No perteneces a esa empresa' });
+    }
+    return res.json({ token: issueToken(req.user.userId, orgId), ...session });
+  } catch (e) {
+    console.error('[switch-organization]', e);
+    return res.status(500).json({ error: 'No se pudo cambiar de empresa' });
+  }
+});
+
 app.get('/api/auth/me', verifyToken, async (req, res) => {
   try {
-    const session = await buildSessionPayload(req.user.userId);
+    const session = await buildSessionPayload(req.user.userId, req.organizationId);
     if (!session) {
       return res.status(401).json({ error: 'Usuario no encontrado' });
     }
@@ -2447,14 +2656,14 @@ app.put('/api/auth/profile', verifyToken, async (req, res) => {
     }
 
     const result = await pool.query(
-      'UPDATE users SET name = $1 WHERE id = $2 AND organization_id = $3',
-      [name, req.user.userId, req.user.organizationId],
+      'UPDATE users SET name = $1 WHERE id = $2',
+      [name, req.user.userId],
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: 'Usuario no encontrado' });
     }
 
-    const session = await buildSessionPayload(req.user.userId);
+    const session = await buildSessionPayload(req.user.userId, req.organizationId);
     return res.json({
       user: session.user,
       organization: session.organization,
@@ -2870,7 +3079,8 @@ app.delete(
       ).rows[0];
       if (!row) return res.status(404).json({ error: 'Rol no encontrado' });
       const uCount = await pool.query(
-        `SELECT COUNT(*)::int AS c FROM users WHERE organization_id = $1 AND role = $2 AND is_active = true`,
+        `SELECT COUNT(*)::int AS c FROM organization_members m JOIN users u ON u.id = m.user_id
+         WHERE m.organization_id = $1 AND m.role = $2 AND m.is_active = true AND u.is_active = true`,
         [req.organizationId, row.slug],
       );
       if (uCount.rows[0].c > 0) {
@@ -3197,10 +3407,10 @@ app.get(
 
       try {
         const mRows = await pool.query(
-          `SELECT id, name, email, role
-           FROM users
-           WHERE organization_id = $1 AND is_active = true
-           ORDER BY name ASC, email ASC`,
+          `SELECT u.id, u.name, u.email, m.role
+           FROM organization_members m JOIN users u ON u.id = m.user_id
+           WHERE m.organization_id = $1 AND m.is_active = true AND u.is_active = true
+           ORDER BY u.name ASC, u.email ASC`,
           [req.organizationId],
         );
         for (const m of mRows.rows) {
@@ -3717,8 +3927,9 @@ app.get(
     try {
       const members = (
         await pool.query(
-          `SELECT id, name, email, role, is_active, created_at
-           FROM users WHERE organization_id = $1 ORDER BY id`,
+          `SELECT u.id, u.name, u.email, m.role, (m.is_active AND u.is_active) AS is_active, u.created_at
+           FROM organization_members m JOIN users u ON u.id = m.user_id
+           WHERE m.organization_id = $1 ORDER BY u.id`,
           [req.organizationId],
         )
       ).rows;
@@ -3785,10 +3996,8 @@ app.post(
         await pool.query('SELECT id FROM users WHERE lower(email) = lower($1)', [email])
       ).rows[0];
       if (existing) {
-        const same = (
-          await pool.query('SELECT organization_id FROM users WHERE id = $1', [existing.id])
-        ).rows[0];
-        if (same.organization_id === req.organizationId) {
+        const same = await getMembership(existing.id, req.organizationId);
+        if (same && same.is_active) {
           return res.status(409).json({ error: 'Este usuario ya pertenece a la organización' });
         }
         return res.status(409).json({ error: 'Este email ya está registrado en otra organización' });
@@ -3931,7 +4140,8 @@ app.put(
 
       const target = (
         await pool.query(
-          'SELECT id, role FROM users WHERE id = $1 AND organization_id = $2 AND is_active = true',
+          `SELECT u.id, m.role FROM organization_members m JOIN users u ON u.id = m.user_id
+           WHERE m.user_id = $1 AND m.organization_id = $2 AND m.is_active = true AND u.is_active = true`,
           [targetId, req.organizationId],
         )
       ).rows[0];
@@ -3942,8 +4152,8 @@ app.put(
       if (target.role === 'owner' && newRole !== 'owner') {
         const owners = (
           await pool.query(
-            `SELECT COUNT(*)::int AS c FROM users
-             WHERE organization_id = $1 AND role = 'owner' AND is_active = true`,
+            `SELECT COUNT(*)::int AS c FROM organization_members m JOIN users u ON u.id = m.user_id
+             WHERE m.organization_id = $1 AND m.role = 'owner' AND m.is_active = true AND u.is_active = true`,
             [req.organizationId],
           )
         ).rows[0].c;
@@ -3952,6 +4162,11 @@ app.put(
         }
       }
 
+      await pool.query(
+        'UPDATE organization_members SET role = $1 WHERE user_id = $2 AND organization_id = $3',
+        [newRole, targetId, req.organizationId],
+      );
+      // users.role es el rol en su última empresa usada: se mantiene igual si es esta.
       await pool.query('UPDATE users SET role = $1 WHERE id = $2 AND organization_id = $3', [
         newRole,
         targetId,
@@ -3980,7 +4195,8 @@ app.delete(
 
       const target = (
         await pool.query(
-          'SELECT id, role FROM users WHERE id = $1 AND organization_id = $2 AND is_active = true',
+          `SELECT u.id, m.role FROM organization_members m JOIN users u ON u.id = m.user_id
+           WHERE m.user_id = $1 AND m.organization_id = $2 AND m.is_active = true AND u.is_active = true`,
           [targetId, req.organizationId],
         )
       ).rows[0];
@@ -3991,8 +4207,8 @@ app.delete(
       if (target.role === 'owner') {
         const owners = (
           await pool.query(
-            `SELECT COUNT(*)::int AS c FROM users
-             WHERE organization_id = $1 AND role = 'owner' AND is_active = true`,
+            `SELECT COUNT(*)::int AS c FROM organization_members m JOIN users u ON u.id = m.user_id
+             WHERE m.organization_id = $1 AND m.role = 'owner' AND m.is_active = true AND u.is_active = true`,
             [req.organizationId],
           )
         ).rows[0].c;
@@ -4001,10 +4217,7 @@ app.delete(
         }
       }
 
-      await pool.query('UPDATE users SET is_active = false WHERE id = $1 AND organization_id = $2', [
-        targetId,
-        req.organizationId,
-      ]);
+      await removeMemberFromOrganization(targetId, req.organizationId);
 
       res.json({ ok: true, limits: await getUsageSnapshot(req.organizationId) });
     } catch (e) {
@@ -4108,16 +4321,8 @@ app.get('/api/meta/callback', async (req, res) => {
     }
     const { organizationId, userId } = parsed;
 
-    const uq = await pool.query(
-      `SELECT id, organization_id, is_active FROM users WHERE id = $1`,
-      [userId],
-    );
-    const uRow = uq.rows[0];
-    if (
-      !uRow ||
-      !uRow.is_active ||
-      Number(uRow.organization_id) !== Number(organizationId)
-    ) {
+    const metaMember = await getMembership(userId, organizationId);
+    if (!metaMember || !metaMember.is_active) {
       redirectMetaOAuthBrowser(res, { meta_oauth: 'error', reason: 'user_mismatch' });
       return;
     }

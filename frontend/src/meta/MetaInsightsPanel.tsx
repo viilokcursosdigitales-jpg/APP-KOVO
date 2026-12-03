@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from '../auth/api';
+import { apiFetch, orgScopedKey } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { MetaDataIssueCard, MetaFetchErrorPanel, MetaLiveDataStrip } from './MetaApiStatusBanner';
 import { MetaCampaignProductAssign } from './MetaCampaignProductAssign';
@@ -45,7 +45,7 @@ function formatPct(n: number, decimals = 1): string {
 
 function readMetaInsightsCache(key: string): MetaInsightsCacheEntry | null {
   try {
-    const raw = localStorage.getItem(META_INSIGHTS_CACHE_KEY);
+    const raw = localStorage.getItem(orgScopedKey(META_INSIGHTS_CACHE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as MetaInsightsCacheStore;
     if (!parsed || typeof parsed !== 'object') return null;
@@ -60,7 +60,7 @@ function readMetaInsightsCache(key: string): MetaInsightsCacheEntry | null {
 
 function writeMetaInsightsCache(key: string, entry: Omit<MetaInsightsCacheEntry, 'updatedAt'>) {
   try {
-    const raw = localStorage.getItem(META_INSIGHTS_CACHE_KEY);
+    const raw = localStorage.getItem(orgScopedKey(META_INSIGHTS_CACHE_KEY));
     const parsed = raw ? ((JSON.parse(raw) as MetaInsightsCacheStore) ?? {}) : {};
     const next: MetaInsightsCacheStore = {
       ...parsed,
@@ -72,7 +72,7 @@ function writeMetaInsightsCache(key: string, entry: Omit<MetaInsightsCacheEntry,
     const keys = Object.keys(next).sort((a, b) => (next[b]?.updatedAt || 0) - (next[a]?.updatedAt || 0));
     const limited: MetaInsightsCacheStore = {};
     for (const k of keys.slice(0, 12)) limited[k] = next[k];
-    localStorage.setItem(META_INSIGHTS_CACHE_KEY, JSON.stringify(limited));
+    localStorage.setItem(orgScopedKey(META_INSIGHTS_CACHE_KEY), JSON.stringify(limited));
   } catch {
     /* noop */
   }

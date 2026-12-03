@@ -536,6 +536,15 @@ async function initDb(pool) {
      WHERE organization_id IS NOT NULL AND (role IS NULL OR role = '')`,
   );
 
+  // Varias empresas por cuenta: cada usuario es miembro de su empresa actual.
+  // Solo añade las filas que falten; no cambia las que ya existen.
+  await pool.query(
+    `INSERT INTO organization_members (user_id, organization_id, role, is_active)
+     SELECT id, organization_id, COALESCE(NULLIF(role, ''), 'member'), is_active
+     FROM users WHERE organization_id IS NOT NULL
+     ON CONFLICT (user_id, organization_id) DO NOTHING`,
+  );
+
   await pool.query(
     `UPDATE organizations
      SET trial_started_at = COALESCE(trial_started_at, now()),

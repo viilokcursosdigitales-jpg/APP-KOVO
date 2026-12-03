@@ -469,3 +469,15 @@ CREATE TABLE IF NOT EXISTS whop_webhook_events (
   event_type TEXT,
   received_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Varias empresas por cuenta: a qué empresas pertenece cada usuario y con qué rol.
+-- users.organization_id queda como la última empresa usada (la que se abre al iniciar sesión).
+CREATE TABLE IF NOT EXISTS organization_members (
+  user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'member',
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, organization_id)
+);
+CREATE INDEX IF NOT EXISTS idx_organization_members_org ON organization_members (organization_id);

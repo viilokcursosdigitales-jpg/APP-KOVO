@@ -7,6 +7,7 @@ import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
 import { UpgradeButton } from '../components/UpgradeButton';
 import { PLAN_INCLUDES } from '../utils/billing';
 import { OrgLogoUploader } from '../components/OrgLogo';
+import { MyOrganizationsSection } from '../components/OrgSwitcher';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 
 type MemberRow = {
@@ -703,6 +704,20 @@ export default function Settings() {
               {savingOrg ? 'Guardando…' : 'Guardar nombre'}
             </button>
           </form>
+        </section>
+
+        {/* Varias empresas en la misma cuenta */}
+        <section
+          style={{
+            background: ds.bgCard,
+            borderRadius: 14,
+            padding: '18px 20px',
+            marginBottom: 20,
+            border: `1px solid ${ds.borderCard}`,
+          }}
+        >
+          <h2 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Mis empresas</h2>
+          <MyOrganizationsSection />
         </section>
 
         {role === 'owner' ? (

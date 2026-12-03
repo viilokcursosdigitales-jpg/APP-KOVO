@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '../auth/api';
+import { apiFetch, orgScopedKey } from '../auth/api';
 import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { ds } from '../design-system/ds';
 
@@ -148,7 +148,7 @@ export default function FinanzaPage() {
   const [days, setDays] = useState<SeriesDay[]>([]);
   const [adminPercentInput, setAdminPercentInput] = useState(() => {
     try {
-      return localStorage.getItem('kovo_ganancia_admin_percent') || '0';
+      return localStorage.getItem(orgScopedKey('kovo_ganancia_admin_percent')) || '0';
     } catch {
       return '0';
     }
@@ -158,7 +158,7 @@ export default function FinanzaPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('kovo_ganancia_admin_percent', adminPercentInput);
+      localStorage.setItem(orgScopedKey('kovo_ganancia_admin_percent'), adminPercentInput);
     } catch {
       /* noop */
     }

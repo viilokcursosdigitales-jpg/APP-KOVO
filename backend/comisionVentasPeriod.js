@@ -138,7 +138,9 @@ async function computeOrganizationCommissionPeriodTotals(
   const membersByKey = new Map();
   try {
     const um = await pool.query(
-      `SELECT id, name, email, role FROM users WHERE organization_id = $1 AND is_active = true`,
+      `SELECT u.id, u.name, u.email, m.role
+       FROM organization_members m JOIN users u ON u.id = m.user_id
+       WHERE m.organization_id = $1 AND m.is_active = true AND u.is_active = true`,
       [organizationId],
     );
     for (const m of um.rows) {

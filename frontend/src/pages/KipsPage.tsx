@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { apiFetch } from '../auth/api';
+import { apiFetch, orgScopedKey } from '../auth/api';
 import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { KpiCard } from '../design-system/KpiCard';
 import { PageHeader } from '../design-system/PageHeader';
@@ -479,35 +479,35 @@ export default function KipsPage() {
   const [metaSpendByProduct, setMetaSpendByProduct] = useState<Record<string, number>>({});
   const [confirmadosPct, setConfirmadosPct] = useState(() => {
     try {
-      return parseStoredPct(localStorage.getItem(KIPS_CONFIRMADOS_KEY), DEFAULT_CONVERSION_PCT);
+      return parseStoredPct(localStorage.getItem(orgScopedKey(KIPS_CONFIRMADOS_KEY)), DEFAULT_CONVERSION_PCT);
     } catch {
       return DEFAULT_CONVERSION_PCT;
     }
   });
   const [entregadosPct, setEntregadosPct] = useState(() => {
     try {
-      return parseStoredPct(localStorage.getItem(KIPS_ENTREGADOS_KEY), DEFAULT_CONVERSION_PCT);
+      return parseStoredPct(localStorage.getItem(orgScopedKey(KIPS_ENTREGADOS_KEY)), DEFAULT_CONVERSION_PCT);
     } catch {
       return DEFAULT_CONVERSION_PCT;
     }
   });
   const [costoProductoUnit, setCostoProductoUnit] = useState(() => {
     try {
-      return parseStoredMoney(localStorage.getItem(KIPS_COSTO_PRODUCTO_UNIT_KEY), 0);
+      return parseStoredMoney(localStorage.getItem(orgScopedKey(KIPS_COSTO_PRODUCTO_UNIT_KEY)), 0);
     } catch {
       return 0;
     }
   });
   const [costoEnvioPedido, setCostoEnvioPedido] = useState(() => {
     try {
-      return parseStoredMoney(localStorage.getItem(KIPS_COSTO_ENVIO_PEDIDO_KEY), 0);
+      return parseStoredMoney(localStorage.getItem(orgScopedKey(KIPS_COSTO_ENVIO_PEDIDO_KEY)), 0);
     } catch {
       return 0;
     }
   });
   const [costoAdminPct, setCostoAdminPct] = useState(() => {
     try {
-      return parseStoredPct(localStorage.getItem(KIPS_COSTO_ADMIN_KEY), DEFAULT_COSTO_ADMIN_PCT);
+      return parseStoredPct(localStorage.getItem(orgScopedKey(KIPS_COSTO_ADMIN_KEY)), DEFAULT_COSTO_ADMIN_PCT);
     } catch {
       return DEFAULT_COSTO_ADMIN_PCT;
     }
@@ -526,7 +526,7 @@ export default function KipsPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KIPS_CONFIRMADOS_KEY, String(confirmadosPct));
+      localStorage.setItem(orgScopedKey(KIPS_CONFIRMADOS_KEY), String(confirmadosPct));
     } catch {
       /* noop */
     }
@@ -534,7 +534,7 @@ export default function KipsPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KIPS_ENTREGADOS_KEY, String(entregadosPct));
+      localStorage.setItem(orgScopedKey(KIPS_ENTREGADOS_KEY), String(entregadosPct));
     } catch {
       /* noop */
     }
@@ -542,7 +542,7 @@ export default function KipsPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KIPS_COSTO_PRODUCTO_UNIT_KEY, String(costoProductoUnit));
+      localStorage.setItem(orgScopedKey(KIPS_COSTO_PRODUCTO_UNIT_KEY), String(costoProductoUnit));
     } catch {
       /* noop */
     }
@@ -550,7 +550,7 @@ export default function KipsPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KIPS_COSTO_ENVIO_PEDIDO_KEY, String(costoEnvioPedido));
+      localStorage.setItem(orgScopedKey(KIPS_COSTO_ENVIO_PEDIDO_KEY), String(costoEnvioPedido));
     } catch {
       /* noop */
     }
@@ -558,7 +558,7 @@ export default function KipsPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KIPS_COSTO_ADMIN_KEY, String(costoAdminPct));
+      localStorage.setItem(orgScopedKey(KIPS_COSTO_ADMIN_KEY), String(costoAdminPct));
     } catch {
       /* noop */
     }

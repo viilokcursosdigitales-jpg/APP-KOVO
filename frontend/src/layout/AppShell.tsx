@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { apiFetch, getStoredToken } from '../auth/api';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
 import { OrgAvatar } from '../components/OrgLogo';
+import { MyOrganizationsSection, OrgSwitcherStrip } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
 import {
@@ -336,6 +337,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
           {organization?.name || 'Mi empresa'}
         </span>
       </NavLink>
+      <OrgSwitcherStrip />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {group1Visible.map(renderItem)}
@@ -473,7 +475,12 @@ export function AppShell() {
                   textAlign: 'center',
                 }}
               >
-                Tu acceso esta bloqueado hasta activar tu plan Pro.
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 520, width: '100%' }}>
+                  <span>Esta empresa no tiene un plan activo. Actívalo con el botón de arriba o entra en otra de tus empresas.</span>
+                  <div style={{ textAlign: 'left' }}>
+                    <MyOrganizationsSection />
+                  </div>
+                </div>
               </div>
             ) : (
               <Outlet />

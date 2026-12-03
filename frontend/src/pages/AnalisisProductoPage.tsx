@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { apiFetch } from '../auth/api';
+import { apiFetch, orgScopedKey } from '../auth/api';
 import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { ds } from '../design-system/ds';
 import { StatusBadge, type StatusBadgeVariant } from '../design-system/StatusBadge';
@@ -368,7 +368,7 @@ export default function AnalisisProductoPage() {
   const [ventasTotalesPedidos, setVentasTotalesPedidos] = useState(0);
   const [adminPercentInput, setAdminPercentInput] = useState(() => {
     try {
-      return localStorage.getItem('kovo_ganancia_admin_percent') || '0';
+      return localStorage.getItem(orgScopedKey('kovo_ganancia_admin_percent')) || '0';
     } catch {
       return '0';
     }
@@ -383,7 +383,7 @@ export default function AnalisisProductoPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('kovo_ganancia_admin_percent', adminPercentInput);
+      localStorage.setItem(orgScopedKey('kovo_ganancia_admin_percent'), adminPercentInput);
     } catch {
       /* noop */
     }

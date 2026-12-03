@@ -1,0 +1,501 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { IconCheck, IconPhoto, IconPlus, IconX } from '@tabler/icons-react';
+import { apiFetch, clearApiGetCache, TOKEN_KEY } from '../auth/api';
+import { firstAllowedPath } from '../appModules';
+import { ds } from '../design-system/ds';
+import { BRANDING_UPDATED_EVENT, orgInitials, resizeLogoFile } from '../utils/orgBranding';
+
+type OrgItem = {
+  id: number;
+  name: string;
+  logo_data_url: string | null;
+  role: string;
+  can_access: boolean;
+  status: string | null;
+};
+
+type SessionWithToken = { token: string; module_access?: string[] | null; error?: string };
+
+/** Abre la sesión de otra empresa: guarda el token nuevo y recarga la app desde cero. */
+function enterOrganization(data: SessionWithToken, path?: string) {
+  localStorage.setItem(TOKEN_KEY, data.token);
+  clearApiGetCache();
+  const target = path || firstAllowedPath(data.module_access ?? null);
+  window.location.assign(target === '/dashboard' ? '/inicio' : target);
+}
+
+function useMyOrganizations() {
+  const [orgs, setOrgs] = useState<OrgItem[] | null>(null);
+  const [currentId, setCurrentId] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      apiFetch(`/api/organizations?_=${Date.now()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { organizations: OrgItem[]; current_organization_id: number } | null) => {
+          if (!alive || !j) return;
+          setOrgs(j.organizations);
+          setCurrentId(j.current_organization_id);
+        })
+        .catch(() => {
+          /* sin red: el selector se queda como estaba */
+        });
+    };
+    load();
+    window.addEventListener(BRANDING_UPDATED_EVENT, load);
+    return () => {
+      alive = false;
+      window.removeEventListener(BRANDING_UPDATED_EVENT, load);
+    };
+  }, []);
+
+  return { orgs, currentId };
+}
+
+async function switchTo(orgId: number): Promise<string | null> {
+  const r = await apiFetch('/api/auth/switch-organization', {
+    method: 'POST',
+    body: JSON.stringify({ organizationId: orgId }),
+  });
+  const j = (await r.json().catch(() => ({}))) as SessionWithToken;
+  if (!r.ok || !j.token) return j.error || 'No se pudo cambiar de empresa';
+  enterOrganization(j);
+  return null;
+}
+
+function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: string | null }; size: number; active?: boolean }) {
+  return (
+    <span
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.28),
+        background: org.logo_data_url ? '#ffffff' : ds.brandBg,
+        border: `1px solid ${ds.borderCard}`,
+        boxShadow: active ? `0 0 0 2px ${ds.bgApp}, 0 0 0 4px ${ds.brand}` : 'none',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        flexShrink: 0,
+      }}
+    >
+      {org.logo_data_url ? (
+        <img src={org.logo_data_url} alt="" style={{ width: '80%', height: '80%', objectFit: 'contain' }} />
+      ) : (
+        <span style={{ fontSize: Math.round(size * 0.36), fontWeight: 700, color: ds.brand }}>{orgInitials(org.name)}</span>
+      )}
+    </span>
+  );
+}
+
+/** Fila de empresas bajo el logo del menú lateral (como Whop): pulsar una cambia de empresa; «+» crea otra. */
+export function OrgSwitcherStrip() {
+  const { orgs, currentId } = useMyOrganizations();
+  const [creating, setCreating] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const others = (orgs || []).filter((o) => o.id !== currentId);
+
+  const tileBtn: CSSProperties = {
+    padding: 0,
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    borderRadius: 10,
+  };
+
+  return (
+    <div style={{ padding: '0 14px 16px' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          justifyContent: 'center',
+        }}
+        aria-label="Tus empresas"
+      >
+        {others.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            title={o.can_access ? `Cambiar a ${o.name}` : `${o.name} (sin plan activo)`}
+            aria-label={`Cambiar a ${o.name}`}
+            disabled={busyId != null}
+            onClick={async () => {
+              setBusyId(o.id);
+              setError(null);
+              const err = await switchTo(o.id);
+              if (err) {
+                setError(err);
+                setBusyId(null);
+              }
+            }}
+            style={{ ...tileBtn, opacity: busyId != null && busyId !== o.id ? 0.5 : o.can_access ? 1 : 0.6 }}
+          >
+            <OrgTile org={o} size={32} />
+          </button>
+        ))}
+        <button
+          type="button"
+          title="Crear otra empresa"
+          aria-label="Crear otra empresa"
+          onClick={() => setCreating(true)}
+          style={{
+            ...tileBtn,
+            width: 32,
+            height: 32,
+            border: `1px dashed ${ds.textMuted}`,
+            color: ds.textSecondary,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <IconPlus size={16} />
+        </button>
+      </div>
+      {error ? <p style={{ margin: '8px 0 0', fontSize: 12, color: ds.dangerText, textAlign: 'center' }}>{error}</p> : null}
+      {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
+    </div>
+  );
+}
+
+/** Bloque de Configuración: lista de empresas de la cuenta, cambiar entre ellas y crear otra (sirve también en el móvil). */
+export function MyOrganizationsSection() {
+  const { orgs, currentId } = useMyOrganizations();
+  const [creating, setCreating] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
+        Cada empresa tiene su propio logo, sus módulos, sus integraciones (Shopify, Facebook, Pancake) y su plan de
+        20 USD/mes. Puedes cambiar de una a otra cuando quieras.
+      </p>
+      {(orgs || []).map((o) => {
+        const isCurrent = o.id === currentId;
+        return (
+          <div
+            key={o.id}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: '10px 12px',
+              border: `1px solid ${isCurrent ? ds.brand : ds.borderCard}`,
+              borderRadius: 10,
+              background: ds.bgCard,
+            }}
+          >
+            <OrgTile org={o} size={36} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {o.name}
+              </div>
+              <div style={{ fontSize: 12, color: o.can_access ? ds.textMuted : ds.warningText }}>
+                {o.role === 'owner' ? 'Propietario' : o.role === 'admin' ? 'Administrador' : 'Miembro'}
+                {' · '}
+                {o.can_access ? (o.status === 'trial' ? 'En prueba' : 'Plan activo') : 'Sin plan activo'}
+              </div>
+            </div>
+            {isCurrent ? (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: ds.brand }}>
+                <IconCheck size={14} /> Abierta
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={busyId != null}
+                onClick={async () => {
+                  setBusyId(o.id);
+                  setError(null);
+                  const err = await switchTo(o.id);
+                  if (err) {
+                    setError(err);
+                    setBusyId(null);
+                  }
+                }}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: `1px solid ${ds.borderCard}`,
+                  background: ds.bgCard,
+                  color: ds.textPrimary,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {busyId === o.id ? 'Abriendo…' : 'Entrar'}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {error ? <p style={{ margin: 0, fontSize: 13, color: ds.dangerText }}>{error}</p> : null}
+      <div>
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '9px 14px',
+            borderRadius: 8,
+            border: 'none',
+            background: ds.brand,
+            color: ds.textOnBrand,
+            fontSize: 13,
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          <IconPlus size={16} /> Crear otra empresa
+        </button>
+      </div>
+      {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
+    </div>
+  );
+}
+
+/** Ventana para crear una empresa nueva con su nombre y su logo. */
+export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [logo, setLogo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) {
+      setError('Usa una imagen PNG, JPG, WebP o SVG.');
+      return;
+    }
+    try {
+      setLogo(await resizeLogoFile(file));
+      setError(null);
+    } catch {
+      setError('No se pudo leer la imagen.');
+    }
+  };
+
+  const submit = async () => {
+    const n = name.trim();
+    if (n.length < 2) {
+      setError('Escribe el nombre de la empresa (mínimo 2 letras).');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await apiFetch('/api/organizations', {
+        method: 'POST',
+        body: JSON.stringify({ name: n, logo_data_url: logo }),
+      });
+      const j = (await r.json().catch(() => ({}))) as SessionWithToken;
+      if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo crear la empresa');
+      // La empresa nueva empieza sin plan: Inicio muestra el aviso para activar sus 3 días gratis.
+      enterOrganization(j, '/inicio');
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const label: CSSProperties = { fontSize: 13, fontWeight: 600, color: ds.textPrimary };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="kovo-create-org-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1000,
+        background: 'rgba(15, 23, 42, 0.45)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 420,
+          background: ds.bgCard,
+          borderRadius: 14,
+          border: `1px solid ${ds.borderCard}`,
+          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
+          padding: 22,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+          fontFamily: ds.font,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div>
+            <h2 id="kovo-create-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
+              Crear otra empresa
+            </h2>
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
+              Tendrá su propio logo, sus módulos y sus integraciones. Cada empresa cuesta 20 USD/mes y empieza con 3 días
+              gratis.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={onClose}
+            disabled={busy}
+            style={{ border: 'none', background: 'transparent', color: ds.textMuted, cursor: 'pointer', padding: 4 }}
+          >
+            <IconX size={18} />
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            aria-label={logo ? 'Cambiar logo' : 'Subir logo'}
+            style={{ padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }}
+          >
+            {logo || name.trim() ? (
+              <OrgTile org={{ name: name || '?', logo_data_url: logo }} size={64} />
+            ) : (
+              <span
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 18,
+                  border: `1px dashed ${ds.textMuted}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: ds.textMuted,
+                }}
+              >
+                <IconPhoto size={22} />
+              </span>
+            )}
+          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={label}>Logo</span>
+            <span style={{ fontSize: 12, color: ds.textMuted }}>PNG, JPG o WebP. Mejor cuadrado. Opcional.</span>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                style={{ padding: 0, border: 'none', background: 'transparent', color: ds.brand, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+              >
+                {logo ? 'Cambiar' : 'Subir logo'}
+              </button>
+              {logo ? (
+                <button
+                  type="button"
+                  onClick={() => setLogo(null)}
+                  style={{ padding: 0, border: 'none', background: 'transparent', color: ds.textMuted, fontSize: 13, cursor: 'pointer' }}
+                >
+                  Quitar
+                </button>
+              ) : null}
+            </div>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              void onFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </div>
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={label}>Nombre de la empresa</span>
+          <input
+            type="text"
+            value={name}
+            autoFocus
+            maxLength={80}
+            placeholder="Ej. Mi segunda tienda"
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void submit();
+            }}
+            style={{
+              padding: '10px 12px',
+              borderRadius: 8,
+              border: `1px solid ${ds.borderCard}`,
+              background: ds.bgCard,
+              color: ds.textPrimary,
+              fontSize: 14,
+            }}
+          />
+        </label>
+
+        {error ? <p style={{ margin: 0, fontSize: 13, color: ds.dangerText }}>{error}</p> : null}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            style={{
+              padding: '9px 14px',
+              borderRadius: 8,
+              border: `1px solid ${ds.borderCard}`,
+              background: ds.bgCard,
+              color: ds.textPrimary,
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={() => void submit()}
+            disabled={busy}
+            style={{
+              padding: '9px 16px',
+              borderRadius: 8,
+              border: 'none',
+              background: ds.brand,
+              color: ds.textOnBrand,
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: busy ? 'wait' : 'pointer',
+            }}
+          >
+            {busy ? 'Creando…' : 'Crear empresa'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

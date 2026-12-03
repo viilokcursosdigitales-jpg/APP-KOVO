@@ -58,6 +58,54 @@ export function clearApiGetCache(pathContains?: string): void {
   }
 }
 
+/** Id de la empresa activa guardada en este navegador (null si no hay sesión). */
+export function getStoredOrganizationId(): number | null {
+  try {
+    const raw = localStorage.getItem(ORG_STORAGE_KEY);
+    const id = raw ? Number((JSON.parse(raw) as { id?: unknown })?.id) : NaN;
+    return Number.isInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Clave de localStorage propia de la empresa activa: así los ajustes y cachés del navegador
+ * (porcentajes, Kips, cachés de informes…) no se mezclan al cambiar de empresa.
+ */
+export function orgScopedKey(base: string): string {
+  const id = getStoredOrganizationId();
+  return id ? `${base}::org${id}` : base;
+}
+
+/** Ajustes que antes se guardaban sin empresa: se copian una vez a la empresa que estaba abierta. */
+const LEGACY_ORG_SETTING_KEYS = [
+  'kovo_planes_ventas',
+  'kovo_estrategia_creativa_flows_v1',
+  'kovo_ganancia_admin_percent',
+  'kovo_ganancia_goal_pct',
+  'kovo_kips_confirmados_pct',
+  'kovo_kips_entregados_pct',
+  'kovo_kips_costo_producto_unit',
+  'kovo_kips_costo_envio_pedido',
+  'kovo_kips_costo_admin_pct',
+];
+const LEGACY_ORG_KEYS_MIGRATED = 'kovo_org_keys_migrated_v1';
+
+export function migrateLegacyOrgSettings(organizationId: number): void {
+  try {
+    if (localStorage.getItem(LEGACY_ORG_KEYS_MIGRATED)) return;
+    for (const base of LEGACY_ORG_SETTING_KEYS) {
+      const legacy = localStorage.getItem(base);
+      const scoped = `${base}::org${organizationId}`;
+      if (legacy != null && localStorage.getItem(scoped) == null) localStorage.setItem(scoped, legacy);
+    }
+    localStorage.setItem(LEGACY_ORG_KEYS_MIGRATED, String(organizationId));
+  } catch {
+    /* almacenamiento lleno o bloqueado: se sigue sin copiar */
+  }
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -130,4 +178,11 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 
   const payload = await inFlight;
   return responseFromPayload(payload);
+}
+
+// Al abrir la app, antes de que ninguna pantalla lea sus ajustes: copia los ajustes antiguos
+// (sin empresa) a la empresa que estaba abierta en este navegador.
+if (typeof localStorage !== 'undefined') {
+  const initialOrgId = getStoredOrganizationId();
+  if (initialOrgId) migrateLegacyOrgSettings(initialOrgId);
 }

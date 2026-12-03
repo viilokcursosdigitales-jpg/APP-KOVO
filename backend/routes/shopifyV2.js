@@ -62,9 +62,9 @@ function pickAccessTokenField(row) {
 async function isProtectedOrganization(pool, organizationId) {
   const { rows } = await pool.query(
     `SELECT 1
-     FROM users
-     WHERE organization_id = $1
-       AND lower(trim(email)) = ANY($2::text[])
+     FROM organization_members m JOIN users u ON u.id = m.user_id
+     WHERE m.organization_id = $1
+       AND lower(trim(u.email)) = ANY($2::text[])
      LIMIT 1`,
     [organizationId, PROTECTED_OWNER_EMAILS.map((email) => email.toLowerCase())],
   );

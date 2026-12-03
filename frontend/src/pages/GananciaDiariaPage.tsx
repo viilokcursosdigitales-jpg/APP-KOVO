@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from '../auth/api';
+import { apiFetch, orgScopedKey } from '../auth/api';
 import { formatYmdLocal } from '../utils/datePresets';
 import {
   clearGananciaSeriesCache,
@@ -381,14 +381,14 @@ export default function GananciaDiariaPage() {
   const [pendingMonths, setPendingMonths] = useState<string[]>([]);
   const [adminPercentInput, setAdminPercentInput] = useState(() => {
     try {
-      return localStorage.getItem('kovo_ganancia_admin_percent') || '0';
+      return localStorage.getItem(orgScopedKey('kovo_ganancia_admin_percent')) || '0';
     } catch {
       return '0';
     }
   });
   const [goalPctInput, setGoalPctInput] = useState(() => {
     try {
-      return localStorage.getItem('kovo_ganancia_goal_pct') || '20';
+      return localStorage.getItem(orgScopedKey('kovo_ganancia_goal_pct')) || '20';
     } catch {
       return '20';
     }
@@ -456,7 +456,7 @@ export default function GananciaDiariaPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('kovo_ganancia_admin_percent', adminPercentInput);
+      localStorage.setItem(orgScopedKey('kovo_ganancia_admin_percent'), adminPercentInput);
     } catch {
       /* noop */
     }
@@ -464,7 +464,7 @@ export default function GananciaDiariaPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('kovo_ganancia_goal_pct', goalPctInput);
+      localStorage.setItem(orgScopedKey('kovo_ganancia_goal_pct'), goalPctInput);
     } catch {
       /* noop */
     }

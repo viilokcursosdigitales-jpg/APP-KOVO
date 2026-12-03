@@ -1,3 +1,4 @@
+import { orgScopedKey } from '../auth/api';
 import {
   useCallback,
   useEffect,
@@ -326,7 +327,7 @@ function readFlowCatalog(): FlowCatalogV1 {
     return { version: 1, flows: [], activeFlowId: null };
   }
   try {
-    const raw = localStorage.getItem(FLOW_STORAGE_KEY);
+    const raw = localStorage.getItem(orgScopedKey(FLOW_STORAGE_KEY));
     if (!raw) return { version: 1, flows: [], activeFlowId: null };
     const parsed = JSON.parse(raw) as Partial<FlowCatalogV1>;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.flows)) {
@@ -384,7 +385,7 @@ function parseSavedFlows(raw: unknown[]): SavedFlow[] {
 function writeFlowCatalog(catalog: FlowCatalogV1) {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(FLOW_STORAGE_KEY, JSON.stringify(catalog));
+    localStorage.setItem(orgScopedKey(FLOW_STORAGE_KEY), JSON.stringify(catalog));
   } catch {
     /* quota o modo privado */
   }

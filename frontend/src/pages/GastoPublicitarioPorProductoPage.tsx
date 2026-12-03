@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '../auth/api';
+import { apiFetch, orgScopedKey } from '../auth/api';
 import { DataTable, Td, Th, tableBase } from '../design-system/DataTable';
 import { KpiCard } from '../design-system/KpiCard';
 import { PageHeader } from '../design-system/PageHeader';
@@ -377,7 +377,7 @@ export default function GastoPublicitarioPorProductoPage() {
   const [shopifyDomain, setShopifyDomain] = useState('');
   const [adminPercentInput] = useState(() => {
     try {
-      return localStorage.getItem('kovo_ganancia_admin_percent') || '0';
+      return localStorage.getItem(orgScopedKey('kovo_ganancia_admin_percent')) || '0';
     } catch {
       return '0';
     }

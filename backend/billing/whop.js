@@ -223,12 +223,14 @@ async function resolveOrganizationId(pool, m) {
     }
   }
   if (email) {
+    // Solo si el correo es dueño de una única empresa: con varias empresas no se adivina cuál pagó.
     const q = await pool.query(
-      `SELECT organization_id FROM users WHERE lower(trim(email)) = lower(trim($1)) AND organization_id IS NOT NULL
-       ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END LIMIT 1`,
+      `SELECT m.organization_id
+       FROM users u JOIN organization_members m ON m.user_id = u.id
+       WHERE lower(trim(u.email)) = lower(trim($1)) AND m.role = 'owner' AND m.is_active = true`,
       [email],
     );
-    if (q.rows[0]) return q.rows[0].organization_id;
+    if (q.rows.length === 1) return q.rows[0].organization_id;
   }
   return null;
 }

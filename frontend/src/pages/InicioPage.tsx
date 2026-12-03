@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from '../auth/api';
+import { apiFetch, orgScopedKey } from '../auth/api';
 import { ds } from '../design-system/ds';
 
 type PeriodKey = 'hoy' | 'ayer' | '7d';
@@ -204,7 +204,7 @@ export default function InicioPage() {
   const [days, setDays] = useState<SeriesDay[]>([]);
   const [adminPercentInput, setAdminPercentInput] = useState(() => {
     try {
-      return localStorage.getItem('kovo_ganancia_admin_percent') || '0';
+      return localStorage.getItem(orgScopedKey('kovo_ganancia_admin_percent')) || '0';
     } catch {
       return '0';
     }
@@ -214,7 +214,7 @@ export default function InicioPage() {
   const [ctrPrevious, setCtrPrevious] = useState<number | null>(null);
   const [utilidadCache, setUtilidadCache] = useState<InicioUtilidadCacheMap>(() => {
     try {
-      const raw = localStorage.getItem(INICIO_UTILIDAD_CACHE_KEY);
+      const raw = localStorage.getItem(orgScopedKey(INICIO_UTILIDAD_CACHE_KEY));
       if (!raw) return {};
       const parsed = JSON.parse(raw) as InicioUtilidadCacheMap;
       return parsed && typeof parsed === 'object' ? parsed : {};
@@ -227,7 +227,7 @@ export default function InicioPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('kovo_ganancia_admin_percent', adminPercentInput);
+      localStorage.setItem(orgScopedKey('kovo_ganancia_admin_percent'), adminPercentInput);
     } catch {
       /* noop */
     }
@@ -420,7 +420,7 @@ export default function InicioPage() {
         },
       };
       try {
-        localStorage.setItem(INICIO_UTILIDAD_CACHE_KEY, JSON.stringify(next));
+        localStorage.setItem(orgScopedKey(INICIO_UTILIDAD_CACHE_KEY), JSON.stringify(next));
       } catch {
         /* noop */
       }

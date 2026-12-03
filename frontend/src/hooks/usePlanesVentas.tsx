@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components --
    Provider, hook y tipos en un solo archivo para aislar persistencia (migración API/Supabase). */
+import { orgScopedKey } from '../auth/api';
 import {
   createContext,
   useCallback,
@@ -93,7 +94,7 @@ function ordenarPlanes(planes: PlanVentas[]): PlanVentas[] {
 async function persistReadAll(): Promise<PlanVentas[]> {
   await Promise.resolve();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(orgScopedKey(STORAGE_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -105,7 +106,7 @@ async function persistReadAll(): Promise<PlanVentas[]> {
 
 async function persistWriteAll(planes: PlanVentas[]): Promise<void> {
   await Promise.resolve();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(planes));
+  localStorage.setItem(orgScopedKey(STORAGE_KEY), JSON.stringify(planes));
 }
 
 export type CrearPlanOpciones = {
