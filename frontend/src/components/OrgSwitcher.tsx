@@ -104,11 +104,27 @@ export function OrgSwitcherStrip() {
     border: 'none',
     background: 'transparent',
     cursor: 'pointer',
-    borderRadius: 10,
+    borderRadius: 8,
   };
 
   return (
     <div style={{ padding: '0 14px 16px' }}>
+      <style>{`
+        .kovo-org-tile { transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease; }
+        .kovo-org-tile:hover, .kovo-org-tile:focus-visible, .kovo-org-tile[data-busy="true"] {
+          transform: translateY(-2px) scale(1.08);
+          box-shadow: 0 0 0 2px ${ds.bgApp}, 0 0 0 4px ${ds.brand};
+          outline: none;
+        }
+        .kovo-org-tile:active { transform: scale(0.94); }
+        .kovo-org-add { transition: transform 0.16s ease, border-color 0.16s ease, color 0.16s ease; }
+        .kovo-org-add:hover, .kovo-org-add:focus-visible { transform: translateY(-2px) scale(1.08); border-color: ${ds.brand} !important; color: ${ds.brand} !important; outline: none; }
+        .kovo-org-add:active { transform: scale(0.94); }
+        @media (prefers-reduced-motion: reduce) {
+          .kovo-org-tile, .kovo-org-add { transition: none; }
+          .kovo-org-tile:hover, .kovo-org-tile:focus-visible, .kovo-org-tile[data-busy="true"], .kovo-org-add:hover { transform: none; }
+        }
+      `}</style>
       <div
         style={{
           display: 'flex',
@@ -124,6 +140,8 @@ export function OrgSwitcherStrip() {
             type="button"
             title={o.can_access ? `Cambiar a ${o.name}` : `${o.name} (sin plan activo)`}
             aria-label={`Cambiar a ${o.name}`}
+            className="kovo-org-tile"
+            data-busy={busyId === o.id ? 'true' : undefined}
             disabled={busyId != null}
             onClick={async () => {
               setBusyId(o.id);
@@ -143,6 +161,7 @@ export function OrgSwitcherStrip() {
           type="button"
           title="Crear otra empresa"
           aria-label="Crear otra empresa"
+          className="kovo-org-add"
           onClick={() => setCreating(true)}
           style={{
             ...tileBtn,
@@ -317,8 +336,6 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const label: CSSProperties = { fontSize: 13, fontWeight: 600, color: ds.textPrimary };
-
   return (
     <div
       role="dialog"
@@ -338,89 +355,92 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
         padding: 16,
       }}
     >
+      <style>{`
+        .kovo-new-org-logo { transition: border-color 0.16s ease, transform 0.16s ease; }
+        .kovo-new-org-logo:hover, .kovo-new-org-logo:focus-visible { border-color: ${ds.brand} !important; color: ${ds.brand} !important; transform: scale(1.03); outline: none; }
+        .kovo-new-org-input:focus { border-color: ${ds.brand} !important; box-shadow: 0 0 0 3px ${ds.brandBg}; outline: none; }
+      `}</style>
       <div
         style={{
+          position: 'relative',
           width: '100%',
-          maxWidth: 420,
+          maxWidth: 360,
           background: ds.bgCard,
-          borderRadius: 14,
+          borderRadius: 16,
           border: `1px solid ${ds.borderCard}`,
           boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
-          padding: 22,
+          padding: '24px 24px 22px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 16,
+          alignItems: 'center',
+          gap: 18,
           fontFamily: ds.font,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-          <div>
-            <h2 id="kovo-create-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
-              Crear otra empresa
-            </h2>
-            <p style={{ margin: '6px 0 0', fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
-              Tendrá su propio logo, sus módulos y sus integraciones. Cada empresa cuesta 20 USD/mes y empieza con 3 días
-              gratis.
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Cerrar"
-            onClick={onClose}
-            disabled={busy}
-            style={{ border: 'none', background: 'transparent', color: ds.textMuted, cursor: 'pointer', padding: 4 }}
-          >
-            <IconX size={18} />
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label="Cerrar"
+          onClick={onClose}
+          disabled={busy}
+          style={{
+            position: 'absolute',
+            top: 14,
+            right: 14,
+            border: 'none',
+            background: 'transparent',
+            color: ds.textMuted,
+            cursor: 'pointer',
+            padding: 4,
+            display: 'flex',
+          }}
+        >
+          <IconX size={18} />
+        </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <h2 id="kovo-create-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
+          Crear empresa
+        </h2>
+
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
           <button
             type="button"
+            className="kovo-new-org-logo"
             onClick={() => fileRef.current?.click()}
             aria-label={logo ? 'Cambiar logo' : 'Subir logo'}
-            style={{ padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }}
+            style={{
+              padding: 0,
+              width: 84,
+              height: 84,
+              borderRadius: 20,
+              border: logo ? 'none' : `1.5px dashed ${ds.borderCard}`,
+              background: logo ? 'transparent' : ds.bgSubtle,
+              color: ds.textMuted,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+            }}
           >
-            {logo || name.trim() ? (
-              <OrgTile org={{ name: name || '?', logo_data_url: logo }} size={64} />
-            ) : (
-              <span
-                style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 18,
-                  border: `1px dashed ${ds.textMuted}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: ds.textMuted,
-                }}
-              >
-                <IconPhoto size={22} />
-              </span>
-            )}
+            {logo ? <OrgTile org={{ name: name || '?', logo_data_url: logo }} size={84} /> : <IconPhoto size={26} />}
           </button>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={label}>Logo</span>
-            <span style={{ fontSize: 12, color: ds.textMuted }}>PNG, JPG o WebP. Mejor cuadrado. Opcional.</span>
-            <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 12, fontSize: 13 }}>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              style={{ padding: 0, border: 'none', background: 'transparent', color: ds.brand, fontWeight: 600, cursor: 'pointer' }}
+            >
+              {logo ? 'Cambiar logo' : 'Subir logo'}
+            </button>
+            {logo ? (
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
-                style={{ padding: 0, border: 'none', background: 'transparent', color: ds.brand, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                onClick={() => setLogo(null)}
+                style={{ padding: 0, border: 'none', background: 'transparent', color: ds.textMuted, cursor: 'pointer' }}
               >
-                {logo ? 'Cambiar' : 'Subir logo'}
+                Quitar
               </button>
-              {logo ? (
-                <button
-                  type="button"
-                  onClick={() => setLogo(null)}
-                  style={{ padding: 0, border: 'none', background: 'transparent', color: ds.textMuted, fontSize: 13, cursor: 'pointer' }}
-                >
-                  Quitar
-                </button>
-              ) : null}
-            </div>
+            ) : null}
           </div>
           <input
             ref={fileRef}
@@ -434,67 +454,52 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
           />
         </div>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={label}>Nombre de la empresa</span>
-          <input
-            type="text"
-            value={name}
-            autoFocus
-            maxLength={80}
-            placeholder="Ej. Mi segunda tienda"
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void submit();
-            }}
-            style={{
-              padding: '10px 12px',
-              borderRadius: 8,
-              border: `1px solid ${ds.borderCard}`,
-              background: ds.bgCard,
-              color: ds.textPrimary,
-              fontSize: 14,
-            }}
-          />
-        </label>
+        <input
+          type="text"
+          className="kovo-new-org-input"
+          aria-label="Nombre de la empresa"
+          value={name}
+          autoFocus
+          maxLength={80}
+          placeholder="Nombre de la empresa"
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void submit();
+          }}
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            padding: '11px 14px',
+            borderRadius: 10,
+            border: `1px solid ${ds.borderCard}`,
+            background: ds.bgCard,
+            color: ds.textPrimary,
+            fontSize: 14,
+            textAlign: 'center',
+            transition: 'border-color 0.16s ease, box-shadow 0.16s ease',
+          }}
+        />
 
-        {error ? <p style={{ margin: 0, fontSize: 13, color: ds.dangerText }}>{error}</p> : null}
+        {error ? <p style={{ margin: '-6px 0 0', fontSize: 13, color: ds.dangerText, textAlign: 'center' }}>{error}</p> : null}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            style={{
-              padding: '9px 14px',
-              borderRadius: 8,
-              border: `1px solid ${ds.borderCard}`,
-              background: ds.bgCard,
-              color: ds.textPrimary,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={busy}
-            style={{
-              padding: '9px 16px',
-              borderRadius: 8,
-              border: 'none',
-              background: ds.brand,
-              color: ds.textOnBrand,
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: busy ? 'wait' : 'pointer',
-            }}
-          >
-            {busy ? 'Creando…' : 'Crear empresa'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => void submit()}
+          disabled={busy}
+          style={{
+            width: '100%',
+            padding: '11px 16px',
+            borderRadius: 10,
+            border: 'none',
+            background: ds.brand,
+            color: ds.textOnBrand,
+            fontSize: 14,
+            fontWeight: 700,
+            cursor: busy ? 'wait' : 'pointer',
+          }}
+        >
+          {busy ? 'Creando…' : 'Crear empresa'}
+        </button>
       </div>
     </div>
   );
