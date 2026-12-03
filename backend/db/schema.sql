@@ -481,3 +481,8 @@ CREATE TABLE IF NOT EXISTS organization_members (
   PRIMARY KEY (user_id, organization_id)
 );
 CREATE INDEX IF NOT EXISTS idx_organization_members_org ON organization_members (organization_id);
+
+-- Empresa eliminada por su propietario (se oculta; los datos no se borran)
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_reason TEXT;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_by INTEGER;

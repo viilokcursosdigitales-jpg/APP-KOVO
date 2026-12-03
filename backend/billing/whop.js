@@ -436,4 +436,5 @@ module.exports = {
   createCheckoutUrl,
   verifyWebhook,
   applyWhopEvent,
+  cancelWhopMembership,
 };

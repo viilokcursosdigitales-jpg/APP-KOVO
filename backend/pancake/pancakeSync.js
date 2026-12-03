@@ -331,7 +331,11 @@ async function syncOrganization(pool, organizationId, opts = {}) {
 }
 
 async function syncAllOrganizations(pool) {
-  const q = await pool.query('SELECT organization_id FROM pancake_connections');
+  const q = await pool.query(
+    `SELECT pc.organization_id FROM pancake_connections pc
+     JOIN organizations o ON o.id = pc.organization_id
+     WHERE o.deleted_at IS NULL`,
+  );
   for (const row of q.rows) {
     try {
       const r = await syncOrganization(pool, row.organization_id);

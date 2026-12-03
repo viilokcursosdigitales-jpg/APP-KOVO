@@ -2476,7 +2476,7 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
       `SELECT o.id, o.name, o.logo_data_url, m.role
        FROM organization_members m
        JOIN organizations o ON o.id = m.organization_id
-       WHERE m.user_id = $1 AND m.is_active = true
+       WHERE m.user_id = $1 AND m.is_active = true AND o.deleted_at IS NULL
        ORDER BY m.created_at ASC, o.id ASC`,
       [req.user.userId],
     );
@@ -2568,6 +2568,104 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
   } catch (e) {
     console.error('[organizations create]', e);
     return res.status(500).json({ error: 'No se pudo crear la empresa' });
+  }
+});
+
+/**
+ * Elimina una empresa (solo su propietario, con motivo de mínimo 5 caracteres).
+ * La empresa se oculta y se desconectan sus integraciones; los datos no se borran.
+ * Su suscripción de Whop se cancela al final del periodo pagado.
+ */
+app.delete('/api/organizations/:id', verifyToken, async (req, res) => {
+  try {
+    const orgId = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(orgId) || orgId <= 0) {
+      return res.status(400).json({ error: 'Empresa no válida' });
+    }
+    const reason = String(req.body?.reason || '').trim();
+    if (reason.length < 5) {
+      return res.status(400).json({ error: 'Escribe el motivo (mínimo 5 caracteres).' });
+    }
+    const membership = await getMembership(req.user.userId, orgId);
+    if (!membership || !membership.is_active || membership.role !== 'owner') {
+      return res.status(403).json({ error: 'Solo el propietario puede eliminar la empresa' });
+    }
+    const org = (
+      await pool.query('SELECT id, deleted_at, whop_membership_id, whop_status FROM organizations WHERE id = $1', [orgId])
+    ).rows[0];
+    if (!org || org.deleted_at) {
+      return res.status(404).json({ error: 'La empresa no existe' });
+    }
+    const otherOrg = (
+      await pool.query(
+        `SELECT m.organization_id, m.role FROM organization_members m
+         JOIN organizations o ON o.id = m.organization_id
+         WHERE m.user_id = $1 AND m.organization_id <> $2 AND m.is_active = true AND o.deleted_at IS NULL
+         ORDER BY m.created_at ASC LIMIT 1`,
+        [req.user.userId, orgId],
+      )
+    ).rows[0];
+    if (!otherOrg) {
+      return res.status(400).json({ error: 'No puedes eliminar tu única empresa. Crea otra antes.' });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE organizations
+         SET deleted_at = now(), deleted_reason = $2, deleted_by = $3, shopify_shop_domain = NULL
+         WHERE id = $1`,
+        [orgId, reason.slice(0, 1000), req.user.userId],
+      );
+      await client.query(
+        `UPDATE shopify_connections SET status = 'disconnected', updated_at = now() WHERE organization_id = $1`,
+        [orgId],
+      );
+      await client.query(`UPDATE meta_connections SET status = 'disconnected' WHERE organization_id = $1`, [orgId]);
+      await client.query(`DELETE FROM invitations WHERE organization_id = $1 AND accepted_at IS NULL`, [orgId]);
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    // Saca a todos los miembros (pasan a otra empresa suya o su cuenta queda inactiva, como al quitar un miembro)
+    const members = (
+      await pool.query(`SELECT user_id FROM organization_members WHERE organization_id = $1 AND is_active = true`, [orgId])
+    ).rows;
+    for (const m of members) {
+      await removeMemberFromOrganization(m.user_id, orgId);
+    }
+
+    if (org.whop_membership_id) {
+      // En prueba se cancela ya (no se cobra); con plan pagado, al final del periodo pagado
+      const cancelMode = String(org.whop_status || '').toLowerCase() === 'trialing' ? 'immediate' : 'at_period_end';
+      whopBilling
+        .cancelWhopMembership(org.whop_membership_id, cancelMode)
+        .then((r) => {
+          if (!r.ok) console.error(`[organizations delete] no se pudo cancelar Whop ${org.whop_membership_id} (HTTP ${r.status}); cancélala a mano`);
+        })
+        .catch((e) => console.error('[organizations delete] Whop:', e.message));
+    }
+    console.log(`[organizations delete] empresa ${orgId} eliminada por usuario ${req.user.userId}`);
+
+    // Si borró la empresa abierta, entra en otra de sus empresas
+    if (orgId === req.organizationId) {
+      await pool.query('UPDATE users SET organization_id = $1, role = $2 WHERE id = $3', [
+        otherOrg.organization_id,
+        otherOrg.role,
+        req.user.userId,
+      ]);
+      const session = await buildSessionPayload(req.user.userId, otherOrg.organization_id);
+      return res.json({ ok: true, token: issueToken(req.user.userId, otherOrg.organization_id), ...session });
+    }
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[organizations delete]', e);
+    return res.status(500).json({ error: 'No se pudo eliminar la empresa' });
   }
 });
 

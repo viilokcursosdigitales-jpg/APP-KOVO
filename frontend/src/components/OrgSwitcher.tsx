@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { IconCheck, IconPhoto, IconPlus, IconX } from '@tabler/icons-react';
+import { IconCheck, IconPhoto, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { apiFetch, clearApiGetCache, TOKEN_KEY } from '../auth/api';
 import { firstAllowedPath } from '../appModules';
 import { ds } from '../design-system/ds';
@@ -90,6 +90,8 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
   );
 }
 
+const MAX_VISIBLE_ORGS = 3;
+
 /** Fila de empresas bajo el logo del menú lateral (como Whop): pulsar una cambia de empresa; «+» crea otra. */
 export function OrgSwitcherStrip() {
   const { orgs, currentId } = useMyOrganizations();
@@ -97,7 +99,39 @@ export function OrgSwitcherStrip() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [open, setOpen] = useState(false);
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // Se muestran hasta 3 empresas; el resto, en el cuadro desplegable (como Whop)
   const others = (orgs || []).filter((o) => o.id !== currentId);
+  const visible = others.slice(0, MAX_VISIBLE_ORGS);
+  const hidden = others.slice(MAX_VISIBLE_ORGS);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e: MouseEvent) => {
+      if (stripRef.current && !stripRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const pick = async (orgId: number) => {
+    setBusyId(orgId);
+    setError(null);
+    const err = await switchTo(orgId);
+    if (err) {
+      setError(err);
+      setBusyId(null);
+    }
+  };
 
   const tileBtn: CSSProperties = {
     padding: 0,
@@ -120,21 +154,28 @@ export function OrgSwitcherStrip() {
         .kovo-org-add { transition: transform 0.16s ease, border-color 0.16s ease, color 0.16s ease; }
         .kovo-org-add:hover, .kovo-org-add:focus-visible { transform: translateY(-2px) scale(1.08); border-color: ${ds.brand} !important; color: ${ds.brand} !important; outline: none; }
         .kovo-org-add:active { transform: scale(0.94); }
+        .kovo-org-pop-item:hover .kovo-org-tile, .kovo-org-pop-item:focus-visible .kovo-org-tile {
+          transform: translateY(-2px) scale(1.06);
+          box-shadow: 0 0 0 2px ${ds.bgCard}, 0 0 0 4px ${ds.brand};
+        }
+        .kovo-org-pop-item:focus-visible { outline: none; }
         @media (prefers-reduced-motion: reduce) {
           .kovo-org-tile, .kovo-org-add { transition: none; }
           .kovo-org-tile:hover, .kovo-org-tile:focus-visible, .kovo-org-tile[data-busy="true"], .kovo-org-add:hover { transform: none; }
         }
       `}</style>
       <div
+        ref={stripRef}
         style={{
+          position: 'relative',
           display: 'flex',
           flexWrap: 'wrap',
-          gap: 8,
+          gap: 6,
           justifyContent: 'center',
         }}
         aria-label="Tus empresas"
       >
-        {others.map((o) => (
+        {visible.map((o) => (
           <button
             key={o.id}
             type="button"
@@ -143,20 +184,35 @@ export function OrgSwitcherStrip() {
             className="kovo-org-tile"
             data-busy={busyId === o.id ? 'true' : undefined}
             disabled={busyId != null}
-            onClick={async () => {
-              setBusyId(o.id);
-              setError(null);
-              const err = await switchTo(o.id);
-              if (err) {
-                setError(err);
-                setBusyId(null);
-              }
-            }}
+            onClick={() => void pick(o.id)}
             style={{ ...tileBtn, opacity: busyId != null && busyId !== o.id ? 0.5 : o.can_access ? 1 : 0.6 }}
           >
             <OrgTile org={o} size={32} />
           </button>
         ))}
+        {hidden.length > 0 ? (
+          <button
+            type="button"
+            title="Ver todas tus empresas"
+            aria-label={`Ver todas tus empresas (${hidden.length} más)`}
+            aria-expanded={open}
+            className="kovo-org-tile"
+            data-busy={open ? 'true' : undefined}
+            onClick={() => setOpen((v) => !v)}
+            style={{
+              ...tileBtn,
+              width: 32,
+              height: 32,
+              background: ds.bgSubtle,
+              border: `1px solid ${ds.borderCard}`,
+              color: ds.textSecondary,
+              fontSize: 12,
+              fontWeight: 700,
+            }}
+          >
+            +{hidden.length}
+          </button>
+        ) : null}
         <button
           type="button"
           title="Crear otra empresa"
@@ -176,6 +232,103 @@ export function OrgSwitcherStrip() {
         >
           <IconPlus size={16} />
         </button>
+
+        {open ? (
+          <div
+            role="dialog"
+            aria-label="Todas tus empresas"
+            style={{
+              position: 'absolute',
+              top: 'calc(100% + 10px)',
+              left: -4,
+              zIndex: 60,
+              width: 300,
+              maxHeight: 380,
+              overflowY: 'auto',
+              background: ds.bgCard,
+              border: `1px solid ${ds.borderCard}`,
+              borderRadius: 16,
+              boxShadow: '0 16px 40px rgba(15, 23, 42, 0.18)',
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+              {(orgs || []).map((o) => {
+                const isCurrent = o.id === currentId;
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    aria-label={isCurrent ? `${o.name} (abierta)` : `Cambiar a ${o.name}`}
+                    aria-current={isCurrent ? 'true' : undefined}
+                    disabled={busyId != null}
+                    onClick={() => {
+                      if (isCurrent) setOpen(false);
+                      else void pick(o.id);
+                    }}
+                    className="kovo-org-pop-item"
+                    style={{
+                      padding: '6px 2px',
+                      border: 'none',
+                      background: 'transparent',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 6,
+                      opacity: o.can_access ? 1 : 0.6,
+                      minWidth: 0,
+                    }}
+                  >
+                    <span className="kovo-org-tile" data-busy={isCurrent || busyId === o.id ? 'true' : undefined} style={{ borderRadius: 13, display: 'flex' }}>
+                      <OrgTile org={o} size={52} />
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: isCurrent ? 700 : 500,
+                        color: ds.textPrimary,
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {o.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setCreating(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: 'none',
+                background: ds.bgSubtle,
+                color: ds.textPrimary,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <IconPlus size={16} /> Crear empresa
+            </button>
+          </div>
+        ) : null}
       </div>
       {error ? <p style={{ margin: '8px 0 0', fontSize: 12, color: ds.dangerText, textAlign: 'center' }}>{error}</p> : null}
       {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
@@ -187,6 +340,7 @@ export function OrgSwitcherStrip() {
 export function MyOrganizationsSection() {
   const { orgs, currentId } = useMyOrganizations();
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<OrgItem | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -253,6 +407,27 @@ export function MyOrganizationsSection() {
                 {busyId === o.id ? 'Abriendo…' : 'Entrar'}
               </button>
             )}
+            {o.role === 'owner' && (orgs || []).length > 1 ? (
+              <button
+                type="button"
+                title={`Eliminar ${o.name}`}
+                aria-label={`Eliminar ${o.name}`}
+                disabled={busyId != null}
+                onClick={() => setDeleting(o)}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: 8,
+                  border: `1px solid ${ds.borderCard}`,
+                  background: ds.bgCard,
+                  color: ds.dangerText,
+                  display: 'flex',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <IconTrash size={16} />
+              </button>
+            ) : null}
           </div>
         );
       })}
@@ -279,6 +454,156 @@ export function MyOrganizationsSection() {
         </button>
       </div>
       {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
+      {deleting ? (
+        <DeleteOrganizationModal org={deleting} onClose={() => setDeleting(null)} />
+      ) : null}
+    </div>
+  );
+}
+
+/** Ventana para eliminar una empresa: pide el motivo (mínimo 5 caracteres) antes de eliminar. */
+function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () => void }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const submit = async () => {
+    if (reason.trim().length < 5) {
+      setError('Escribe el motivo con al menos 5 caracteres para poder eliminar la empresa.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await apiFetch(`/api/organizations/${org.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const j = (await r.json().catch(() => ({}))) as SessionWithToken & { ok?: boolean };
+      if (!r.ok) throw new Error(j.error || 'No se pudo eliminar la empresa');
+      if (j.token) {
+        // Se eliminó la empresa abierta: entra en otra de tus empresas
+        enterOrganization(j as SessionWithToken, '/inicio');
+        return;
+      }
+      window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT));
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="kovo-delete-org-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1000,
+        background: 'rgba(15, 23, 42, 0.45)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <div
+        style={{
+          position: 'relative',
+          width: '100%',
+          maxWidth: 380,
+          background: ds.bgCard,
+          borderRadius: 16,
+          border: `1px solid ${ds.borderCard}`,
+          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
+          padding: '24px 24px 22px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 14,
+          fontFamily: ds.font,
+          textAlign: 'center',
+        }}
+      >
+        <button
+          type="button"
+          aria-label="Cerrar"
+          onClick={onClose}
+          disabled={busy}
+          style={{ position: 'absolute', top: 14, right: 14, border: 'none', background: 'transparent', color: ds.textMuted, cursor: 'pointer', padding: 4, display: 'flex' }}
+        >
+          <IconX size={18} />
+        </button>
+        <OrgTile org={org} size={56} />
+        <h2 id="kovo-delete-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
+          Eliminar {org.name}
+        </h2>
+        <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
+          La empresa dejará de aparecer en tu cuenta y se desconectarán sus integraciones. Si tiene un plan en Whop, se
+          cancela.
+        </p>
+        <textarea
+          value={reason}
+          autoFocus
+          rows={3}
+          maxLength={500}
+          aria-label="Motivo para eliminar la empresa"
+          placeholder="¿Por qué eliminas esta empresa?"
+          onChange={(e) => {
+            setReason(e.target.value);
+            if (error && e.target.value.trim().length >= 5) setError(null);
+          }}
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: `1px solid ${error ? ds.dangerText : ds.borderCard}`,
+            background: ds.bgCard,
+            color: ds.textPrimary,
+            fontSize: 14,
+            fontFamily: ds.font,
+            resize: 'vertical',
+          }}
+        />
+        {error ? (
+          <p role="alert" style={{ margin: '-4px 0 0', fontSize: 13, color: ds.dangerText, background: ds.dangerBg, padding: '8px 10px', borderRadius: 8, width: '100%', boxSizing: 'border-box' }}>
+            {error}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => void submit()}
+          disabled={busy}
+          style={{
+            width: '100%',
+            padding: '11px 16px',
+            borderRadius: 10,
+            border: 'none',
+            background: '#dc2626',
+            color: '#ffffff',
+            fontSize: 14,
+            fontWeight: 700,
+            cursor: busy ? 'wait' : 'pointer',
+          }}
+        >
+          {busy ? 'Eliminando…' : 'Eliminar empresa'}
+        </button>
+      </div>
     </div>
   );
 }
