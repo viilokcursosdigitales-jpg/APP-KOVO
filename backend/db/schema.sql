@@ -502,3 +502,57 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery_hashes TEXT[];
 -- Zona horaria del usuario (IANA). timezone_auto = la toma del dispositivo al entrar
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone VARCHAR(64);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone_auto BOOLEAN NOT NULL DEFAULT true;
+
+-- Dropi (MCP oficial, OAuth por empresa, solo lectura): pedidos para el Reporte Dropi sin subir el Excel
+CREATE TABLE IF NOT EXISTS dropi_oauth_clients (
+  redirect_uri TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS dropi_oauth_states (
+  state TEXT PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  user_id INTEGER,
+  code_verifier TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dropi_connections (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  client_id TEXT NOT NULL,
+  access_token_enc TEXT NOT NULL,
+  refresh_token_enc TEXT,
+  token_expires_at TIMESTAMPTZ,
+  scope TEXT,
+  connected_by INTEGER,
+  status VARCHAR(20) NOT NULL DEFAULT 'connected',
+  last_error TEXT,
+  last_sync_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS dropi_orders (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  order_id TEXT NOT NULL,
+  status TEXT,
+  customer_name TEXT,
+  customer_phone TEXT,
+  city TEXT,
+  total DOUBLE PRECISION NOT NULL DEFAULT 0,
+  currency VARCHAR(16),
+  payment_method TEXT,
+  carrier TEXT,
+  rate_type TEXT,
+  tracking_code TEXT,
+  order_created_at TIMESTAMP,
+  order_updated_at TIMESTAMPTZ,
+  items JSONB,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, order_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_dropi_orders_org_created ON dropi_orders (organization_id, order_created_at DESC);

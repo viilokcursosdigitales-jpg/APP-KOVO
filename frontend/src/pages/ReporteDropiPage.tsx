@@ -17,12 +17,37 @@ import { colorForCarrierIndex, colorForStatus, marginBarColor } from './reporteD
 import {
   aggregateDropiOrders,
   computeDropiReportKpis,
+  dropiRowFromApi,
   dropiStatusExcludedFromGuiaYVentas,
   ordersWithGuia,
   readDropiExcel,
+  type DropiApiRow,
   type DropiRow,
 } from '../utils/dropiExcel';
 import { formatOrgMoneyShort } from '../utils/orgCurrency';
+import { apiFetch, clearApiGetCache } from '../auth/api';
+
+export type DropiConnection = {
+  connected: boolean;
+  syncing?: boolean;
+  status?: string;
+  last_error?: string | null;
+  last_sync_at?: string | null;
+  counts?: { orders: number; orders_without_items: number } | null;
+};
+
+/** Origen de los datos del reporte: Excel subido a mano o pedidos sincronizados desde Dropi. */
+export type DropiSourceInfo = {
+  source: 'excel' | 'dropi';
+  connection: DropiConnection | null;
+  connecting: boolean;
+  syncing: boolean;
+  notice: string | null;
+  onConnect: () => void;
+  onSync: () => void;
+  onUseDropi: () => void;
+  onDisconnect: () => void;
+};
 
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement);
 
@@ -159,6 +184,131 @@ export default function ReporteDropiPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   const productMenuRef = useRef<HTMLDivElement>(null);
+
+  /* ---------- Dropi conectado (MCP) ---------- */
+  const [source, setSource] = useState<'excel' | 'dropi'>('excel');
+  const [dropiConn, setDropiConn] = useState<DropiConnection | null>(null);
+  const [dropiConnecting, setDropiConnecting] = useState(false);
+  const [dropiNotice, setDropiNotice] = useState<string | null>(null);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+
+  const fetchDropiConnection = useCallback(async (): Promise<DropiConnection | null> => {
+    clearApiGetCache('/api/dropi');
+    const r = await apiFetch('/api/dropi/connection');
+    if (!r.ok) return null;
+    const j = (await r.json()) as DropiConnection;
+    setDropiConn(j);
+    return j;
+  }, []);
+
+  const loadDropiRows = useCallback(async () => {
+    clearApiGetCache('/api/dropi');
+    const r = await apiFetch('/api/dropi/rows');
+    const j = (await r.json().catch(() => ({}))) as { rows?: DropiApiRow[]; error?: string };
+    if (!r.ok || !Array.isArray(j.rows)) {
+      setError(j.error || 'No se pudieron leer los pedidos de Dropi.');
+      return;
+    }
+    if (sourceRef.current !== 'dropi') return;
+    setRawRows(j.rows.map(dropiRowFromApi));
+    setFileName('');
+  }, []);
+
+  /** Mientras el backend sincroniza, recarga el estado y las filas cada 5 s. */
+  const pollUntilSynced = useCallback(async () => {
+    for (let i = 0; i < 120; i++) {
+      const c = await fetchDropiConnection();
+      if (sourceRef.current === 'dropi') await loadDropiRows();
+      if (!c || !c.syncing) return c;
+      await new Promise((res) => setTimeout(res, 5000));
+    }
+    return null;
+  }, [fetchDropiConnection, loadDropiRows]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const flag = params.get('dropi');
+    if (flag) {
+      setDropiNotice(
+        flag === 'conectado'
+          ? 'Dropi conectado. Estamos trayendo tus pedidos; la primera vez tarda unos minutos.'
+          : params.get('dropi_msg') || 'No se pudo conectar Dropi.',
+      );
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    void (async () => {
+      const c = await fetchDropiConnection().catch(() => null);
+      if (c?.connected) {
+        setSource('dropi');
+        sourceRef.current = 'dropi';
+        await loadDropiRows();
+        if (c.syncing) void pollUntilSynced();
+      }
+    })();
+  }, [fetchDropiConnection, loadDropiRows, pollUntilSynced]);
+
+  const connectDropi = useCallback(async () => {
+    setDropiConnecting(true);
+    try {
+      const r = await apiFetch('/api/dropi/connect', { method: 'POST' });
+      const j = (await r.json().catch(() => ({}))) as { authUrl?: string; error?: string };
+      if (!r.ok || !j.authUrl) {
+        setDropiNotice(j.error || 'No se pudo iniciar la conexión con Dropi.');
+        return;
+      }
+      window.location.href = j.authUrl;
+    } catch {
+      setDropiNotice('Error de red. Inténtalo de nuevo.');
+    } finally {
+      setDropiConnecting(false);
+    }
+  }, []);
+
+  const syncDropi = useCallback(async () => {
+    const r = await apiFetch('/api/dropi/sync', { method: 'POST' });
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    if (!r.ok) {
+      setDropiNotice(j.error || 'No se pudo sincronizar con Dropi.');
+      return;
+    }
+    setDropiNotice(null);
+    setDropiConn((c) => (c ? { ...c, syncing: true } : c));
+    const c = await pollUntilSynced();
+    if (c?.status && c.status !== 'connected' && c.last_error) setDropiNotice(c.last_error);
+  }, [pollUntilSynced]);
+
+  const useDropiSource = useCallback(() => {
+    setSource('dropi');
+    sourceRef.current = 'dropi';
+    setSelectedProducts([]);
+    void loadDropiRows();
+  }, [loadDropiRows]);
+
+  const disconnectDropi = useCallback(async () => {
+    if (!window.confirm('¿Desconectar Dropi de esta empresa? Los pedidos ya guardados se borran de Kovo.')) return;
+    const r = await apiFetch('/api/dropi/connection?purge=1', { method: 'DELETE' });
+    if (!r.ok) {
+      setDropiNotice('No se pudo desconectar Dropi.');
+      return;
+    }
+    setDropiConn({ connected: false });
+    setSource('excel');
+    sourceRef.current = 'excel';
+    setRawRows([]);
+  }, []);
+
+  const dropiInfo: DropiSourceInfo = {
+    source,
+    connection: dropiConn,
+    connecting: dropiConnecting,
+    syncing: Boolean(dropiConn?.syncing),
+    notice: dropiNotice,
+    onConnect: () => void connectDropi(),
+    onSync: () => void syncDropi(),
+    onUseDropi: useDropiSource,
+    onDisconnect: () => void disconnectDropi(),
+  };
 
   const productOptions = useMemo(() => {
     const s = new Set<string>();
@@ -493,6 +643,8 @@ export default function ReporteDropiPage() {
       try {
         const buf = reader.result as ArrayBuffer;
         const rows = readDropiExcel(buf);
+        setSource('excel');
+        sourceRef.current = 'excel';
         setRawRows(rows);
         setFileName(f.name);
         setSelectedProducts([]);
@@ -584,6 +736,7 @@ export default function ReporteDropiPage() {
   if (!hasData) {
     return (
       <ReporteDropiEmptyState
+        dropi={dropiInfo}
         error={error}
         isDragActive={isDragActive}
         fileRef={fileRef}
@@ -598,6 +751,7 @@ export default function ReporteDropiPage() {
 
   return (
     <ReporteDropiDashboardView
+      dropi={dropiInfo}
       exportRef={exportRef}
       fileRef={fileRef}
       productMenuRef={productMenuRef}

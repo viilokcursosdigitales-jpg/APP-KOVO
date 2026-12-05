@@ -36,6 +36,96 @@ import {
   colorForStatus,
 } from './reporteDropiUi';
 import { getOrgCurrency, getOrgLocale } from '../../utils/orgCurrency';
+import type { DropiSourceInfo } from '../ReporteDropiPage';
+
+/** Barra de la conexión con Dropi: estado, sincronizar, cambiar a datos de Dropi, desconectar. */
+export function DropiSourceBar({ dropi }: { dropi: DropiSourceInfo }) {
+  const c = dropi.connection;
+  const btn: CSSProperties = {
+    padding: '8px 14px',
+    borderRadius: 10,
+    border: `1px solid ${ds.borderCard}`,
+    background: ds.bgCard,
+    color: ds.textPrimary,
+    fontWeight: 700,
+    fontSize: 12,
+    cursor: 'pointer',
+  };
+  const notice = dropi.notice ? (
+    <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: ds.infoBg, color: ds.infoText, fontSize: 13 }}>
+      {dropi.notice}
+    </div>
+  ) : null;
+
+  if (!c || !c.connected) {
+    return (
+      <div style={{ ...dashboardCard, padding: '14px 18px', marginBottom: sectionGap }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ fontSize: 13, color: ds.textSecondary }}>
+            <strong style={{ color: ds.textPrimary }}>Conecta tu cuenta de Dropi</strong> y el reporte se actualiza solo, sin
+            exportar el Excel.
+          </div>
+          <button type="button" onClick={dropi.onConnect} disabled={dropi.connecting} style={{ ...btn, background: ds.brand, color: '#fff', border: 'none' }}>
+            {dropi.connecting ? 'Abriendo Dropi…' : 'Conectar Dropi'}
+          </button>
+        </div>
+        {notice}
+      </div>
+    );
+  }
+
+  const needsReauth = c.status === 'reauth';
+  const last = c.last_sync_at ? new Date(c.last_sync_at).toLocaleString(getOrgLocale()) : 'todavía no';
+  const pendingItems = c.counts?.orders_without_items ?? 0;
+  return (
+    <div style={{ ...dashboardCard, padding: '14px 18px', marginBottom: sectionGap }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
+          <strong style={{ color: ds.textPrimary }}>Dropi conectado</strong>
+          {' · '}
+          {dropi.syncing
+            ? 'sincronizando…'
+            : `${(c.counts?.orders ?? 0).toLocaleString(getOrgLocale())} pedidos · última sincronización: ${last}`}
+          {pendingItems > 0 && !dropi.syncing ? ` · ${pendingItems.toLocaleString(getOrgLocale())} pedidos sin productos todavía` : ''}
+          {dropi.source === 'excel' ? ' · ahora ves el Excel cargado' : ''}
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {needsReauth ? (
+            <button type="button" onClick={dropi.onConnect} style={{ ...btn, background: ds.brand, color: '#fff', border: 'none' }}>
+              Volver a conectar
+            </button>
+          ) : (
+            <button type="button" onClick={dropi.onSync} disabled={dropi.syncing} style={btn}>
+              <RotateCcw size={13} style={{ verticalAlign: '-2px', marginRight: 6 }} />
+              {dropi.syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
+            </button>
+          )}
+          {dropi.source === 'excel' ? (
+            <button type="button" onClick={dropi.onUseDropi} style={btn}>
+              Ver datos de Dropi
+            </button>
+          ) : null}
+          <button type="button" onClick={dropi.onDisconnect} style={{ ...btn, color: ds.dangerText }}>
+            Desconectar
+          </button>
+        </div>
+      </div>
+      {c.status !== 'connected' && c.last_error ? (
+        <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: ds.warningBg, color: ds.warningText, fontSize: 13 }}>
+          {c.last_error}
+        </div>
+      ) : null}
+      {dropi.source === 'dropi' ? (
+        <div style={{ marginTop: 10, fontSize: 12, color: ds.textMuted, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+          <Info size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+          Dropi no entrega por conexión la ganancia, el flete ni el costo del producto: esas cifras salen en 0. Para verlas, carga
+          el Excel de Dropi.
+        </div>
+      ) : null}
+      {notice}
+    </div>
+  );
+}
 
 export type DropiKpiView = {
   totalPedidos: number;
@@ -98,6 +188,7 @@ export type EstadoResultadosEntregados = {
 };
 
 type Props = {
+  dropi: DropiSourceInfo;
   exportRef: RefObject<HTMLDivElement | null>;
   fileRef: RefObject<HTMLInputElement | null>;
   productMenuRef: RefObject<HTMLDivElement | null>;
@@ -347,6 +438,7 @@ function DataTable({
 }
 
 export function ReporteDropiEmptyState({
+  dropi,
   error,
   isDragActive,
   fileRef,
@@ -356,6 +448,7 @@ export function ReporteDropiEmptyState({
   onDrop,
   onPickFile,
 }: {
+  dropi: DropiSourceInfo;
   error: string | null;
   isDragActive: boolean;
   fileRef: RefObject<HTMLInputElement | null>;
@@ -374,6 +467,7 @@ export function ReporteDropiEmptyState({
           Procesamiento local: el archivo no se envía al servidor.
         </p>
       </header>
+      <DropiSourceBar dropi={dropi} />
       {error ? (
         <div style={{ marginBottom: 16, padding: 14, borderRadius: 12, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>
           {error}
@@ -419,6 +513,7 @@ const primaryBtn: CSSProperties = {
 
 export default function ReporteDropiDashboardView(props: Props) {
   const {
+    dropi,
     exportRef,
     fileRef,
     productMenuRef,
@@ -517,7 +612,9 @@ export default function ReporteDropiDashboardView(props: Props) {
             Reporte Dropi
           </h1>
           <p style={{ margin: '6px 0 0', fontSize: 13, color: ds.textSecondary }}>
-            Procesamiento local: el archivo no se envía al servidor.
+            {dropi.source === 'dropi'
+              ? 'Datos de tu cuenta de Dropi: se actualizan solos cada hora.'
+              : 'Procesamiento local: el archivo no se envía al servidor.'}
           </p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
@@ -559,6 +656,7 @@ export default function ReporteDropiDashboardView(props: Props) {
           Suelta el archivo .xlsx para reemplazar el reporte
         </div>
       ) : null}
+      <DropiSourceBar dropi={dropi} />
       {error ? (
         <div style={{ marginBottom: 16, padding: 14, borderRadius: 12, background: ds.warningBg, color: ds.warningText, fontSize: 13 }}>
           {error}

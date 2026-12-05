@@ -100,8 +100,10 @@ const {
 const shopifyComplianceRoutes = require('./routes/shopify-compliance');
 const createShopifyV2Router = require('./routes/shopifyV2');
 const createPancakeRouter = require('./routes/pancake');
+const createDropiRouter = require('./routes/dropi');
 const whopBilling = require('./billing/whop');
 const { syncAllOrganizations: syncAllPancakeOrganizations } = require('./pancake/pancakeSync');
+const { syncAllOrganizations: syncAllDropiOrganizations } = require('./dropi/dropiSync');
 const { getActiveShopifyConnection } = require('./shopifyActiveConnection');
 const staticDir = process.env.STATIC_DIR || path.join(__dirname, '..', 'frontend', 'dist');
 const hasFrontendDist = fs.existsSync(staticDir);
@@ -1091,6 +1093,11 @@ app.use(
 app.use(
   '/api/pancake',
   createPancakeRouter({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
+app.use(
+  '/api/dropi',
+  createDropiRouter({ pool, verifyToken, scopeToOrganization, requireRole }),
 );
 
 /** Nombre de producto estable para guardar y buscar (minúsculas, sin acentos, espacios colapsados). */
@@ -12116,6 +12123,15 @@ async function start() {
     { timezone: cronTz },
   );
   console.log('[pancake-sync-cron] sincronización de Pancake cada 30 min');
+
+  cron.schedule(
+    '15 * * * *',
+    () => {
+      syncAllDropiOrganizations(pool).catch((e) => console.error('[dropi-sync-cron]', e));
+    },
+    { timezone: cronTz },
+  );
+  console.log('[dropi-sync-cron] sincronización de Dropi cada hora (minuto 15)');
 
   const backfillEnabled = !['0', 'false', 'no', 'off'].includes(
     String(process.env.META_SNAPSHOT_BACKFILL_ON_START || 'true').trim().toLowerCase(),

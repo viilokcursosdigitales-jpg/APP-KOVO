@@ -3,19 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../auth/api';
 import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
-import { IconPlus, IconRefresh } from '../design-system/icons';
+import { IconPlus, IconRefresh, IconTruck } from '../design-system/icons';
 
 /**
  * Tablero de integraciones (estilo Pancake): lista las conexiones activas y un botón «Conectar»
- * que abre una ventana para elegir Shopify, Meta Ads o Pancake. Solo es diseño: cada conexión
+ * que abre una ventana para elegir Shopify, Meta Ads, Pancake o Dropi. Solo es diseño: cada conexión
  * se sigue creando y gestionando en su pantalla de siempre.
  */
 
-type ProviderId = 'shopify' | 'meta' | 'pancake';
+type ProviderId = 'shopify' | 'meta' | 'pancake' | 'dropi';
 
 type Provider = {
   id: ProviderId;
   name: string;
+  /** Vacío = visible para todos (como el menú «Reporte Dropi»). */
   moduleId: string;
   path: string;
   description: string;
@@ -46,6 +47,14 @@ const PROVIDERS: Provider[] = [
     path: '/conexion-pancake',
     description: 'Chat de WhatsApp y Pancake POS para el embudo completo.',
     bullets: ['Conversaciones desde anuncios', 'Pedidos y entregas', 'Embudo WhatsApp'],
+  },
+  {
+    id: 'dropi',
+    name: 'Dropi',
+    moduleId: '',
+    path: '/reporte-dropi',
+    description: 'Tus pedidos de Dropi en el Reporte Dropi, sin exportar el Excel. Solo lectura.',
+    bullets: ['Estados y efectividad', 'Transportadoras y ciudades', 'Ventas por producto'],
   },
 ];
 
@@ -84,6 +93,13 @@ function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {
           height={inner}
           style={{ width: inner, height: inner, objectFit: 'contain', display: 'block' }}
         />
+      </div>
+    );
+  }
+  if (id === 'dropi') {
+    return (
+      <div style={{ ...box, background: ds.bgSubtle, border: size >= 40 ? `1px solid ${ds.borderCard}` : 'none', boxSizing: 'border-box', color: ds.textPrimary }}>
+        <IconTruck />
       </div>
     );
   }
@@ -379,8 +395,29 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
     );
   }
 
+  if (allowed.has('dropi')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/dropi');
+        const r = await apiFetch('/api/dropi/connection');
+        if (!r.ok) return;
+        const j = (await r.json()) as { connected?: boolean; status?: string; counts?: { orders?: number } | null };
+        if (!j.connected) return;
+        const ok = j.status === 'connected';
+        out.push({
+          key: 'dropi',
+          provider: 'dropi',
+          title: 'Dropi',
+          subtitle: `${(j.counts?.orders ?? 0).toLocaleString()} pedidos sincronizados`,
+          ok,
+          statusLabel: ok ? 'Conectado' : j.status === 'reauth' ? 'Volver a conectar' : 'Con error',
+        });
+      })().catch(() => undefined),
+    );
+  }
+
   await Promise.all(jobs);
-  const order: ProviderId[] = ['shopify', 'meta', 'pancake'];
+  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'dropi'];
   out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
   return out;
 }
@@ -390,7 +427,7 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
 export default function IntegracionesPage() {
   const { canAccessModule } = useAuth();
   const navigate = useNavigate();
-  const providers = useMemo(() => PROVIDERS.filter((p) => canAccessModule(p.moduleId)), [canAccessModule]);
+  const providers = useMemo(() => PROVIDERS.filter((p) => !p.moduleId || canAccessModule(p.moduleId)), [canAccessModule]);
 
   const [cards, setCards] = useState<ConnectionCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -427,7 +464,7 @@ export default function IntegracionesPage() {
   };
 
   const counts = useMemo(() => {
-    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0 };
+    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, dropi: 0 };
     for (const card of cards) c[card.provider] += 1;
     return c;
   }, [cards]);
@@ -604,7 +641,7 @@ export default function IntegracionesPage() {
               {cards.length ? 'No hay conexiones que coincidan' : 'Aún no tienes integraciones conectadas'}
             </div>
             <div style={{ fontSize: 13, marginBottom: 18 }}>
-              {cards.length ? 'Prueba con otra búsqueda o pestaña.' : 'Conecta Shopify, Meta Ads o Pancake para ver tus datos en Kovo.'}
+              {cards.length ? 'Prueba con otra búsqueda o pestaña.' : 'Conecta Shopify, Meta Ads, Pancake o Dropi para ver tus datos en Kovo.'}
             </div>
             {!cards.length && providers.length ? (
               <button type="button" style={primaryBtn} onClick={() => setModalOpen(true)}>

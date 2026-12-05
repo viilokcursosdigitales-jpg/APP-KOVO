@@ -360,3 +360,42 @@ export function computeDropiGuiaMetrics(rows: DropiRow[]): DropiGuiaMetrics {
 export function formatDropiCOP(n: number): string {
   return formatOrgMoneyShort(n);
 }
+
+/** Fila tal como la devuelve GET /api/dropi/rows (datos del MCP de Dropi, una por producto). */
+export type DropiApiRow = {
+  fechaPedido: string | null;
+  idPedido: string;
+  numeroGuia: string;
+  estatus: string;
+  departamento: string;
+  ciudad: string;
+  transportadora: string;
+  totalOrden: number;
+  producto: string;
+  cantidad: number;
+};
+
+/**
+ * Convierte una fila de la API al mismo formato que el Excel.
+ * Dropi no da por API ganancia, flete, devolución ni costo del producto: quedan en 0.
+ */
+export function dropiRowFromApi(r: DropiApiRow): DropiRow {
+  const fecha = r.fechaPedido ? new Date(r.fechaPedido) : null;
+  return {
+    fechaReporte: null,
+    fechaPedido: fecha && !Number.isNaN(fecha.getTime()) ? fecha : null,
+    idPedido: String(r.idPedido ?? '').trim(),
+    numeroGuia: normalizeDropiGuia(r.numeroGuia),
+    estatusNorm: normStatus(r.estatus),
+    departamento: strCell(r.departamento),
+    ciudad: strCell(r.ciudad),
+    transportadora: strCell(r.transportadora),
+    totalOrden: Number(r.totalOrden) || 0,
+    ganancia: 0,
+    precioFlete: 0,
+    costoDevolucionFlete: 0,
+    costoProducto: 0,
+    producto: strCell(r.producto) || 'Sin producto',
+    cantidad: Number(r.cantidad) || 0,
+  };
+}
