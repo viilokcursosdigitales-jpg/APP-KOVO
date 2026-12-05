@@ -28,7 +28,7 @@ module.exports = function createEmbudosRouter({ pool, verifyToken, scopeToOrgani
       const organizationId = req.organizationId;
       const [shop, meta] = await Promise.all([
         getShopContext(organizationId).catch((e) => ({ connected: true, error: e.message })),
-        getMetaContext(organizationId).catch(() => null),
+        getMetaContext(organizationId).catch((e) => ({ connected: true, reason: `Meta: ${e.message}` })),
       ]);
       const loadShopifyOrders = async (minIso, maxIso) => {
         if (!shop.connected || !shop.loadOrders) return { connected: !!shop.connected, ok: !shop.error, error: shop.error, orders: [] };

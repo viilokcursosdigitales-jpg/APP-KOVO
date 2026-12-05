@@ -42,7 +42,7 @@
 .emb .ch { display: flex; gap: 10px; align-items: center; padding-right: 30px; }
 .emb .logo { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; flex: none; font-weight: 800; font-size: 12px; color: #fff; }
 .emb .path { font-size: 12px; color: var(--e-mut); }
-.emb .mini { display: flex; align-items: flex-end; gap: 3px; height: 34px; width: 60px; }
+.emb .mini { display: flex; align-items: flex-end; gap: 3px; height: 34px; width: 60px; overflow: hidden; flex: none; }
 .emb .mini i { flex: 1; background: var(--e-brand); border-radius: 3px 3px 0 0; opacity: 0.85; }
 .emb .mini i:last-child { background: var(--e-ok); }
 .emb .kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: 1; }

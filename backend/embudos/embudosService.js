@@ -384,49 +384,133 @@ const WEB_AD_STAGES = [
 ];
 const WEB_ORG_STAGES = WEB_AD_STAGES.slice(5);
 
-/** Suma los estados de un pedido de Pancake a partir de la etapa `pedidos` (idx). */
-function addPancakeOrder(f, o, which, idx, tz) {
-  const day = ymdInTz(new Date(o.created_at), tz);
+/* ---------- Estado de cada pedido: Kovo / Pancake + Dropi ---------- */
+
+const phoneKey = (p) => {
+  const d = String(p || '').replace(/\D/g, '');
+  return d.length >= 7 ? d.slice(-10) : '';
+};
+
+function normDropiStatus(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/_/g, ' ')
+    .trim();
+}
+
+/** Estado de Dropi → banderas del embudo. */
+function dropiFlags(status) {
+  const st = normDropiStatus(status);
+  const del = st === 'ENTREGADO';
+  const ret = /DEVOLUCI/.test(st);
+  const canc = /CANCELAD|RECHAZAD|ANULAD/.test(st);
+  const ship = del || ret || /GUIA|TRANSPORTADORA|TRANSITO|REPARTO|NOVEDAD|DESPACH|BODEGA|OFICINA|REEXPEDI|RECOGID|EN CAMINO/.test(st);
+  const conf = ship || (!canc && !/PENDIENTE CONFIRMACION|SIN CONFIRMAR/.test(st));
+  return { conf, ship, del, ret, canc };
+}
+
+/** Índice de pedidos de Dropi por teléfono, para completar el estado de entrega. */
+function makeDropiMatcher(dropiOrders) {
+  const byPhone = new Map();
+  for (const d of dropiOrders || []) {
+    const k = phoneKey(d.customer_phone);
+    if (!k) continue;
+    if (!byPhone.has(k)) byPhone.set(k, []);
+    byPhone.get(k).push({ t: new Date(d.order_created_at).getTime(), status: d.status });
+  }
+  const used = new Set();
+  return (phone, createdAt) => {
+    const list = byPhone.get(phoneKey(phone));
+    if (!list) return null;
+    const t = new Date(createdAt).getTime();
+    let best = null;
+    for (const d of list) {
+      if (used.has(d)) continue;
+      const diff = d.t - t;
+      // Dropi guarda la hora local sin zona: margen de 1 día antes y 7 después
+      if (diff < -DAY_MS || diff > 7 * DAY_MS) continue;
+      if (!best || Math.abs(diff) < Math.abs(best.t - t)) best = d;
+    }
+    if (best) used.add(best);
+    return best;
+  };
+}
+
+function mergeFlags(a, b) {
+  if (!b) return a;
+  const del = a.del || b.del;
+  const ret = !del && (a.ret || b.ret);
+  const canc = !del && !ret && (a.canc || b.canc);
+  const ship = del || ret || a.ship || b.ship;
+  const conf = ship || a.conf || b.conf;
+  return { conf, ship, del, ret, canc };
+}
+
+function pancakeFlags(o) {
+  return {
+    conf: !!(o.confirmed_at || o.shipped_at || o.delivered_at),
+    ship: !!(o.shipped_at || o.delivered_at || o.returned_at),
+    del: !!o.delivered_at,
+    ret: !!o.returned_at && !o.delivered_at,
+    canc: !!o.canceled_at,
+  };
+}
+
+function kovoFlags(estado) {
+  const st = String(estado || '').toLowerCase();
+  return {
+    conf: ESTADO_CONFIRMADA.has(st),
+    ship: ESTADO_DESPACHADA.has(st),
+    del: ESTADO_ENTREGADA.has(st),
+    ret: st === 'devolucion',
+    canc: st === 'cancelado',
+  };
+}
+
+/** Suma un pedido (con banderas ya resueltas en o._flags) a partir de la etapa `pedidos` (idx). */
+function addOrder(f, o, which, idx, tz, { createdAt, total }) {
+  const fl = o._flags;
+  const day = ymdInTz(new Date(createdAt), tz);
   bump(f, idx, which, day);
-  if (o.confirmed_at) bump(f, idx + 1, which, day);
-  if (o.shipped_at) bump(f, idx + 2, which, day);
-  if (o.delivered_at) bump(f, idx + 3, which, day);
-  const total = num(o.total_price);
-  f.orderValue[which] += total;
-  if (o.delivered_at) f.revenue[which] += total;
+  if (fl.conf) bump(f, idx + 1, which, day);
+  if (fl.ship) bump(f, idx + 2, which, day);
+  if (fl.del) bump(f, idx + 3, which, day);
+  f.orderValue[which] += num(total);
+  if (fl.del) f.revenue[which] += num(total);
   if (which === 'cur') {
     const p = f.post;
     p.pedidos += 1;
-    if (o.canceled_at) p.cancelados += 1;
-    else if (o.returned_at) p.devueltos += 1;
-    else if (o.delivered_at) p.entregados += 1;
-    else if (o.shipped_at) p.enCamino += 1;
-    else if (o.confirmed_at) p.porDespachar += 1;
+    if (fl.del) p.entregados += 1;
+    else if (fl.ret) p.devueltos += 1;
+    else if (fl.canc) p.cancelados += 1;
+    else if (fl.ship) p.enCamino += 1;
+    else if (fl.conf) p.porDespachar += 1;
     else p.sinConfirmar += 1;
+    if (f.heatFromOrders) {
+      const { dow, hour } = dowHourInTz(new Date(createdAt), tz);
+      f.heat[dow][hour] += 1;
+    }
   }
 }
 
-function addShopifyOrder(f, o, which, idx, tz) {
-  const day = ymdInTz(new Date(o.createdAt), tz);
-  const st = String(o.estado || '').toLowerCase();
-  bump(f, idx, which, day);
-  if (ESTADO_CONFIRMADA.has(st)) bump(f, idx + 1, which, day);
-  if (ESTADO_DESPACHADA.has(st)) bump(f, idx + 2, which, day);
-  if (ESTADO_ENTREGADA.has(st)) bump(f, idx + 3, which, day);
-  const total = num(o.total);
-  f.orderValue[which] += total;
-  if (ESTADO_ENTREGADA.has(st)) f.revenue[which] += total;
-  if (which === 'cur') {
-    const p = f.post;
-    p.pedidos += 1;
-    if (st === 'cancelado') p.cancelados += 1;
-    else if (st === 'devolucion') p.devueltos += 1;
-    else if (st === 'pagado') p.entregados += 1;
-    else if (st === 'despachado') p.enCamino += 1;
-    else if (st === 'confirmado') p.porDespachar += 1;
-    else p.sinConfirmar += 1;
-    const { dow, hour } = dowHourInTz(new Date(o.createdAt), tz);
-    if (f.heatFromOrders) f.heat[dow][hour] += 1;
+const addPancakeOrder = (f, o, which, idx, tz) => addOrder(f, o, which, idx, tz, { createdAt: o.created_at, total: o.total_price });
+const addShopifyOrder = (f, o, which, idx, tz) => addOrder(f, o, which, idx, tz, { createdAt: o.createdAt, total: o.total });
+
+async function loadDropi(pool, organizationId, periods) {
+  try {
+    const c = await pool.query('SELECT status FROM dropi_connections WHERE organization_id = $1', [organizationId]);
+    if (!c.rows[0]) return { connected: false, orders: [] };
+    const q = await pool.query(
+      `SELECT customer_phone, status, order_created_at FROM dropi_orders
+        WHERE organization_id = $1 AND order_created_at >= $2 AND customer_phone IS NOT NULL`,
+      [organizationId, new Date(periods.prev.start.getTime() - 2 * DAY_MS).toISOString()],
+    );
+    return { connected: true, orders: q.rows };
+  } catch (e) {
+    if (e && e.code === '42P01') return { connected: false, orders: [] };
+    return { connected: true, error: e.message, orders: [] };
   }
 }
 
@@ -473,9 +557,11 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
   );
   const overrides = new Map(overridesQ.rows.map((r) => [String(r.campaign_id), r.funnel]));
 
-  const [metaRes, pancake, shopify] = await Promise.all([
+  const [metaRes, pancake, shopify, dropi] = await Promise.all([
     meta
-      ? meta.run(() => loadMeta(meta, periods)).then(
+      ? meta.reason
+        ? Promise.resolve({ connected: !!meta.connected, ok: false, error: meta.reason, campaigns: new Map(), adToCampaign: new Map() })
+        : meta.run(() => loadMeta(meta, periods)).then(
           (r) => ({ connected: true, ok: r.errors.length === 0, error: r.errors[0] ? r.errors[0].error : null, ...r }),
           (e) => ({ connected: true, ok: false, error: e.message, campaigns: new Map(), adToCampaign: new Map() }),
         )
@@ -487,7 +573,17 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
       error: e.message,
       orders: [],
     })),
+    loadDropi(pool, organizationId, periods),
   ]);
+  const matchDropi = makeDropiMatcher(dropi.orders);
+  let dropiMatched = 0;
+  const resolveFlags = (o, base, phone, createdAt) => {
+    const d = dropi.orders.length ? matchDropi(phone, createdAt) : null;
+    if (d) dropiMatched += 1;
+    o._flags = mergeFlags(base, d ? dropiFlags(d.status) : null);
+  };
+  for (const o of (shopify.orders || [])) resolveFlags(o, kovoFlags(o.estado), o.phone, o.createdAt);
+  for (const o of (pancake.orders || [])) if (!o._flags) resolveFlags(o, pancakeFlags(o), o.phone, o.created_at);
 
   // Clasificación de campañas
   const campaignList = [...metaRes.campaigns.values()];
@@ -602,9 +698,9 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
           const r = rows.get(metaRes.adToCampaign.get(String(c.ad_id)));
           if (!r) continue;
           r.values[4] += 1;
-          if (o.confirmed_at) r.values[5] += 1;
-          if (o.shipped_at) r.values[6] += 1;
-          if (o.delivered_at) r.values[7] += 1;
+          if (o._flags.conf) r.values[5] += 1;
+          if (o._flags.ship) r.values[6] += 1;
+          if (o._flags.del) r.values[7] += 1;
         }
       } else {
         for (const c of msgCampaigns) rows.get(c.id).values[2] = Math.round(c.cur.messages * share);
@@ -655,11 +751,10 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
       const r = rows.get(key) || rows.get(byName.get(key.toLowerCase()));
       if (!r) continue;
       matched += 1;
-      const st = String(o.estado || '').toLowerCase();
       r.values[5] += 1;
-      if (ESTADO_CONFIRMADA.has(st)) r.values[6] += 1;
-      if (ESTADO_DESPACHADA.has(st)) r.values[7] += 1;
-      if (ESTADO_ENTREGADA.has(st)) r.values[8] += 1;
+      if (o._flags.conf) r.values[6] += 1;
+      if (o._flags.ship) r.values[7] += 1;
+      if (o._flags.del) r.values[8] += 1;
     }
     if (!matched) {
       for (const c of webCampaigns) rows.get(c.id).values[5] = Math.round(c.cur.purchase);
@@ -707,6 +802,7 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
       meta: { connected: metaRes.connected, ok: metaRes.ok, error: metaRes.error || null, campaigns: campaignList.length },
       pancake: { connected: !!pancake.connected, error: pancake.error || null, lastSyncAt: pancake.lastSyncAt || null },
       shopify: { connected: !!shopify.connected, ok: shopify.ok !== false, error: shopify.error || null },
+      dropi: { connected: !!dropi.connected, error: dropi.error || null, matched: dropiMatched },
     },
     funnels: list,
     unassignedCampaigns: otherCampaigns.map((c) => ({ id: c.id, name: c.name, funnel: c.funnel, auto: c.auto, spend: c.cur.spend })),

@@ -36,6 +36,7 @@ type EmbudosResponse = {
     meta: { connected: boolean; ok: boolean; error: string | null; campaigns: number };
     pancake: { connected: boolean; error: string | null; lastSyncAt: string | null };
     shopify: { connected: boolean; ok: boolean; error: string | null };
+    dropi?: { connected: boolean; error: string | null; matched: number };
   };
   funnels: Funnel[];
   unassignedCampaigns: { id: string; name: string; funnel: string; auto: string; spend: number }[];
@@ -95,6 +96,8 @@ function useFormat(currency: string | null) {
 }
 
 const div = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null || !b ? null : a / b);
+/** Costo por unidad: sin inversión no hay costo (se muestra «—», no $ 0). */
+const cost = (spend: number | null | undefined, n: number | null | undefined) => (!spend || !n ? null : spend / n);
 
 function Delta({ cur, prev, inverse }: { cur: number | null; prev: number | null; inverse?: boolean }) {
   if (cur == null || prev == null || !prev) return null;
@@ -347,6 +350,9 @@ function Board({
           <h1>Embudos de venta</h1>
           <div className="note">
             Elige un embudo para ver su tablero, o márcalo con el círculo para compararlo con otros. Del {fmt.date(data.range.since)} al {fmt.date(data.range.until)}.
+            {data.sources.dropi?.connected
+              ? ` Entregas completadas con Dropi: ${fmt.n(data.sources.dropi.matched)} pedidos ligados por teléfono.`
+              : ' Conecta Dropi para saber qué pedidos se entregaron de verdad.'}
           </div>
         </div>
         <div className="row">
@@ -438,10 +444,10 @@ function FunnelCard({ f, fmt, selected, onOpen, onToggle }: { f: Funnel; fmt: Fm
   const t = totals(f);
   const c = t.cur;
   const lk = look(f.id);
-  const base = c.lead || 1;
-  const bars = [c.lead, c.ord, c.del].map((v) => Math.max(8, ((v || 0) / base) * 100));
+  const base = Math.max(c.lead || 0, c.ord || 0, c.del || 0, 1);
+  const bars = [c.lead, c.ord, c.del].map((v) => Math.min(100, Math.max(6, ((v || 0) / base) * 100)));
   const third: [string, string] =
-    f.kind === 'ads' ? ['Costo por entregado', fmt.money(div(c.spend, c.del))] : ['Ventas entregadas', fmt.money(c.rev)];
+    f.kind === 'ads' ? ['Costo por entregado', fmt.money(cost(c.spend, c.del))] : ['Ventas entregadas', fmt.money(c.rev)];
   return (
     <div
       className={`card ${selected ? 'sel' : ''}`}
@@ -613,9 +619,9 @@ function FunnelView({
   const kpis: [string, string, React.ReactNode][] = ads
     ? [
         ['Inversión', fmt.money(c.spend), <Delta cur={c.spend} prev={p.spend} inverse />],
-        [`Costo por ${unit}`, fmt.money(div(c.spend, c.lead)), <Delta cur={div(c.spend, c.lead)} prev={div(p.spend, p.lead)} inverse />],
-        ['Costo por pedido', fmt.money(div(c.spend, c.ord)), <Delta cur={div(c.spend, c.ord)} prev={div(p.spend, p.ord)} inverse />],
-        ['Costo por entregado', fmt.money(div(c.spend, c.del)), <Delta cur={div(c.spend, c.del)} prev={div(p.spend, p.del)} inverse />],
+        [`Costo por ${unit}`, fmt.money(cost(c.spend, c.lead)), <Delta cur={cost(c.spend, c.lead)} prev={cost(p.spend, p.lead)} inverse />],
+        ['Costo por pedido', fmt.money(cost(c.spend, c.ord)), <Delta cur={cost(c.spend, c.ord)} prev={cost(p.spend, p.ord)} inverse />],
+        ['Costo por entregado', fmt.money(cost(c.spend, c.del)), <Delta cur={cost(c.spend, c.del)} prev={cost(p.spend, p.del)} inverse />],
         ['ROAS sobre entregados', c.spend && c.rev ? `${(c.rev / c.spend).toFixed(2)}x` : '—', <Delta cur={div(c.rev, c.spend)} prev={div(p.rev, p.spend)} />],
         ['Tasa de entrega', fmt.pct(c.del, c.ord), <Delta cur={div(c.del, c.ord)} prev={div(p.del, p.ord)} />],
       ]
@@ -712,7 +718,7 @@ function FunnelView({
                       )}
                     </>
                   )}
-                  {ads && k >= t.leadIdx && s.value ? <span>{fmt.money(c.spend / s.value)} c/u</span> : null}
+                  {ads && k >= t.leadIdx && s.value && c.spend ? <span>{fmt.money(c.spend / s.value)} c/u</span> : null}
                   <Delta cur={s.value} prev={s.prev} />
                 </div>
               </div>
@@ -877,7 +883,7 @@ function CampaignTable({ f, fmt, onSaved }: { f: Funnel; fmt: Fmt; onSaved: () =
       lead: c.values[leadIdx],
       ord: hasOrd ? c.values[f.orderIndex] : null,
       del,
-      cpe: del ? c.spend / del : null,
+      cpe: cost(c.spend, del),
     };
   });
   rows.sort((a, b) => {
@@ -1005,7 +1011,7 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
     (a, { cur }) => ({ spend: a.spend + cur.spend, lead: a.lead + z(cur.lead), ord: a.ord + z(cur.ord), conf: a.conf + z(cur.conf), del: a.del + z(cur.del), rev: a.rev + cur.rev }),
     { spend: 0, lead: 0, ord: 0, conf: 0, del: 0, rev: 0 },
   );
-  const ads = T.filter((x) => x.f.kind === 'ads' && x.cur.del);
+  const ads = T.filter((x) => x.f.kind === 'ads' && x.cur.del && x.cur.spend);
   const cpe = (x: (typeof T)[number]) => x.cur.spend / z(x.cur.del);
   const cheap = ads.length > 1 ? ads.reduce((a, b) => (cpe(a) < cpe(b) ? a : b)) : null;
   const exp = cheap ? ads.reduce((a, b) => (cpe(a) > cpe(b) ? a : b)) : null;
@@ -1162,7 +1168,7 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
                     <td>{fmt.n(cur.del)}</td>
                     <td>{fmt.pct(cur.ord, cur.lead)}</td>
                     <td>{fmt.pct(cur.del, cur.ord)}</td>
-                    <td>{isAds ? fmt.money(div(cur.spend, cur.del)) : '—'}</td>
+                    <td>{isAds ? fmt.money(cost(cur.spend, cur.del)) : '—'}</td>
                     <td>{isAds && cur.spend && cur.rev ? `${(cur.rev / cur.spend).toFixed(2)}x` : '—'}</td>
                     <td>{d == null ? '—' : <em className={d >= 0 ? 'up' : 'down'} style={{ fontStyle: 'normal', fontWeight: 600 }}>{d >= 0 ? '▲' : '▼'} {Math.abs(d).toFixed(0)} %</em>}</td>
                   </tr>

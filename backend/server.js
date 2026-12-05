@@ -1118,7 +1118,7 @@ async function embudosShopContext(organizationId) {
     async loadOrders(minIso, maxIso) {
       const qs = new URLSearchParams();
       qs.set('status', 'any');
-      qs.set('fields', 'id,created_at,total_price,currency,landing_site,referring_site,source_name,note_attributes');
+      qs.set('fields', 'id,created_at,total_price,currency,landing_site,referring_site,source_name,note_attributes,phone,shipping_address,billing_address');
       qs.set('created_at_min', minIso);
       qs.set('created_at_max', maxIso);
       const r = await shopifyFetchAllOrders(row.shop_domain, row.access_token, qs);
@@ -1144,6 +1144,7 @@ async function embudosShopContext(organizationId) {
           total: Number(o.total_price) || 0,
           landingSite,
           sourceName: o.source_name || '',
+          phone: (o.shipping_address && o.shipping_address.phone) || o.phone || (o.billing_address && o.billing_address.phone) || '',
           utm,
           estado: mergeDisplayedOrderEstado(lf?.internal_status, lf?.motico_status),
         };
@@ -1155,11 +1156,22 @@ async function embudosShopContext(organizationId) {
 
 /** Embudos de venta: cuentas publicitarias y token de Meta, o null si no hay conexión. */
 async function embudosMetaContext(organizationId) {
-  const row = await ensureValidMetaTokenForOrg(pool, META_GRAPH_VERSION, organizationId);
-  if (!row || !String(row.access_token || '').trim()) return null;
+  let row;
+  try {
+    row = await ensureValidMetaTokenForOrg(pool, META_GRAPH_VERSION, organizationId);
+  } catch (e) {
+    return { connected: true, reason: `No se pudo validar el acceso a Meta: ${e.message}` };
+  }
+  if (!row) return null;
+  if (!String(row.access_token || '').trim()) {
+    return { connected: true, reason: 'La conexión de Meta no tiene un token válido: vuelve a conectarla en Conexión Meta ADS.' };
+  }
   const resolved = resolveAdAccountIdsForRequest(undefined, row.selected_ad_account_ids);
-  if (!resolved.ok || !resolved.actIds.length) return null;
+  if (!resolved.ok || !resolved.actIds.length) {
+    return { connected: true, reason: 'No hay cuentas publicitarias seleccionadas: elígelas en Conexión Meta ADS.' };
+  }
   return {
+    connected: true,
     actIds: resolved.actIds,
     accessToken: row.access_token,
     run: (fn) => runWithMetaApiContext(metaApiCtxFromRow(row, organizationId), fn),
