@@ -17,7 +17,7 @@ const { createDropiMcpClient, DropiAuthError } = require('./dropiMcpClient');
 
 const BACKFILL_DAYS = Number(process.env.DROPI_BACKFILL_DAYS || 180);
 const RECHECK_DAYS = Number(process.env.DROPI_RECHECK_DAYS || 45);
-const DETAIL_LIMIT = Number(process.env.DROPI_DETAIL_LIMIT || 300);
+const DETAIL_LIMIT = Number(process.env.DROPI_DETAIL_LIMIT || 1000);
 const PAGE_SIZE = 100;
 const MAX_PAGES_PER_WINDOW = 200; // 20.000 pedidos por tramo de 90 días como tope
 const WINDOW_DAYS = 89;

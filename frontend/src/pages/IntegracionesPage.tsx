@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../auth/api';
 import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
-import { IconPlus, IconRefresh, IconTruck } from '../design-system/icons';
+import { IconPlus, IconRefresh } from '../design-system/icons';
 
 /**
  * Tablero de integraciones (estilo Pancake): lista las conexiones activas y un botón «Conectar»
@@ -69,51 +69,39 @@ type ConnectionCard = {
 
 /* ---------- Logos ---------- */
 
+const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
+  shopify: { src: '/integraciones/shopify.png', alt: 'Shopify' },
+  meta: { src: '/integraciones/meta-ads.jpg', alt: 'Meta Ads' },
+  pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
+  dropi: { src: '/integraciones/dropi.png', alt: 'Dropi' },
+};
+
 function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {
   const radius = Math.round(size * 0.22);
-  const box: React.CSSProperties = {
-    width: size,
-    height: size,
-    borderRadius: radius,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  };
-  const g = Math.round(size * 0.6);
-  const imageLogo = id === 'shopify' ? '/integraciones/shopify.png' : id === 'pancake' ? '/integraciones/pancake.webp' : null;
-  if (imageLogo) {
-    const inner = Math.round(size * (size >= 40 ? 0.72 : 0.82));
-    return (
-      <div style={{ ...box, background: '#FFFFFF', border: size >= 40 ? `1px solid ${ds.borderCard}` : 'none', boxSizing: 'border-box' }}>
-        <img
-          src={imageLogo}
-          alt={id === 'shopify' ? 'Shopify' : 'Pancake'}
-          width={inner}
-          height={inner}
-          style={{ width: inner, height: inner, objectFit: 'contain', display: 'block' }}
-        />
-      </div>
-    );
-  }
-  if (id === 'dropi') {
-    return (
-      <div style={{ ...box, background: ds.bgSubtle, border: size >= 40 ? `1px solid ${ds.borderCard}` : 'none', boxSizing: 'border-box', color: ds.textPrimary }}>
-        <IconTruck />
-      </div>
-    );
-  }
-  // Meta Ads
+  const inner = Math.round(size * (size >= 40 ? 0.72 : 0.82));
+  const logo = PROVIDER_LOGOS[id];
   return (
-    <div style={{ ...box, background: 'linear-gradient(135deg, #0668E1 0%, #0080FB 100%)' }}>
-      <svg width={g} height={g} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path
-          d="M3.5 14.5c0-3.6 1.9-7 4.4-7 1.6 0 2.8 1.2 4.1 3.4l1.3 2.2c1.3 2.2 2.3 3.4 3.4 3.4 1.6 0 2.4-1.5 2.4-3.6 0-2.6-1.2-5.4-3.1-5.4-1.2 0-2.2.9-3.3 2.6M3.5 14.5c0 1.8.8 2.5 1.9 2.5 1.3 0 2.2-.9 4-3.9"
-          stroke="#fff"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-        />
-      </svg>
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+        background: '#FFFFFF',
+        border: size >= 40 ? `1px solid ${ds.borderCard}` : 'none',
+        boxSizing: 'border-box',
+      }}
+    >
+      <img
+        src={logo.src}
+        alt={logo.alt}
+        width={inner}
+        height={inner}
+        style={{ width: inner, height: inner, objectFit: 'contain', display: 'block' }}
+      />
     </div>
   );
 }

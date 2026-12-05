@@ -568,6 +568,8 @@ export default function ReporteDropiDashboardView(props: Props) {
     onCityReportCarrier,
   } = props;
 
+  /** Con datos de Dropi por conexión no hay costos: se ocultan ganancia, margen y flete para no mostrar cifras falsas. */
+  const noCosts = dropi.source === 'dropi';
   const totalStatus = statusCounts.reduce((s, [, n]) => s + n, 0);
   const totalCarrier = carrierCounts.reduce((s, [, n]) => s + n, 0);
 
@@ -618,7 +620,7 @@ export default function ReporteDropiDashboardView(props: Props) {
           </p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 12, color: ds.textMuted }}>Datos del archivo cargado</span>
+          <span style={{ fontSize: 12, color: ds.textMuted }}>{noCosts ? 'Datos de tu cuenta de Dropi' : 'Datos del archivo cargado'}</span>
           <button
             type="button"
             disabled={pdfLoading}
@@ -773,9 +775,9 @@ export default function ReporteDropiDashboardView(props: Props) {
                 <td style={tdStyle}><Badge bg="rgba(220,38,38,0.1)" color="var(--tone-red, #b91c1c)">{r.dev}</Badge></td>
                 <td style={tdStyle}><Badge bg="rgba(217,119,6,0.12)" color="var(--tone-amber, #b45309)">{r.pend}</Badge></td>
                 <td style={tdStyle}><Badge bg={st.bg} color={st.color}>{formatPct(r.eff)}</Badge></td>
-                <td style={tdStyle}>{formatCOP(r.gan)}</td>
+                <td style={tdStyle}>{noCosts ? '—' : formatCOP(r.gan)}</td>
                 <td style={tdStyle}>
-                  {mst && r.margenPct != null ? <Badge bg={mst.bg} color={mst.color}>{formatPct(r.margenPct)}</Badge> : '—'}
+                  {!noCosts && mst && r.margenPct != null ? <Badge bg={mst.bg} color={mst.color}>{formatPct(r.margenPct)}</Badge> : '—'}
                 </td>
                 <td style={tdStyle}><Sparkline values={sparkFromMetrics(r.producto, r.eff, r.dev)} color={effBarColor(r.eff)} /></td>
               </tr>
@@ -783,6 +785,8 @@ export default function ReporteDropiDashboardView(props: Props) {
           })}
         </DataTable>
 
+        {!noCosts ? (
+          <>
         {/* 5. Costo promedio de flete por producto */}
         <DataTable
           title="Costo promedio de flete por producto"
@@ -808,6 +812,8 @@ export default function ReporteDropiDashboardView(props: Props) {
             </tr>
           ))}
         </DataTable>
+          </>
+        ) : null}
 
         {/* 6. Gráficos */}
         <section style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
@@ -890,6 +896,7 @@ export default function ReporteDropiDashboardView(props: Props) {
                 ))}
               </div>
             </div>
+            {!noCosts ? (
             <div style={{ ...dashboardCard, padding: '18px 20px' }}>
               <SectionTitle title="Rank productos por ganancia neta" subtitle="Top entregados." />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -905,9 +912,12 @@ export default function ReporteDropiDashboardView(props: Props) {
                 ))}
               </div>
             </div>
+            ) : null}
           </div>
         </section>
 
+        {!noCosts ? (
+          <>
         {/* 9. Parte final */}
         <section style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
           <div style={{ ...dashboardCard, padding: '20px 22px' }}>
@@ -972,6 +982,8 @@ export default function ReporteDropiDashboardView(props: Props) {
             </div>
           </div>
         </section>
+          </>
+        ) : null}
 
         <footer style={{ fontSize: 11, color: ds.textMuted, paddingTop: 8, borderTop: `1px solid ${ds.borderRow}` }}>
           % efectividad = entregados / pedidos con guía · Datos referenciales · Todas las ventas en {getOrgCurrency()}
