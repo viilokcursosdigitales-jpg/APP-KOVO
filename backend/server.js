@@ -81,6 +81,8 @@ const {
   compareYmd,
   shopifyTodayYmd,
   phoneWithoutColombia57,
+  extractUtmParamsFromUrl,
+  utmFromNoteAttributes,
 } = require('./shopifyService');
 const {
   resolveShopifyOAuthAppFromAuthQuery,
@@ -101,6 +103,7 @@ const shopifyComplianceRoutes = require('./routes/shopify-compliance');
 const createShopifyV2Router = require('./routes/shopifyV2');
 const createPancakeRouter = require('./routes/pancake');
 const createDropiRouter = require('./routes/dropi');
+const createEmbudosRouter = require('./routes/embudos');
 const whopBilling = require('./billing/whop');
 const { syncAllOrganizations: syncAllPancakeOrganizations } = require('./pancake/pancakeSync');
 const { syncAllOrganizations: syncAllDropiOrganizations } = require('./dropi/dropiSync');
@@ -218,6 +221,7 @@ const CONFIGURABLE_MODULE_IDS = [
   'gasto_publicitario_por_producto',
   'reporte_2_dropi',
   'embudo_whatsapp',
+  'embudos_venta',
 ];
 
 const MODULE_CATALOG_FOR_API = [
@@ -242,6 +246,7 @@ const MODULE_CATALOG_FOR_API = [
   { id: 'gasto_publicitario_por_producto', label: 'Gasto publicitario por producto', group: 'Marketing' },
   { id: 'reporte_2_dropi', label: 'Reporte 2 Dropi', group: 'Logística' },
   { id: 'embudo_whatsapp', label: 'Embudo WhatsApp (Pancake)', group: 'Marketing' },
+  { id: 'embudos_venta', label: 'Embudos de venta', group: 'Marketing' },
 ];
 
 const pool = createPool();
@@ -1098,6 +1103,80 @@ app.use(
 app.use(
   '/api/dropi',
   createDropiRouter({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
+/** Embudos de venta: contexto de Shopify (zona horaria, moneda, pedidos con estado Kovo) para el cálculo. */
+async function embudosShopContext(organizationId) {
+  const row = await getActiveShopifyConnection(pool, organizationId);
+  if (!row) return { connected: false };
+  const sr = await shopifyRequest(row.shop_domain, row.access_token, 'shop.json?fields=iana_timezone,currency');
+  const shop = (sr.ok && sr.data && sr.data.shop) || {};
+  return {
+    connected: true,
+    timezone: shop.iana_timezone ? String(shop.iana_timezone) : 'America/Bogota',
+    currency: shop.currency ? String(shop.currency) : null,
+    async loadOrders(minIso, maxIso) {
+      const qs = new URLSearchParams();
+      qs.set('status', 'any');
+      qs.set('fields', 'id,created_at,total_price,currency,landing_site,referring_site,source_name,note_attributes');
+      qs.set('created_at_min', minIso);
+      qs.set('created_at_max', maxIso);
+      const r = await shopifyFetchAllOrders(row.shop_domain, row.access_token, qs);
+      if (!r.ok) return { ok: false, error: r.error || 'Error leyendo pedidos de Shopify', orders: [] };
+      const ids = r.orders.map((o) => Number(o.id)).filter((n) => Number.isFinite(n));
+      let local = new Map();
+      try {
+        local = await loadLocalFieldsMap(organizationId, ids);
+      } catch (e) {
+        if (!(e && e.code === '42P01')) throw e;
+      }
+      const orders = r.orders.map((o) => {
+        const lf = local.get(Number(o.id));
+        const landingSite = o.landing_site != null ? String(o.landing_site) : '';
+        const utm = {
+          ...extractUtmParamsFromUrl(o.referring_site != null ? String(o.referring_site) : ''),
+          ...extractUtmParamsFromUrl(landingSite),
+          ...utmFromNoteAttributes(o.note_attributes),
+        };
+        return {
+          id: o.id,
+          createdAt: o.created_at,
+          total: Number(o.total_price) || 0,
+          landingSite,
+          sourceName: o.source_name || '',
+          utm,
+          estado: mergeDisplayedOrderEstado(lf?.internal_status, lf?.motico_status),
+        };
+      });
+      return { ok: true, orders };
+    },
+  };
+}
+
+/** Embudos de venta: cuentas publicitarias y token de Meta, o null si no hay conexión. */
+async function embudosMetaContext(organizationId) {
+  const row = await ensureValidMetaTokenForOrg(pool, META_GRAPH_VERSION, organizationId);
+  if (!row || !String(row.access_token || '').trim()) return null;
+  const resolved = resolveAdAccountIdsForRequest(undefined, row.selected_ad_account_ids);
+  if (!resolved.ok || !resolved.actIds.length) return null;
+  return {
+    actIds: resolved.actIds,
+    accessToken: row.access_token,
+    run: (fn) => runWithMetaApiContext(metaApiCtxFromRow(row, organizationId), fn),
+  };
+}
+
+app.use(
+  '/api/embudos',
+  createEmbudosRouter({
+    pool,
+    verifyToken,
+    scopeToOrganization,
+    requireModuleAccess,
+    requireRole,
+    getShopContext: embudosShopContext,
+    getMetaContext: embudosMetaContext,
+  }),
 );
 
 /** Nombre de producto estable para guardar y buscar (minúsculas, sin acentos, espacios colapsados). */

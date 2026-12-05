@@ -80,6 +80,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads' },
     { to: '/analisis-producto', label: 'Análisis de productos', icon: <IconProduct />, moduleId: 'analisis_producto' },
     { to: '/gasto-publicitario', label: 'Gasto publicitario', icon: <IconTarget />, moduleId: 'gasto_publicitario' },
+    { to: '/embudos', label: 'Embudos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta' },
     { to: '/embudo-whatsapp', label: 'Embudo WhatsApp', icon: <IconTrendingUp />, moduleId: 'embudo_whatsapp' },
   ];
   const logistica: NavItem[] = [

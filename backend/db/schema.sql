@@ -556,3 +556,12 @@ CREATE TABLE IF NOT EXISTS dropi_orders (
 );
 
 CREATE INDEX IF NOT EXISTS idx_dropi_orders_org_created ON dropi_orders (organization_id, order_created_at DESC);
+
+-- Embudos de venta: a qué embudo va cada campaña de Meta cuando el usuario corrige la clasificación automática
+CREATE TABLE IF NOT EXISTS embudo_campaign_overrides (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  campaign_id TEXT NOT NULL,
+  funnel VARCHAR(16) NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, campaign_id)
+);

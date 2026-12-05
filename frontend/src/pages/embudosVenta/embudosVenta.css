@@ -1,0 +1,112 @@
+/* Embudos de venta: tablero por embudo (no por canal). Colores del sistema de diseño de Kovo. */
+.emb {
+  --e-card: var(--color-bg-card);
+  --e-sub: var(--color-bg-subtle);
+  --e-line: var(--color-border-card);
+  --e-ink: var(--color-text-primary);
+  --e-mut: var(--color-text-muted);
+  --e-brand: var(--color-brand);
+  --e-brandbg: var(--color-brand-bg);
+  --e-ok: var(--color-success-text);
+  --e-okbg: var(--color-success-bg);
+  --e-loss: var(--color-warning-text);
+  --e-bad: var(--color-danger-text);
+  color: var(--e-ink);
+  font-size: 15px;
+  line-height: 1.5;
+  max-width: 1240px;
+}
+.emb * { box-sizing: border-box; min-width: 0; }
+.emb h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.1; letter-spacing: -0.02em; margin: 0; font-weight: 800; text-wrap: balance; }
+.emb h2 { font-size: 17px; margin: 0 0 4px; font-weight: 700; }
+.emb .note { font-size: 13px; color: var(--e-mut); }
+.emb .panel { background: var(--e-card); border: 1px solid var(--e-line); border-radius: 14px; padding: 16px 18px; }
+.emb .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.emb .top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.emb .btn { min-height: 40px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--e-line); background: var(--e-card); color: var(--e-ink); font-weight: 600; font-size: 14px; cursor: pointer; }
+.emb .btn:hover { background: var(--e-sub); }
+.emb .btn[disabled] { opacity: 0.45; cursor: default; }
+.emb .btn:focus-visible, .emb .card:focus-visible, .emb .stage:focus-visible { outline: 2px solid var(--e-brand); outline-offset: 2px; }
+.emb select { min-height: 40px; border: 1px solid var(--e-line); border-radius: 9px; background: var(--e-card); color: var(--e-ink); padding: 6px 10px; font-size: 15px; }
+.emb .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px; margin: 12px 0; }
+.emb .tab { white-space: nowrap; border: 0; background: none; color: var(--e-ink); padding: 8px 12px; border-radius: 9px; font-weight: 600; cursor: pointer; min-height: 40px; }
+.emb .tab.on { background: var(--e-brandbg); color: var(--e-brand); }
+.emb .tab b { font-size: 12px; background: var(--e-sub); border-radius: 20px; padding: 1px 8px; margin-left: 6px; color: var(--e-mut); }
+.emb .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
+.emb .card { position: relative; text-align: left; background: var(--e-card); border: 1px solid var(--e-line); border-radius: 14px; padding: 14px; cursor: pointer; display: grid; gap: 10px; color: var(--e-ink); }
+.emb .card:hover { border-color: var(--e-brand); }
+.emb .card.sel { background: var(--e-brandbg); border-color: var(--e-brand); }
+.emb .card.off { cursor: default; opacity: 0.6; }
+.emb .chk { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--e-line); background: var(--e-card); display: grid; place-items: center; color: #fff; font-size: 13px; cursor: pointer; padding: 0; }
+.emb .card.sel .chk { background: var(--e-brand); border-color: var(--e-brand); }
+.emb .ch { display: flex; gap: 10px; align-items: center; padding-right: 30px; }
+.emb .logo { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; flex: none; font-weight: 800; font-size: 12px; color: #fff; }
+.emb .path { font-size: 12px; color: var(--e-mut); }
+.emb .mini { display: flex; align-items: flex-end; gap: 3px; height: 34px; width: 60px; }
+.emb .mini i { flex: 1; background: var(--e-brand); border-radius: 3px 3px 0 0; opacity: 0.85; }
+.emb .mini i:last-child { background: var(--e-ok); }
+.emb .kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: 1; }
+.emb .kv div { background: var(--e-sub); border-radius: 9px; padding: 6px 8px; }
+.emb .kv span { display: block; font-size: 12px; color: var(--e-mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emb .kv strong { font-size: 15px; white-space: nowrap; }
+.emb .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 20px; padding: 2px 9px; }
+.emb .pill.ok { background: var(--e-okbg); color: var(--e-ok); }
+.emb .pill.soon { background: var(--e-sub); color: var(--e-mut); }
+.emb .bar { position: sticky; bottom: 12px; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--e-ink); color: var(--e-card); border-radius: 12px; padding: 10px 14px; z-index: 2; }
+.emb .bar .btn { background: var(--e-card); color: var(--e-ink); }
+.emb .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.emb .chip { border: 1px solid var(--e-line); background: var(--e-card); color: var(--e-ink); border-radius: 20px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 36px; display: inline-flex; gap: 8px; align-items: center; }
+.emb .chip .x { border: 0; background: none; color: var(--e-mut); cursor: pointer; font-size: 14px; padding: 0 2px; }
+.emb .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 14px 0; }
+.emb .kpi { background: var(--e-card); border: 1px solid var(--e-line); border-radius: 12px; padding: 12px 14px; }
+.emb .kpi span { font-size: 13px; color: var(--e-mut); }
+.emb .kpi strong { display: block; font-size: clamp(20px, 2.2vw, 26px); font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.emb .kpi em { font-style: normal; font-size: 12px; font-weight: 600; }
+.emb .up { color: var(--e-ok); }
+.emb .down { color: var(--e-bad); }
+.emb .two { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.emb .stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; }
+.emb .stage:hover { background: var(--e-sub); }
+.emb .stage.on { border-color: var(--e-brand); background: var(--e-brandbg); }
+.emb .stage.static { cursor: default; }
+.emb .stage .nm { font-weight: 600; }
+.emb .stage .vl { font-weight: 800; text-align: right; white-space: nowrap; }
+.emb .track { grid-column: 1 / -1; height: 14px; background: var(--e-sub); border-radius: 7px; overflow: hidden; }
+.emb .track i { display: block; height: 100%; background: var(--e-brand); border-radius: 7px; }
+.emb .stage.last .track i { background: var(--e-ok); }
+.emb .smeta { grid-column: 1 / -1; font-size: 12px; color: var(--e-mut); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.emb .leak { color: var(--e-loss); font-weight: 700; }
+.emb .fig { position: relative; min-height: 300px; }
+.emb .fig > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.emb svg text { font: 12px var(--font-base, Inter, sans-serif); fill: var(--e-mut); paint-order: stroke; stroke: var(--e-card); stroke-width: 3px; }
+.emb .tip { position: absolute; pointer-events: none; background: var(--e-ink); color: var(--e-card); font-size: 12px; border-radius: 8px; padding: 6px 9px; white-space: nowrap; opacity: 0; transition: opacity 0.1s; }
+.emb .scroll { overflow-x: auto; }
+.emb table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.emb th { font-size: 12px; color: var(--e-mut); font-weight: 600; text-align: right; padding: 8px; border-bottom: 1px solid var(--e-line); white-space: nowrap; }
+.emb th[data-sortable] { cursor: pointer; }
+.emb td { padding: 9px 8px; border-bottom: 1px solid var(--e-line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.emb th:first-child, .emb td:first-child { text-align: left; }
+.emb td select { min-height: 34px; font-size: 13px; padding: 4px 6px; }
+.emb .fun { display: flex; height: 8px; border-radius: 4px; overflow: hidden; width: 110px; background: var(--e-sub); margin-left: auto; }
+.emb .fun i { background: var(--e-brand); }
+.emb .fun i + i { background: var(--e-ok); }
+.emb .hm { display: grid; grid-template-columns: 34px repeat(12, minmax(0, 1fr)); gap: 3px; font-size: 12px; color: var(--e-mut); }
+.emb .hm b { height: 22px; border-radius: 4px; background: var(--e-brand); }
+.emb .loss { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; font-size: 14px; }
+.emb .loss i { display: block; height: 12px; border-radius: 6px; background: var(--e-loss); }
+.emb .loss i.ok { background: var(--e-ok); }
+.emb .sec { margin-top: 12px; }
+.emb .dots { display: grid; gap: 10px; }
+.emb .dl { display: grid; grid-template-columns: minmax(0, 10em) minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13px; }
+.emb .dt { position: relative; height: 26px; border-bottom: 1px dashed var(--e-line); }
+.emb .dt i { position: absolute; top: 4px; width: 16px; height: 16px; border-radius: 50%; margin-left: -8px; border: 2px solid var(--e-card); }
+.emb .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.emb .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+.emb .back { border: 0; background: none; color: var(--e-brand); font-weight: 600; cursor: pointer; padding: 6px 0; min-height: 40px; }
+.emb .warn { background: var(--color-warning-bg); color: var(--e-loss); border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
+.emb .notes { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--e-mut); }
+.emb-dialog { border: 1px solid var(--color-border-card); border-radius: 14px; background: var(--color-bg-card); color: var(--color-text-primary); padding: 18px; width: min(92vw, 380px); }
+.emb-dialog input { width: 100%; min-height: 44px; font-size: 16px; border: 1px solid var(--color-border-card); border-radius: 9px; padding: 8px 10px; background: var(--color-bg-subtle); margin: 8px 0 12px; }
+@media (max-width: 860px) { .emb .two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .emb .hm { grid-template-columns: 26px repeat(12, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: no-preference) { .emb .track i, .emb .loss i { transition: width 0.45s ease; } }

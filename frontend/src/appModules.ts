@@ -21,6 +21,7 @@ export const APP_MODULE_IDS = [
   'gasto_publicitario_por_producto',
   'reporte_2_dropi',
   'embudo_whatsapp',
+  'embudos_venta',
 ] as const;
 
 export type AppModuleId = (typeof APP_MODULE_IDS)[number];
@@ -47,6 +48,7 @@ export const APP_MODULE_CATALOG: { id: AppModuleId; label: string; group: string
   { id: 'gasto_publicitario_por_producto', label: 'Gasto publicitario por producto', group: 'Marketing' },
   { id: 'reporte_2_dropi', label: 'Reporte 2 Dropi', group: 'Logística' },
   { id: 'embudo_whatsapp', label: 'Embudo WhatsApp (Pancake)', group: 'Marketing' },
+  { id: 'embudos_venta', label: 'Embudos de venta', group: 'Marketing' },
 ];
 
 const PATH_TO_MODULE: Record<string, AppModuleId> = {
@@ -74,6 +76,7 @@ const PATH_TO_MODULE: Record<string, AppModuleId> = {
   '/reporte-2-dropi': 'reporte_2_dropi',
   '/embudo-whatsapp': 'embudo_whatsapp',
   '/conexion-pancake': 'embudo_whatsapp',
+  '/embudos': 'embudos_venta',
 };
 
 const MODULE_TO_PATH: Record<AppModuleId, string> = {
@@ -98,6 +101,7 @@ const MODULE_TO_PATH: Record<AppModuleId, string> = {
   gasto_publicitario_por_producto: '/gasto-publicitario-por-producto',
   reporte_2_dropi: '/reporte-2-dropi',
   embudo_whatsapp: '/embudo-whatsapp',
+  embudos_venta: '/embudos',
 };
 
 /** Orden para “primera pantalla” tras login o al bloquear una ruta. */

@@ -1161,7 +1161,29 @@ async function updateCampaignStatusGraph(campaignId, accessToken, status, apiOpt
   return { ok: true, error: null, fb: null, data };
 }
 
+/**
+ * Filas de insights en un rango since/until (YYYY-MM-DD) al nivel pedido (campaign, ad…).
+ * Con timeIncrement=1 devuelve una fila por día.
+ * @returns {Promise<{ ok: boolean, rows: object[], error: string | null }>}
+ */
+async function fetchInsightsRowsForTimeRange(actId, accessToken, { level, fields, since, until, timeIncrement }, apiOptions = {}) {
+  const v = getGraphVersion();
+  const id = normalizeActId(actId);
+  if (!id) return { ok: false, rows: [], error: 'ID de cuenta no válido' };
+  const tr = JSON.stringify({ since, until });
+  let base = `https://graph.facebook.com/${v}/${id}/insights?level=${encodeURIComponent(level)}&fields=${encodeURIComponent(fields)}&time_range=${encodeURIComponent(tr)}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
+  if (timeIncrement) base += `&time_increment=${encodeURIComponent(String(timeIncrement))}`;
+  const r = await fetchAllGraphPages(base, { ...apiOptions, accessToken });
+  if (!r.ok) {
+    const fb = r.data && r.data.error;
+    return { ok: false, rows: r.items || [], error: (fb && fb.message) || 'Error al leer insights' };
+  }
+  return { ok: true, rows: r.items, error: null };
+}
+
 module.exports = {
+  fetchInsightsRowsForTimeRange,
+  FUNNEL_ACTION_GROUPS,
   normalizeActId,
   datePresetFromDashboardPeriod,
   getGraphVersion,
