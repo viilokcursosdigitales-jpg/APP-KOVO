@@ -35,6 +35,34 @@ export const BUSINESS_MODELS: Record<
   },
 };
 
+/** Dentro de productos físicos. Ids alineados con PHYSICAL_VARIANTS en server.js. */
+export const PHYSICAL_VARIANT_IDS = ['dropshipping', 'propio'] as const;
+export type PhysicalVariantId = (typeof PHYSICAL_VARIANT_IDS)[number];
+
+export const PHYSICAL_VARIANTS: Record<PhysicalVariantId, { label: string; description: string }> = {
+  dropshipping: {
+    label: 'Dropshipping',
+    description: 'El proveedor guarda y envía el producto. Tú vendes.',
+  },
+  propio: {
+    label: 'Producto propio',
+    description: 'Importas o fabricas, y guardas tu inventario.',
+  },
+};
+
+/** Las empresas antiguas no tienen variante: se tratan como producto propio (ven todos sus módulos). */
+export function normalizePhysicalVariant(value: unknown): PhysicalVariantId {
+  return value === 'dropshipping' ? 'dropshipping' : 'propio';
+}
+
+export type BusinessModelChoice = { model: BusinessModelId; variant: PhysicalVariantId | null };
+
+/** true si la elección está completa (en productos físicos hace falta la variante). */
+export function isBusinessModelChoiceComplete(choice: BusinessModelChoice | null): boolean {
+  if (!choice) return false;
+  return choice.model !== 'fisico' || choice.variant !== null;
+}
+
 export function normalizeBusinessModel(value: unknown): BusinessModelId {
   return (BUSINESS_MODEL_IDS as readonly string[]).includes(String(value))
     ? (value as BusinessModelId)

@@ -5,6 +5,8 @@ import { firstAllowedPath } from '../appModules';
 import { ds } from '../design-system/ds';
 import { BRANDING_UPDATED_EVENT, orgInitials, resizeLogoFile } from '../utils/orgBranding';
 import { CountryCurrencyFields } from './OrgCountryFields';
+import { BusinessModelPicker } from './BusinessModelPicker';
+import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 
 type OrgItem = {
   id: number;
@@ -615,6 +617,7 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
   const [logo, setLogo] = useState<string | null>(null);
   const [country, setCountry] = useState('');
   const [currency, setCurrency] = useState('');
+  const [businessChoice, setBusinessChoice] = useState<BusinessModelChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -651,12 +654,27 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
       setError('Elige el país de la empresa.');
       return;
     }
+    if (!isBusinessModelChoiceComplete(businessChoice)) {
+      setError(
+        businessChoice?.model === 'fisico'
+          ? 'Elige si trabajas con dropshipping o con producto propio.'
+          : 'Elige el modelo de negocio de la empresa.',
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const r = await apiFetch('/api/organizations', {
         method: 'POST',
-        body: JSON.stringify({ name: n, logo_data_url: logo, country_code: country, currency_code: currency }),
+        body: JSON.stringify({
+          name: n,
+          logo_data_url: logo,
+          country_code: country,
+          currency_code: currency,
+          business_model: businessChoice?.model,
+          physical_variant: businessChoice?.variant ?? null,
+        }),
       });
       const j = (await r.json().catch(() => ({}))) as SessionWithToken;
       if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo crear la empresa');
@@ -696,7 +714,10 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
         style={{
           position: 'relative',
           width: '100%',
-          maxWidth: 360,
+          maxWidth: 460,
+          maxHeight: 'calc(100vh - 32px)',
+          overflowY: 'auto',
+          boxSizing: 'border-box',
           background: ds.bgCard,
           borderRadius: 16,
           border: `1px solid ${ds.borderCard}`,
@@ -823,6 +844,21 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
             if (error) setError(null);
           }}
         />
+
+        <div style={{ width: '100%' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary, marginBottom: 8 }}>
+            ¿Qué vende esta empresa?
+          </div>
+          <BusinessModelPicker
+            value={businessChoice}
+            onChange={(c) => {
+              setBusinessChoice(c);
+              if (error) setError(null);
+            }}
+            disabled={busy}
+            minColumnWidth={180}
+          />
+        </div>
 
         {error ? <p style={{ margin: '-6px 0 0', fontSize: 13, color: ds.dangerText, textAlign: 'center' }}>{error}</p> : null}
 

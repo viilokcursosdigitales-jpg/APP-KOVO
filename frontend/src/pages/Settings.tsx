@@ -11,11 +11,12 @@ import { MyOrganizationsSection } from '../components/OrgSwitcher';
 import { CountryCurrencyFields } from '../components/OrgCountryFields';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 import {
-  BUSINESS_MODEL_IDS,
-  BUSINESS_MODELS,
+  isBusinessModelChoiceComplete,
   normalizeBusinessModel,
-  type BusinessModelId,
+  normalizePhysicalVariant,
+  type BusinessModelChoice,
 } from '../businessModels';
+import { BusinessModelPicker } from '../components/BusinessModelPicker';
 
 type MemberRow = {
   id: number;
@@ -106,18 +107,27 @@ export default function Settings() {
   const [countrySaving, setCountrySaving] = useState(false);
   const [countryMsg, setCountryMsg] = useState('');
   const currentModel = normalizeBusinessModel(organization?.business_model);
-  const [modelSaving, setModelSaving] = useState<BusinessModelId | null>(null);
+  const currentVariant = currentModel === 'fisico' ? normalizePhysicalVariant(organization?.physical_variant) : null;
+  const [modelDraft, setModelDraft] = useState<BusinessModelChoice>({ model: currentModel, variant: currentVariant });
+  const [modelSaving, setModelSaving] = useState(false);
   const [modelMsg, setModelMsg] = useState('');
 
+  useEffect(() => {
+    setModelDraft({ model: currentModel, variant: currentVariant });
+  }, [currentModel, currentVariant]);
+
+  // Se guarda al momento; en productos físicos, cuando ya se eligió dropshipping o producto propio.
   const saveBusinessModel = useCallback(
-    async (model: BusinessModelId) => {
-      if (model === currentModel) return;
+    async (choice: BusinessModelChoice) => {
+      setModelDraft(choice);
       setModelMsg('');
-      setModelSaving(model);
+      if (!isBusinessModelChoiceComplete(choice)) return;
+      if (choice.model === currentModel && choice.variant === currentVariant) return;
+      setModelSaving(true);
       try {
         const res = await apiFetch('/api/organization/business-model', {
           method: 'PUT',
-          body: JSON.stringify({ business_model: model }),
+          body: JSON.stringify({ business_model: choice.model, physical_variant: choice.variant }),
         });
         const d = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
@@ -129,10 +139,10 @@ export default function Settings() {
       } catch {
         setModelMsg('Error de red al guardar el modelo de negocio');
       } finally {
-        setModelSaving(null);
+        setModelSaving(false);
       }
     },
-    [currentModel, refreshUser],
+    [currentModel, currentVariant, refreshUser],
   );
 
   const loadRoleModules = useCallback(async () => {
@@ -625,44 +635,15 @@ export default function Settings() {
               Elige cómo vende esta empresa. El menú muestra solo los módulos de ese modelo; tus datos no
               se borran al cambiarlo.
             </p>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-                gap: 10,
-              }}
-            >
-              {BUSINESS_MODEL_IDS.map((id) => {
-                const m = BUSINESS_MODELS[id];
-                const active = id === currentModel;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={modelSaving !== null}
-                    onClick={() => void saveBusinessModel(id)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '12px 14px',
-                      borderRadius: 10,
-                      border: `1px solid ${active ? ds.brand : ds.borderCard}`,
-                      background: active ? ds.brandBg : ds.bgCard,
-                      cursor: modelSaving !== null ? 'wait' : active ? 'default' : 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                    }}
-                  >
-                    <span style={{ fontSize: 13, fontWeight: 600, color: active ? ds.brand : ds.textPrimary }}>
-                      {m.label}
-                      {active ? ' · actual' : modelSaving === id ? ' · guardando…' : ''}
-                    </span>
-                    <span style={{ fontSize: 12, color: ds.textSecondary, lineHeight: 1.4 }}>{m.description}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <BusinessModelPicker
+              value={modelDraft}
+              onChange={(c) => void saveBusinessModel(c)}
+              disabled={modelSaving}
+              minColumnWidth={220}
+            />
+            {modelSaving ? (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.textSecondary }}>Guardando…</p>
+            ) : null}
             {modelMsg ? (
               <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.dangerText }}>{modelMsg}</p>
             ) : null}

@@ -1274,6 +1274,20 @@ function issueToken(userId, organizationId) {
 
 /** Modelos de negocio: deciden qué módulos ve la empresa en el menú (frontend/src/businessModels.ts). */
 const BUSINESS_MODELS = ['fisico', 'servicio', 'plataforma', 'coaching'];
+/** Variantes de productos físicos: cambia el grupo Inventario y compras del menú. */
+const PHYSICAL_VARIANTS = ['dropshipping', 'propio'];
+
+/** Lee modelo y variante del body. Sin modelo: productos físicos con producto propio (lo de siempre). */
+function parseBusinessModel(body) {
+  const rawModel = String(body?.business_model || '').trim();
+  const model = rawModel || 'fisico';
+  if (!BUSINESS_MODELS.includes(model)) return { error: 'Modelo de negocio no válido' };
+  if (model !== 'fisico') return { model, variant: null };
+  const rawVariant = String(body?.physical_variant || '').trim();
+  const variant = rawVariant || 'propio';
+  if (!PHYSICAL_VARIANTS.includes(variant)) return { error: 'Elige dropshipping o producto propio' };
+  return { model, variant };
+}
 
 /** Sesión del usuario en una empresa; sin organizationId, la última empresa que usó. */
 async function buildSessionPayload(userId, organizationId) {
@@ -1289,7 +1303,7 @@ async function buildSessionPayload(userId, organizationId) {
   if (!membership || !membership.is_active) return null;
   u.role = membership.role;
   const oq = await pool.query(
-    'SELECT id, name, slug, plan, country_code, currency_code, business_model FROM organizations WHERE id = $1',
+    'SELECT id, name, slug, plan, country_code, currency_code, business_model, physical_variant FROM organizations WHERE id = $1',
     [orgId],
   );
   const org = oq.rows[0];
@@ -1315,6 +1329,7 @@ async function buildSessionPayload(userId, organizationId) {
       country_code: org.country_code || null,
       currency_code: org.currency_code || 'COP',
       business_model: BUSINESS_MODELS.includes(org.business_model) ? org.business_model : 'fisico',
+      physical_variant: PHYSICAL_VARIANTS.includes(org.physical_variant) ? org.physical_variant : null,
     },
     role: u.role,
     role_tier,
@@ -2395,6 +2410,8 @@ app.post('/api/auth/register', async (req, res) => {
     if (pw.length < 8) {
       return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
     }
+    const bm = parseBusinessModel(req.body);
+    if (bm.error) return res.status(400).json({ error: bm.error });
 
     const ex = await pool.query('SELECT id FROM users WHERE lower(email) = lower($1)', [em]);
     if (ex.rowCount > 0) {
@@ -2408,16 +2425,16 @@ app.post('/api/auth/register', async (req, res) => {
     // la empresa nace sin acceso hasta que Whop confirma la membresía.
     const orgIns = whopBilling.whopConfigured()
       ? await pool.query(
-          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status)
-           VALUES ($1, $2, 'free', NULL, 'expired')
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant)
+           VALUES ($1, $2, 'free', NULL, 'expired', $3, $4)
            RETURNING id`,
-          [organizationName, slug],
+          [organizationName, slug, bm.model, bm.variant],
         )
       : await pool.query(
-          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status)
-           VALUES ($1, $2, 'free', now(), 'trial')
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant)
+           VALUES ($1, $2, 'free', now(), 'trial', $3, $4)
            RETURNING id`,
-          [organizationName, slug],
+          [organizationName, slug, bm.model, bm.variant],
         );
     const orgId = orgIns.rows[0].id;
 
@@ -2962,6 +2979,8 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
     }
     const place = parseOrgCountryCurrency(req.body?.country_code, req.body?.currency_code);
     if (place.error) return res.status(400).json({ error: place.error });
+    const bm = parseBusinessModel(req.body);
+    if (bm.error) return res.status(400).json({ error: bm.error });
     const count = (
       await pool.query(
         `SELECT COUNT(*)::int AS c FROM organization_members WHERE user_id = $1 AND is_active = true`,
@@ -2982,15 +3001,17 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       const orgIns = whopBilling.whopConfigured()
         ? await client.query(
             `INSERT INTO organizations
-               (name, slug, plan, trial_started_at, subscription_status, logo_data_url, country_code, currency_code)
-             VALUES ($1, $2, 'free', NULL, 'expired', $3, $4, $5) RETURNING id`,
-            [name, slug, logo, place.country, place.currency],
+               (name, slug, plan, trial_started_at, subscription_status, logo_data_url, country_code, currency_code,
+                business_model, physical_variant)
+             VALUES ($1, $2, 'free', NULL, 'expired', $3, $4, $5, $6, $7) RETURNING id`,
+            [name, slug, logo, place.country, place.currency, bm.model, bm.variant],
           )
         : await client.query(
             `INSERT INTO organizations
-               (name, slug, plan, trial_started_at, subscription_status, logo_data_url, country_code, currency_code)
-             VALUES ($1, $2, 'free', now(), 'trial', $3, $4, $5) RETURNING id`,
-            [name, slug, logo, place.country, place.currency],
+               (name, slug, plan, trial_started_at, subscription_status, logo_data_url, country_code, currency_code,
+                business_model, physical_variant)
+             VALUES ($1, $2, 'free', now(), 'trial', $3, $4, $5, $6, $7) RETURNING id`,
+            [name, slug, logo, place.country, place.currency, bm.model, bm.variant],
           );
       orgId = orgIns.rows[0].id;
       // La moneda de la empresa también es la de sus plantillas y pedidos manuales.
@@ -3550,12 +3571,17 @@ app.put(
   requireRole('owner', 'admin'),
   async (req, res) => {
     try {
-      const model = String(req.body?.business_model || '').trim();
-      if (!BUSINESS_MODELS.includes(model)) {
-        return res.status(400).json({ error: 'Modelo de negocio no válido' });
+      if (!String(req.body?.business_model || '').trim()) {
+        return res.status(400).json({ error: 'Elige un modelo de negocio' });
       }
-      await pool.query('UPDATE organizations SET business_model = $2 WHERE id = $1', [req.organizationId, model]);
-      res.json({ ok: true, business_model: model });
+      const bm = parseBusinessModel(req.body);
+      if (bm.error) return res.status(400).json({ error: bm.error });
+      await pool.query('UPDATE organizations SET business_model = $2, physical_variant = $3 WHERE id = $1', [
+        req.organizationId,
+        bm.model,
+        bm.variant,
+      ]);
+      res.json({ ok: true, business_model: bm.model, physical_variant: bm.variant });
     } catch (e) {
       console.error('[organization/business-model]', e.message);
       res.status(500).json({ error: 'No se pudo guardar el modelo de negocio' });

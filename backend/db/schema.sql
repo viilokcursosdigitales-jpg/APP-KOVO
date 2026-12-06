@@ -569,3 +569,5 @@ CREATE TABLE IF NOT EXISTS embudo_campaign_overrides (
 -- Modelo de negocio de la empresa: decide qué módulos ve en el menú.
 -- fisico = productos físicos (el de siempre), servicio, plataforma (apps), coaching (coaching y cursos).
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_model VARCHAR(20) NOT NULL DEFAULT 'fisico';
+-- Dentro de productos físicos: dropshipping o producto propio (inventario importado o fabricado).
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS physical_variant VARCHAR(20);

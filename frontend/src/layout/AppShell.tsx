@@ -29,7 +29,13 @@ import {
   IconUser,
   IconUsers,
 } from '../design-system/icons';
-import { normalizeBusinessModel, UPCOMING_MODULES, type BusinessModelId } from '../businessModels';
+import {
+  normalizeBusinessModel,
+  normalizePhysicalVariant,
+  UPCOMING_MODULES,
+  type BusinessModelId,
+  type PhysicalVariantId,
+} from '../businessModels';
 
 type NavItem = {
   to: string;
@@ -40,6 +46,8 @@ type NavItem = {
   models?: readonly BusinessModelId[];
   /** Módulo aún no construido: se marca «Pronto». */
   soon?: boolean;
+  /** En productos físicos: variantes que lo ven. Sin valor: las dos. */
+  variants?: readonly PhysicalVariantId[];
 };
 type CollapsibleGroupId =
   | 'ventas'
@@ -116,6 +124,8 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   }, [expanded]);
 
   const businessModel = normalizeBusinessModel(organization?.business_model);
+  const physicalVariant = normalizePhysicalVariant(organization?.physical_variant);
+  const isDropshipping = businessModel === 'fisico' && physicalVariant === 'dropshipping';
 
   const group1: NavItem[] = [{ to: '/inicio', label: 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' }];
 
@@ -142,10 +152,17 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/reporte-2-dropi', label: 'Reporte 2 Dropi', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
     { to: '/estado-resultado-motico', label: 'Estado resultado Motico', icon: <IconTruck />, moduleId: 'estado_resultado_motico', models: FISICO },
   ];
+  // Dropshipping: no hay bodega ni importaciones; solo productos con sus costos.
   const inventario: NavItem[] = [
-    { to: '/inventario', label: 'Stock', icon: <IconPackage />, moduleId: 'inventario', models: FISICO },
-    soonItem('importaciones', <IconTruck />, FISICO),
-    soonItem('recompra', <IconRefresh />, FISICO),
+    {
+      to: '/inventario',
+      label: isDropshipping ? 'Productos y costos' : 'Stock',
+      icon: <IconPackage />,
+      moduleId: 'inventario',
+      models: FISICO,
+    },
+    { ...soonItem('importaciones', <IconTruck />, FISICO), variants: ['propio'] },
+    { ...soonItem('recompra', <IconRefresh />, FISICO), variants: ['propio'] },
   ];
   const operacion: NavItem[] = [
     soonItem('proyectos', <IconLayout />, ['servicio']),
@@ -186,6 +203,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     items.filter(
       (it) =>
         (!it.models || it.models.includes(businessModel)) &&
+        (!it.variants || (businessModel === 'fisico' && it.variants.includes(physicalVariant))) &&
         (it.moduleId === null || canAccessModule(it.moduleId)),
     );
   const group1Visible = visibleByAccess(group1);
@@ -444,7 +462,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
             ['ventas', 'Ventas', <IconCart />, ventasVisible],
             ['marketing', 'Marketing', <IconMegaphone />, marketingVisible],
             ['logistica', 'Logística', <IconTruck />, logisticaVisible],
-            ['inventario', 'Inventario y compras', <IconPackage />, inventarioVisible],
+            ['inventario', isDropshipping ? 'Productos' : 'Inventario y compras', <IconPackage />, inventarioVisible],
             ['operacion', OPERACION_LABEL[businessModel], <IconUsers />, operacionVisible],
             ['finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible],
             ['herramientas', 'Herramientas', <IconCalculadora />, herramientasVisible],

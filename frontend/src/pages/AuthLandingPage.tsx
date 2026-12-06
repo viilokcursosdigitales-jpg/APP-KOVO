@@ -7,6 +7,8 @@ import { apiUrl } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicPricing } from '../components/PublicPricing';
+import { BusinessModelPicker } from '../components/BusinessModelPicker';
+import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } from '../components/SignupBlocks';
 
 /** Marca Kovo en la web pública (igual que la página de inicio). */
@@ -199,6 +201,7 @@ export default function AuthLandingPage() {
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
 
   const [organizationName, setOrganizationName] = useState('');
+  const [businessChoice, setBusinessChoice] = useState<BusinessModelChoice | null>(null);
   const [name, setName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
@@ -318,6 +321,14 @@ export default function AuthLandingPage() {
       setRegError('Indica tu nombre completo');
       return;
     }
+    if (!isBusinessModelChoiceComplete(businessChoice)) {
+      setRegError(
+        businessChoice?.model === 'fisico'
+          ? 'Elige si trabajas con dropshipping o con producto propio'
+          : 'Elige el modelo de negocio de tu empresa',
+      );
+      return;
+    }
     setRegLoading(true);
     try {
       const res = await fetch(apiUrl('/api/auth/register'), {
@@ -328,6 +339,8 @@ export default function AuthLandingPage() {
           name: name.trim(),
           email: regEmail.trim(),
           password: regPassword,
+          business_model: businessChoice?.model,
+          physical_variant: businessChoice?.variant ?? null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -506,6 +519,18 @@ export default function AuthLandingPage() {
                         style={inputBase}
                       />
                     </label>
+                    <div style={{ ...labelSt, display: 'block' }}>
+                      <div style={{ marginBottom: 8 }}>¿Qué vende tu empresa?</div>
+                      <BusinessModelPicker
+                        value={businessChoice}
+                        onChange={(c) => {
+                          setBusinessChoice(c);
+                          setRegError('');
+                        }}
+                        disabled={regLoading || regSuccess}
+                        minColumnWidth={160}
+                      />
+                    </div>
                     <label style={labelSt}>
                       Contraseña
                       <input

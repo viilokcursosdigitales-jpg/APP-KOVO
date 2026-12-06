@@ -50,6 +50,8 @@ export type Organization = {
   currency_code?: string | null;
   /** Modelo de negocio (fisico, servicio, plataforma, coaching): decide los módulos del menú. */
   business_model?: string | null;
+  /** Solo en productos físicos: dropshipping o propio. */
+  physical_variant?: string | null;
 };
 
 export type PlanLimits = {
