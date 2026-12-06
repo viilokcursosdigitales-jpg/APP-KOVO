@@ -181,6 +181,7 @@ export default function App() {
             <Route element={<AdminRoute />}>
               <Route path="/settings" element={<Settings />} />
               <Route path="/configuracion" element={<Settings />} />
+              <Route path="/equipo-permisos" element={<Settings view="equipo" />} />
               <Route path="/admin/meta-connect" element={<AdminMetaConnectPage />} />
             </Route>
           </Route>

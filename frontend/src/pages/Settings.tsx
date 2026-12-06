@@ -3,7 +3,6 @@ import { apiFetch } from '../auth/api';
 import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
-import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
 import { UpgradeButton } from '../components/UpgradeButton';
 import { PLAN_INCLUDES } from '../utils/billing';
 import { OrgLogoUploader } from '../components/OrgLogo';
@@ -67,7 +66,7 @@ type RoleModuleRow = {
   locked?: boolean;
 };
 
-export default function Settings() {
+export default function Settings({ view = 'empresa' }: { view?: 'empresa' | 'equipo' }) {
   const { user, organization, role, limits, refreshUser, canManageOrg } = useAuth();
   const [orgName, setOrgName] = useState(organization?.name ?? '');
   const [savingOrg, setSavingOrg] = useState(false);
@@ -99,7 +98,6 @@ export default function Settings() {
   const [roleModSaving, setRoleModSaving] = useState(false);
   const [roleModErr, setRoleModErr] = useState('');
 
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [orgCountry, setOrgCountry] = useState(organization?.country_code ?? '');
   const [orgCurrency, setOrgCurrency] = useState(
     organization?.country_code ? (organization?.currency_code ?? '') : '',
@@ -205,11 +203,6 @@ export default function Settings() {
   useEffect(() => {
     if (canManageOrg) void loadRoleModules();
   }, [canManageOrg, loadRoleModules]);
-
-  const selectTheme = useCallback((mode: ThemeMode) => {
-    setTheme(mode);
-    setThemeMode(mode);
-  }, []);
 
   const saveCountry = useCallback(async () => {
     setCountryMsg('');
@@ -466,8 +459,14 @@ export default function Settings() {
 
   return (
     <div style={{ maxWidth: 960 }}>
-      <PageHeader title="Configuración" subtitle={`Workspace: ${organization.slug}`} />
+      {view === 'equipo' ? (
+        <PageHeader title="Equipo y permisos" subtitle="Invita a tu equipo, crea roles y elige qué módulos ve cada rol." />
+      ) : (
+        <PageHeader title="Empresa" subtitle="Modelo de negocio, país y moneda, datos de la empresa y plan." />
+      )}
 
+      {view === 'equipo' ? (
+        <>
       {inviteOkMsg ? (
         <div
           style={{
@@ -556,454 +555,6 @@ export default function Settings() {
           ) : null}
         </div>
       ) : null}
-
-        {/* Apariencia */}
-        <section
-          style={{
-            background: ds.bgCard,
-            borderRadius: 14,
-            padding: '18px 20px',
-            marginBottom: 20,
-            border: `1px solid ${ds.borderCard}`,
-          }}
-        >
-          <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Apariencia</h2>
-          <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
-            Elige modo claro u oscuro. La preferencia se guarda en este navegador.
-          </p>
-          <div
-            style={{
-              display: 'inline-flex',
-              flexWrap: 'wrap',
-              gap: 0,
-              borderRadius: 10,
-              border: `1px solid ${ds.borderCard}`,
-              overflow: 'hidden',
-              background: ds.bgSubtle,
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => selectTheme('light')}
-              style={{
-                padding: '10px 20px',
-                border: 'none',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                background: themeMode === 'light' ? ds.bgCard : 'transparent',
-                color: themeMode === 'light' ? ds.brand : ds.textMuted,
-                boxShadow: themeMode === 'light' ? `inset 0 0 0 1px ${ds.borderCard}` : 'none',
-              }}
-            >
-              Modo claro
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTheme('dark')}
-              style={{
-                padding: '10px 20px',
-                border: 'none',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                borderLeft: `1px solid ${ds.borderCard}`,
-                background: themeMode === 'dark' ? ds.bgCard : 'transparent',
-                color: themeMode === 'dark' ? ds.brand : ds.textMuted,
-                boxShadow: themeMode === 'dark' ? `inset 0 0 0 1px ${ds.borderCard}` : 'none',
-              }}
-            >
-              Modo oscuro
-            </button>
-          </div>
-        </section>
-
-        {canManageOrg ? (
-          <section
-            style={{
-              background: ds.bgCard,
-              borderRadius: 14,
-              padding: '18px 20px',
-              marginBottom: 20,
-              border: `1px solid ${ds.borderCard}`,
-            }}
-          >
-            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
-              Modelo de negocio
-            </h2>
-            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
-              Elige cómo vende esta empresa. El menú muestra solo los módulos de ese modelo; tus datos no
-              se borran al cambiarlo.
-            </p>
-            <BusinessModelPicker
-              value={modelDraft}
-              onChange={(c) => void saveBusinessModel(c)}
-              disabled={modelSaving}
-              minColumnWidth={220}
-            />
-            {modelSaving ? (
-              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.textSecondary }}>Guardando…</p>
-            ) : null}
-            {modelMsg ? (
-              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.dangerText }}>{modelMsg}</p>
-            ) : null}
-          </section>
-        ) : null}
-
-        {canManageOrg ? (
-          <section
-            style={{
-              background: ds.bgCard,
-              borderRadius: 14,
-              padding: '18px 20px',
-              marginBottom: 20,
-              border: `1px solid ${ds.borderCard}`,
-            }}
-          >
-            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
-              País y moneda
-            </h2>
-            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
-              La moneda de la empresa se usa en toda la app: inicio, informes, pedidos, plantillas e
-              impresiones.
-            </p>
-            <div style={{ maxWidth: 340 }}>
-              <CountryCurrencyFields
-                country={orgCountry}
-                currency={orgCurrency}
-                disabled={countrySaving}
-                onChange={(c, cur) => {
-                  setOrgCountry(c);
-                  setOrgCurrency(cur);
-                  setCountryMsg('');
-                }}
-              />
-            </div>
-            {countryMsg ? (
-              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.dangerText }}>{countryMsg}</p>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => void saveCountry()}
-              disabled={
-                countrySaving ||
-                !orgCountry ||
-                (orgCountry === organization?.country_code && orgCurrency === organization?.currency_code)
-              }
-              style={{
-                ...primaryButton,
-                marginTop: 16,
-                width: 'auto',
-                minWidth: 180,
-                cursor: countrySaving ? 'wait' : 'pointer',
-                opacity:
-                  !orgCountry ||
-                  (orgCountry === organization?.country_code && orgCurrency === organization?.currency_code)
-                    ? 0.5
-                    : 1,
-              }}
-            >
-              {countrySaving ? 'Guardando…' : 'Guardar país y moneda'}
-            </button>
-          </section>
-        ) : null}
-
-        {/* Mi organización */}
-        <section
-          style={{
-            background: ds.bgCard,
-            borderRadius: 14,
-            padding: '18px 20px',
-            marginBottom: 20,
-            border: `1px solid ${ds.borderCard}`,
-          }}
-        >
-          <h2 style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Mi organización</h2>
-          <OrgLogoUploader organizationId={organization?.id} name={organization?.name} />
-          <form onSubmit={saveOrganization}>
-            <label style={labelStyle}>
-              Nombre de la empresa
-              <input
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                style={{ ...inputStyle, marginTop: 8 }}
-                minLength={2}
-                required
-              />
-            </label>
-            {orgMsg && (
-              <p
-                style={{
-                  margin: '8px 0 0',
-                  fontSize: 13,
-                  color: orgMsg === 'Guardado' ? ds.successText : ds.dangerText,
-                }}
-              >
-                {orgMsg}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={savingOrg}
-              style={{
-                ...primaryButton,
-                marginTop: 16,
-                width: 'auto',
-                minWidth: 160,
-                cursor: savingOrg ? 'wait' : 'pointer',
-              }}
-            >
-              {savingOrg ? 'Guardando…' : 'Guardar nombre'}
-            </button>
-          </form>
-        </section>
-
-        {/* Varias empresas en la misma cuenta */}
-        <section
-          style={{
-            background: ds.bgCard,
-            borderRadius: 14,
-            padding: '18px 20px',
-            marginBottom: 20,
-            border: `1px solid ${ds.borderCard}`,
-          }}
-        >
-          <h2 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Mis empresas</h2>
-          <MyOrganizationsSection />
-        </section>
-
-        {role === 'owner' ? (
-          <section
-            style={{
-              background: ds.bgCard,
-              borderRadius: 14,
-              padding: '18px 20px',
-              marginBottom: 20,
-              border: `1px solid ${ds.borderCard}`,
-            }}
-          >
-            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
-              Nombres de roles
-            </h2>
-            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
-              Crea etiquetas para tu equipo (por ejemplo «Ventas», «Logística»). Cada una hereda permisos de{' '}
-              <strong>administrador</strong> o <strong>miembro</strong>; luego podrás asignarlas al invitar o al
-              cambiar el rol de alguien.
-            </p>
-            <form onSubmit={addCustomRole} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 16 }}>
-              <label style={{ ...labelStyle, flex: '1 1 200px', margin: 0 }}>
-                Nombre del rol
-                <input
-                  value={newRoleLabel}
-                  onChange={(e) => setNewRoleLabel(e.target.value)}
-                  placeholder="Ej. Coordinador de envíos"
-                  style={{ ...inputStyle, marginTop: 8 }}
-                  minLength={2}
-                  maxLength={120}
-                />
-              </label>
-              <label style={{ ...labelStyle, flex: '0 0 160px', margin: 0 }}>
-                Permisos como
-                <select
-                  value={newRoleBase}
-                  onChange={(e) => setNewRoleBase(e.target.value as 'admin' | 'member')}
-                  style={{ ...inputStyle, marginTop: 8 }}
-                >
-                  <option value="member">Miembro</option>
-                  <option value="admin">Administrador</option>
-                </select>
-              </label>
-              <button
-                type="submit"
-                disabled={roleSaving || newRoleLabel.trim().length < 2}
-                style={{
-                  ...primaryButton,
-                  margin: 0,
-                  width: 'auto',
-                  minWidth: 120,
-                  opacity: roleSaving || newRoleLabel.trim().length < 2 ? 0.7 : 1,
-                  cursor: roleSaving ? 'wait' : 'pointer',
-                }}
-              >
-                {roleSaving ? 'Guardando…' : 'Agregar rol'}
-              </button>
-            </form>
-            {roleMsg ? (
-              <p style={{ margin: '0 0 12px', fontSize: 12, color: roleMsg.includes('agregado') ? ds.successText : ds.dangerText }}>
-                {roleMsg}
-              </p>
-            ) : null}
-            {customRoles.length ? (
-              <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-                {customRoles.map((cr) => (
-                  <li
-                    key={cr.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      padding: '10px 0',
-                      borderTop: `1px solid ${ds.borderRow}`,
-                      fontSize: 13,
-                    }}
-                  >
-                    <span>
-                      <strong style={{ color: ds.textPrimary }}>{cr.label}</strong>
-                      <span style={{ color: ds.textMuted, marginLeft: 8 }}>
-                        · {cr.base_role === 'admin' ? 'permisos de administrador' : 'permisos de miembro'}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void deleteCustomRole(cr.id)}
-                      style={{
-                        border: 'none',
-                        background: 'none',
-                        color: ds.dangerText,
-                        cursor: 'pointer',
-                        fontWeight: 600,
-                        fontSize: 12,
-                      }}
-                    >
-                      Eliminar
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p style={{ margin: 0, fontSize: 12, color: ds.textMuted }}>Aún no hay roles personalizados.</p>
-            )}
-          </section>
-        ) : null}
-
-        {/* Acceso por módulo */}
-        <section
-          style={{
-            background: ds.bgCard,
-            borderRadius: 14,
-            padding: '18px 20px',
-            marginBottom: 20,
-            border: `1px solid ${ds.borderCard}`,
-          }}
-        >
-          <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
-            Acceso a módulos por rol
-          </h2>
-          <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
-            Define si cada rol tiene <strong>acceso total</strong> a la barra lateral o solo a los módulos que marques.
-            Cuenta y Configuración siguen las reglas de administrador/miembro (no se restringen aquí).
-          </p>
-          {roleModErr ? (
-            <p style={{ margin: '0 0 12px', fontSize: 12, color: ds.dangerText }}>{roleModErr}</p>
-          ) : null}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {roleModuleRows.map((row) => (
-              <div
-                key={row.slug}
-                style={{
-                  paddingTop: row.slug === roleModuleRows[0]?.slug ? 0 : 16,
-                  borderTop: row.slug === roleModuleRows[0]?.slug ? 'none' : `1px solid ${ds.borderRow}`,
-                }}
-              >
-                <div style={{ fontWeight: 600, fontSize: 13, color: ds.textPrimary, marginBottom: 8 }}>{row.label}</div>
-                {row.locked ? (
-                  <p style={{ margin: 0, fontSize: 12, color: ds.textMuted }}>
-                    El propietario siempre tiene acceso total a todos los módulos.
-                  </p>
-                ) : (
-                  <>
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        fontSize: 12,
-                        color: ds.textSecondary,
-                        cursor: 'pointer',
-                        marginBottom: 10,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={row.full_access}
-                        onChange={(e) => setRowFullAccess(row.slug, e.target.checked)}
-                        style={{ accentColor: ds.brand }}
-                      />
-                      Acceso total (todos los módulos)
-                    </label>
-                    {!row.full_access ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        {Object.entries(catalogByGroup).map(([gName, items]) => (
-                          <div key={gName}>
-                            <div
-                              style={{
-                                fontSize: 10,
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.5px',
-                                color: ds.textHint,
-                                marginBottom: 6,
-                              }}
-                            >
-                              {gName}
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                              {items.map((m) => {
-                                const on = row.modules.includes(m.id);
-                                return (
-                                  <label
-                                    key={m.id}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 6,
-                                      padding: '4px 10px',
-                                      borderRadius: 8,
-                                      border: `1px solid ${on ? ds.brand : ds.borderCard}`,
-                                      background: on ? ds.brandBg : ds.bgSubtle,
-                                      fontSize: 11,
-                                      fontWeight: on ? 600 : 500,
-                                      color: on ? ds.brand : ds.textSecondary,
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={on}
-                                      onChange={() => toggleRowModule(row.slug, m.id)}
-                                      style={{ accentColor: ds.brand }}
-                                    />
-                                    {m.label}
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            disabled={roleModSaving || roleModuleRows.length === 0}
-            onClick={() => void saveRoleModules()}
-            style={{
-              ...primaryButton,
-              marginTop: 20,
-              width: 'auto',
-              minWidth: 180,
-              opacity: roleModSaving || roleModuleRows.length === 0 ? 0.75 : 1,
-              cursor: roleModSaving ? 'wait' : 'pointer',
-            }}
-          >
-            {roleModSaving ? 'Guardando…' : 'Guardar permisos de módulos'}
-          </button>
-        </section>
-
         {/* Equipo */}
         <section
           style={{
@@ -1289,6 +840,394 @@ export default function Settings() {
           </div>
         </section>
 
+        {role === 'owner' ? (
+          <section
+            style={{
+              background: ds.bgCard,
+              borderRadius: 14,
+              padding: '18px 20px',
+              marginBottom: 20,
+              border: `1px solid ${ds.borderCard}`,
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
+              Nombres de roles
+            </h2>
+            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
+              Crea etiquetas para tu equipo (por ejemplo «Ventas», «Logística»). Cada una hereda permisos de{' '}
+              <strong>administrador</strong> o <strong>miembro</strong>; luego podrás asignarlas al invitar o al
+              cambiar el rol de alguien.
+            </p>
+            <form onSubmit={addCustomRole} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 16 }}>
+              <label style={{ ...labelStyle, flex: '1 1 200px', margin: 0 }}>
+                Nombre del rol
+                <input
+                  value={newRoleLabel}
+                  onChange={(e) => setNewRoleLabel(e.target.value)}
+                  placeholder="Ej. Coordinador de envíos"
+                  style={{ ...inputStyle, marginTop: 8 }}
+                  minLength={2}
+                  maxLength={120}
+                />
+              </label>
+              <label style={{ ...labelStyle, flex: '0 0 160px', margin: 0 }}>
+                Permisos como
+                <select
+                  value={newRoleBase}
+                  onChange={(e) => setNewRoleBase(e.target.value as 'admin' | 'member')}
+                  style={{ ...inputStyle, marginTop: 8 }}
+                >
+                  <option value="member">Miembro</option>
+                  <option value="admin">Administrador</option>
+                </select>
+              </label>
+              <button
+                type="submit"
+                disabled={roleSaving || newRoleLabel.trim().length < 2}
+                style={{
+                  ...primaryButton,
+                  margin: 0,
+                  width: 'auto',
+                  minWidth: 120,
+                  opacity: roleSaving || newRoleLabel.trim().length < 2 ? 0.7 : 1,
+                  cursor: roleSaving ? 'wait' : 'pointer',
+                }}
+              >
+                {roleSaving ? 'Guardando…' : 'Agregar rol'}
+              </button>
+            </form>
+            {roleMsg ? (
+              <p style={{ margin: '0 0 12px', fontSize: 12, color: roleMsg.includes('agregado') ? ds.successText : ds.dangerText }}>
+                {roleMsg}
+              </p>
+            ) : null}
+            {customRoles.length ? (
+              <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+                {customRoles.map((cr) => (
+                  <li
+                    key={cr.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '10px 0',
+                      borderTop: `1px solid ${ds.borderRow}`,
+                      fontSize: 13,
+                    }}
+                  >
+                    <span>
+                      <strong style={{ color: ds.textPrimary }}>{cr.label}</strong>
+                      <span style={{ color: ds.textMuted, marginLeft: 8 }}>
+                        · {cr.base_role === 'admin' ? 'permisos de administrador' : 'permisos de miembro'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void deleteCustomRole(cr.id)}
+                      style={{
+                        border: 'none',
+                        background: 'none',
+                        color: ds.dangerText,
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                        fontSize: 12,
+                      }}
+                    >
+                      Eliminar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p style={{ margin: 0, fontSize: 12, color: ds.textMuted }}>Aún no hay roles personalizados.</p>
+            )}
+          </section>
+        ) : null}
+
+        {/* Acceso por módulo */}
+        <section
+          style={{
+            background: ds.bgCard,
+            borderRadius: 14,
+            padding: '18px 20px',
+            marginBottom: 20,
+            border: `1px solid ${ds.borderCard}`,
+          }}
+        >
+          <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
+            Acceso a módulos por rol
+          </h2>
+          <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
+            Define si cada rol tiene <strong>acceso total</strong> a la barra lateral o solo a los módulos que marques.
+            Cuenta, Empresa y Equipo y permisos siguen las reglas de administrador/miembro (no se restringen aquí).
+          </p>
+          {roleModErr ? (
+            <p style={{ margin: '0 0 12px', fontSize: 12, color: ds.dangerText }}>{roleModErr}</p>
+          ) : null}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            {roleModuleRows.map((row) => (
+              <div
+                key={row.slug}
+                style={{
+                  paddingTop: row.slug === roleModuleRows[0]?.slug ? 0 : 16,
+                  borderTop: row.slug === roleModuleRows[0]?.slug ? 'none' : `1px solid ${ds.borderRow}`,
+                }}
+              >
+                <div style={{ fontWeight: 600, fontSize: 13, color: ds.textPrimary, marginBottom: 8 }}>{row.label}</div>
+                {row.locked ? (
+                  <p style={{ margin: 0, fontSize: 12, color: ds.textMuted }}>
+                    El propietario siempre tiene acceso total a todos los módulos.
+                  </p>
+                ) : (
+                  <>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontSize: 12,
+                        color: ds.textSecondary,
+                        cursor: 'pointer',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={row.full_access}
+                        onChange={(e) => setRowFullAccess(row.slug, e.target.checked)}
+                        style={{ accentColor: ds.brand }}
+                      />
+                      Acceso total (todos los módulos)
+                    </label>
+                    {!row.full_access ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        {Object.entries(catalogByGroup).map(([gName, items]) => (
+                          <div key={gName}>
+                            <div
+                              style={{
+                                fontSize: 10,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.5px',
+                                color: ds.textHint,
+                                marginBottom: 6,
+                              }}
+                            >
+                              {gName}
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                              {items.map((m) => {
+                                const on = row.modules.includes(m.id);
+                                return (
+                                  <label
+                                    key={m.id}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      padding: '4px 10px',
+                                      borderRadius: 8,
+                                      border: `1px solid ${on ? ds.brand : ds.borderCard}`,
+                                      background: on ? ds.brandBg : ds.bgSubtle,
+                                      fontSize: 11,
+                                      fontWeight: on ? 600 : 500,
+                                      color: on ? ds.brand : ds.textSecondary,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={on}
+                                      onChange={() => toggleRowModule(row.slug, m.id)}
+                                      style={{ accentColor: ds.brand }}
+                                    />
+                                    {m.label}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={roleModSaving || roleModuleRows.length === 0}
+            onClick={() => void saveRoleModules()}
+            style={{
+              ...primaryButton,
+              marginTop: 20,
+              width: 'auto',
+              minWidth: 180,
+              opacity: roleModSaving || roleModuleRows.length === 0 ? 0.75 : 1,
+              cursor: roleModSaving ? 'wait' : 'pointer',
+            }}
+          >
+            {roleModSaving ? 'Guardando…' : 'Guardar permisos de módulos'}
+          </button>
+        </section>
+        </>
+      ) : (
+        <>
+        {canManageOrg ? (
+          <section
+            style={{
+              background: ds.bgCard,
+              borderRadius: 14,
+              padding: '18px 20px',
+              marginBottom: 20,
+              border: `1px solid ${ds.borderCard}`,
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
+              Modelo de negocio
+            </h2>
+            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
+              Elige cómo vende esta empresa. El menú muestra solo los módulos de ese modelo; tus datos no
+              se borran al cambiarlo.
+            </p>
+            <BusinessModelPicker
+              value={modelDraft}
+              onChange={(c) => void saveBusinessModel(c)}
+              disabled={modelSaving}
+              minColumnWidth={220}
+            />
+            {modelSaving ? (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.textSecondary }}>Guardando…</p>
+            ) : null}
+            {modelMsg ? (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.dangerText }}>{modelMsg}</p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {canManageOrg ? (
+          <section
+            style={{
+              background: ds.bgCard,
+              borderRadius: 14,
+              padding: '18px 20px',
+              marginBottom: 20,
+              border: `1px solid ${ds.borderCard}`,
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
+              País y moneda
+            </h2>
+            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
+              La moneda de la empresa se usa en toda la app: inicio, informes, pedidos, plantillas e
+              impresiones.
+            </p>
+            <div style={{ maxWidth: 340 }}>
+              <CountryCurrencyFields
+                country={orgCountry}
+                currency={orgCurrency}
+                disabled={countrySaving}
+                onChange={(c, cur) => {
+                  setOrgCountry(c);
+                  setOrgCurrency(cur);
+                  setCountryMsg('');
+                }}
+              />
+            </div>
+            {countryMsg ? (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.dangerText }}>{countryMsg}</p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void saveCountry()}
+              disabled={
+                countrySaving ||
+                !orgCountry ||
+                (orgCountry === organization?.country_code && orgCurrency === organization?.currency_code)
+              }
+              style={{
+                ...primaryButton,
+                marginTop: 16,
+                width: 'auto',
+                minWidth: 180,
+                cursor: countrySaving ? 'wait' : 'pointer',
+                opacity:
+                  !orgCountry ||
+                  (orgCountry === organization?.country_code && orgCurrency === organization?.currency_code)
+                    ? 0.5
+                    : 1,
+              }}
+            >
+              {countrySaving ? 'Guardando…' : 'Guardar país y moneda'}
+            </button>
+          </section>
+        ) : null}
+
+        {/* Mi organización */}
+        <section
+          style={{
+            background: ds.bgCard,
+            borderRadius: 14,
+            padding: '18px 20px',
+            marginBottom: 20,
+            border: `1px solid ${ds.borderCard}`,
+          }}
+        >
+          <h2 style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Mi organización</h2>
+          <OrgLogoUploader organizationId={organization?.id} name={organization?.name} />
+          <form onSubmit={saveOrganization}>
+            <label style={labelStyle}>
+              Nombre de la empresa
+              <input
+                value={orgName}
+                onChange={(e) => setOrgName(e.target.value)}
+                style={{ ...inputStyle, marginTop: 8 }}
+                minLength={2}
+                required
+              />
+            </label>
+            {orgMsg && (
+              <p
+                style={{
+                  margin: '8px 0 0',
+                  fontSize: 13,
+                  color: orgMsg === 'Guardado' ? ds.successText : ds.dangerText,
+                }}
+              >
+                {orgMsg}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={savingOrg}
+              style={{
+                ...primaryButton,
+                marginTop: 16,
+                width: 'auto',
+                minWidth: 160,
+                cursor: savingOrg ? 'wait' : 'pointer',
+              }}
+            >
+              {savingOrg ? 'Guardando…' : 'Guardar nombre'}
+            </button>
+          </form>
+        </section>
+
+        {/* Varias empresas en la misma cuenta */}
+        <section
+          style={{
+            background: ds.bgCard,
+            borderRadius: 14,
+            padding: '18px 20px',
+            marginBottom: 20,
+            border: `1px solid ${ds.borderCard}`,
+          }}
+        >
+          <h2 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Mis empresas</h2>
+          <MyOrganizationsSection />
+        </section>
+
         {/* Plan */}
         <section
           style={{
@@ -1337,6 +1276,8 @@ export default function Settings() {
 
           <UpgradeButton />
         </section>
+        </>
+      )}
 
       {inviteOpen && (
         <div

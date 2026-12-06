@@ -7,6 +7,7 @@ import { PageHeader } from '../design-system/PageHeader';
 import { TwoFactorSection } from '../components/TwoFactorSection';
 import { TimezoneSection } from '../components/TimezoneSection';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
+import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
 
 function formatDate(iso: string) {
   try {
@@ -18,6 +19,11 @@ function formatDate(iso: string) {
 
 export default function Profile() {
   const { user, organization, logout, refreshUser } = useAuth();
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
+  const selectTheme = (mode: ThemeMode) => {
+    setTheme(mode);
+    setThemeMode(mode);
+  };
   const navigate = useNavigate();
   const [name, setName] = useState(user?.name ?? '');
   const [msg, setMsg] = useState('');
@@ -76,7 +82,7 @@ export default function Profile() {
 
   return (
     <div style={{ maxWidth: 560 }}>
-      <PageHeader title="Cuenta" subtitle="Perfil y sesión." />
+      <PageHeader title="Cuenta" subtitle="Tus datos, tu sesión, la apariencia y la seguridad de tu acceso." />
 
       <div
         style={{
@@ -181,6 +187,67 @@ export default function Profile() {
           </button>
         </div>
       </div>
+
+      {/* Apariencia */}
+      <section
+        style={{
+          background: ds.bgCard,
+          borderRadius: 14,
+          padding: '18px 20px',
+          marginTop: 20,
+          border: `1px solid ${ds.borderCard}`,
+        }}
+      >
+        <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Apariencia</h2>
+        <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
+          Elige modo claro u oscuro. La preferencia se guarda en este navegador.
+        </p>
+        <div
+          style={{
+            display: 'inline-flex',
+            flexWrap: 'wrap',
+            gap: 0,
+            borderRadius: 10,
+            border: `1px solid ${ds.borderCard}`,
+            overflow: 'hidden',
+            background: ds.bgSubtle,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => selectTheme('light')}
+            style={{
+              padding: '10px 20px',
+              border: 'none',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+              background: themeMode === 'light' ? ds.bgCard : 'transparent',
+              color: themeMode === 'light' ? ds.brand : ds.textMuted,
+              boxShadow: themeMode === 'light' ? `inset 0 0 0 1px ${ds.borderCard}` : 'none',
+            }}
+          >
+            Modo claro
+          </button>
+          <button
+            type="button"
+            onClick={() => selectTheme('dark')}
+            style={{
+              padding: '10px 20px',
+              border: 'none',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+              borderLeft: `1px solid ${ds.borderCard}`,
+              background: themeMode === 'dark' ? ds.bgCard : 'transparent',
+              color: themeMode === 'dark' ? ds.brand : ds.textMuted,
+              boxShadow: themeMode === 'dark' ? `inset 0 0 0 1px ${ds.borderCard}` : 'none',
+            }}
+          >
+            Modo oscuro
+          </button>
+        </div>
+      </section>
 
       <TimezoneSection />
 

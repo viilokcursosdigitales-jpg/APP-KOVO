@@ -193,7 +193,8 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   ];
   const configuracion: NavItem[] = [
     { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
-    { to: '/settings', label: 'Configuración', icon: <IconSettings />, moduleId: canManageOrg ? null : null },
+    { to: '/settings', label: 'Empresa', icon: <IconSettings />, moduleId: null },
+    { to: '/equipo-permisos', label: 'Equipo y permisos', icon: <IconUsers />, moduleId: null },
   ];
   const kovoItems: NavItem[] = [
     { to: '/admin/users', label: 'Usuarios registrados', icon: <IconUsers />, moduleId: null },
@@ -218,9 +219,12 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const integracionesVisible = visibleByAccess(integraciones);
   const configuracionVisible = visibleByAccess(configuracion);
 
+  // Empresa y Equipo y permisos son solo para el dueño y los administradores.
   if (!canManageOrg) {
-    const idx = configuracionVisible.findIndex((x) => x.to === '/settings');
-    if (idx >= 0) configuracionVisible.splice(idx, 1);
+    for (const path of ['/settings', '/equipo-permisos']) {
+      const idx = configuracionVisible.findIndex((x) => x.to === path);
+      if (idx >= 0) configuracionVisible.splice(idx, 1);
+    }
   }
 
   const linkStyle = (isActive: boolean): React.CSSProperties => ({
