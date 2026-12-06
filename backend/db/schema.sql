@@ -456,6 +456,9 @@ CREATE INDEX IF NOT EXISTS idx_pancake_orders_org_phone ON pancake_orders (organ
 -- Suscripcion con Whop (3 dias de prueba con tarjeta, luego mensualidad)
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_membership_id TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_status TEXT;
+-- Cobro fallido en Whop: fecha del primer fallo (cuenta los 7 días de gracia) y motivo que dio Whop
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payment_failed_at TIMESTAMPTZ;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payment_failure_reason TEXT;
 
 -- Marca de la empresa: logo que se ve en el menú lateral (data URL PNG/JPEG/WebP, reducido en el navegador)
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_data_url TEXT;

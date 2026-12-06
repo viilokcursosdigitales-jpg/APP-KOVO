@@ -1155,6 +1155,7 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
   }
   const { rows } = await pool.query(
     `SELECT trial_started_at, subscription_status, subscription_expires_at, whop_status, whop_plan_id, whop_membership_id,
+            payment_failed_at, payment_failure_reason,
             ${OWNER_HAD_EARLIER_ORG_SQL} AS owner_had_earlier_org
      FROM organizations
      WHERE id = $1`,
@@ -1204,6 +1205,17 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     trialAvailable: !org.trial_started_at && !org.whop_membership_id && !org.owner_had_earlier_org,
     /** Empresa adicional del dueño: no tiene prueba gratis. */
     extraOrganization: Boolean(org.owner_had_earlier_org),
+    /**
+     * Último cobro fallido sin resolver: motivo de Whop y hasta cuándo puede pagar sin perder el acceso.
+     * Se borra al cobrarse un pago.
+     */
+    paymentIssue: org.payment_failed_at
+      ? {
+          failedAt: new Date(org.payment_failed_at).toISOString(),
+          reason: org.payment_failure_reason || null,
+          graceEndsAt: addUtcDays(new Date(org.payment_failed_at), whopBilling.PAST_DUE_GRACE_DAYS).toISOString(),
+        }
+      : null,
   };
 }
 

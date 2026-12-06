@@ -29,7 +29,8 @@ const crypto = require('crypto');
 
 const WHOP_API = 'https://api.whop.com/api/v1';
 const TIMESTAMP_TOLERANCE_SEC = 5 * 60;
-const PAST_DUE_GRACE_DAYS = 3;
+/** Días para pagar tras un cobro fallido (contados desde el primer fallo) antes de cortar el acceso. */
+const PAST_DUE_GRACE_DAYS = 7;
 
 /** Oferta Kovo por empresa. Los precios son los que se muestran; el cobro real lo define cada plan en Whop. */
 const PLAN_CATALOG = [
@@ -248,7 +249,7 @@ const MEMBERSHIP_EVENTS = new Set([
   'membership.deactivated',
   'membership.cancel_at_period_end_changed',
 ]);
-const PAYMENT_EVENTS = new Set(['payment.succeeded']);
+const PAYMENT_EVENTS = new Set(['payment.succeeded', 'payment.failed']);
 const PAID_PERIOD_DAYS = 32; // plan mensual + margen
 const DAYS_PER_MONTH = 30.5;
 
@@ -305,8 +306,52 @@ function membershipPlanId(m) {
   return id ? String(id) : null;
 }
 
+/** Motivo del rechazo tal como lo da Whop (el banco o la pasarela). */
+function paymentFailureReason(p) {
+  const v = p.failure_message || p.failure_reason || p.decline_reason || p.decline_message || p.status_message || p.substatus || null;
+  return v ? String(v).slice(0, 300) : null;
+}
+
+/**
+ * Cobro fallido. Se guarda el motivo para mostrárselo al cliente. Si la empresa ya tenía acceso con esa
+ * membresía (fin de la prueba o renovación), le quedan PAST_DUE_GRACE_DAYS días desde el primer fallo para pagar.
+ */
+async function applyPaymentFailedEvent(pool, type, p) {
+  const membership = p.membership && typeof p.membership === 'object' ? p.membership : {};
+  const membershipId = membership.id || p.membership_id || (typeof p.membership === 'string' ? p.membership : null);
+  const orgId = await resolveOrganizationId(pool, {
+    id: membershipId,
+    metadata: { ...(p.metadata || {}), ...(membership.metadata || {}) },
+    user_id: p.user_id || (p.user && p.user.id),
+    user: p.user,
+    email: p.email || (p.user && p.user.email),
+  });
+  if (!orgId) return { ignored: true, type, reason: 'empresa no encontrada', membership: membershipId };
+  if (await isPreviousMembership(pool, orgId, membershipId)) {
+    return { ignored: true, type, reason: 'membresía anterior (ya se cambió de plan)', membership: membershipId };
+  }
+  const reason = paymentFailureReason(p);
+  const { rows } = await pool.query(
+    `UPDATE organizations
+        SET payment_failure_reason = COALESCE($2, payment_failure_reason, 'El pago fue rechazado'),
+            payment_failed_at = COALESCE(payment_failed_at, now()),
+            whop_status = CASE
+              WHEN subscription_status = 'active' AND ($3::text IS NULL OR whop_membership_id = $3::text) THEN 'past_due'
+              ELSE whop_status END,
+            subscription_expires_at = CASE
+              WHEN subscription_status = 'active' AND ($3::text IS NULL OR whop_membership_id = $3::text)
+                THEN COALESCE(payment_failed_at, now()) + ($4::text || ' days')::interval
+              ELSE subscription_expires_at END
+      WHERE id = $1
+      RETURNING subscription_expires_at, whop_status`,
+    [orgId, reason, membershipId ? String(membershipId) : null, String(PAST_DUE_GRACE_DAYS)],
+  );
+  return { orgId, type, reason, until: rows[0] && rows[0].subscription_expires_at, whop_status: rows[0] && rows[0].whop_status };
+}
+
 /** Pago cobrado (renovación o primer cobro tras la prueba): alarga el acceso un mes. */
 async function applyPaymentEvent(pool, type, p) {
+  if (type === 'payment.failed') return applyPaymentFailedEvent(pool, type, p);
   const amount = firstPositiveNumber(p.total, p.final_amount, p.usd_total, p.subtotal, p.amount);
   if (!amount) return { ignored: true, type, reason: 'pago de 0 (prueba gratis)' };
   const membership = p.membership && typeof p.membership === 'object' ? p.membership : {};
@@ -343,7 +388,9 @@ async function applyPaymentEvent(pool, type, p) {
             last_payment_at = now(),
             whop_membership_id = COALESCE($3, whop_membership_id),
             whop_plan_id = COALESCE($4, whop_plan_id),
-            whop_status = 'active'
+            whop_status = 'active',
+            payment_failed_at = NULL,
+            payment_failure_reason = NULL
       WHERE id = $1`,
     [orgId, until.toISOString(), membershipId ? String(membershipId) : null, planId ? String(planId) : null],
   );
@@ -400,7 +447,9 @@ async function applyWhopEvent(pool, event) {
               last_payment_at = CASE WHEN $3 = 'active' THEN now() ELSE last_payment_at END,
               whop_membership_id = $4,
               whop_plan_id = COALESCE($5, whop_plan_id),
-              whop_status = $3
+              whop_status = $3,
+              payment_failed_at = CASE WHEN $3 = 'active' THEN NULL ELSE payment_failed_at END,
+              payment_failure_reason = CASE WHEN $3 = 'active' THEN NULL ELSE payment_failure_reason END
         WHERE id = $1`,
       [orgId, until.toISOString(), status || 'active', m.id ? String(m.id) : null, membershipPlanId(m)],
     );
@@ -408,15 +457,18 @@ async function applyWhopEvent(pool, event) {
   }
 
   if (status === 'past_due') {
-    const base = validEnd && validEnd > new Date() ? validEnd : new Date();
-    const until = new Date(base.getTime() + PAST_DUE_GRACE_DAYS * 86400000);
-    await pool.query(
-      `UPDATE organizations SET subscription_status = 'active', subscription_expires_at = $2,
+    // Gracia contada desde el primer cobro fallido: los reintentos de Whop no la alargan.
+    const { rows } = await pool.query(
+      `UPDATE organizations SET subscription_status = 'active',
+              payment_failed_at = COALESCE(payment_failed_at, now()),
+              payment_failure_reason = COALESCE(payment_failure_reason, 'El pago fue rechazado'),
+              subscription_expires_at = COALESCE(payment_failed_at, now()) + ($2::text || ' days')::interval,
               whop_membership_id = COALESCE($3, whop_membership_id), whop_status = 'past_due'
-        WHERE id = $1`,
-      [orgId, until.toISOString(), m.id ? String(m.id) : null],
+        WHERE id = $1
+        RETURNING subscription_expires_at`,
+      [orgId, String(PAST_DUE_GRACE_DAYS), m.id ? String(m.id) : null],
     );
-    return { orgId, status, until: until.toISOString() };
+    return { orgId, status, until: rows[0] && rows[0].subscription_expires_at };
   }
 
   // canceled, expired, unresolved…: se corta el acceso
@@ -430,6 +482,7 @@ async function applyWhopEvent(pool, event) {
 }
 
 module.exports = {
+  PAST_DUE_GRACE_DAYS,
   PLAN_CATALOG,
   listPlans,
   planKeyForPlanId,
