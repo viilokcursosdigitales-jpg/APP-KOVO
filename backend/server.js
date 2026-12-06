@@ -1003,16 +1003,20 @@ function daysLeftUntil(futureDate, now = new Date()) {
  * La prueba gratis es solo para la primera empresa de cada dueño.
  * true si algún dueño de esta empresa ya tenía otra empresa creada antes (aunque la haya eliminado).
  */
-const OWNER_HAD_EARLIER_ORG_SQL = `EXISTS (
+const OWNER_HAD_EARLIER_ORG_SQL = `(EXISTS (
   SELECT 1 FROM organization_members a
   JOIN organization_members b ON b.user_id = a.user_id AND b.role = 'owner' AND b.organization_id < a.organization_id
   WHERE a.organization_id = $1 AND a.role = 'owner'
-)`;
+) OR EXISTS (
+  SELECT 1 FROM organization_members a JOIN users u ON u.id = a.user_id
+  WHERE a.organization_id = $1 AND a.role = 'owner' AND u.purged_organizations > 0
+))`;
 
 /** true si el usuario ya es dueño de alguna empresa (activa o eliminada): la siguiente se paga desde el inicio. */
 async function userOwnsAnyOrganization(userId) {
   const { rows } = await pool.query(
-    `SELECT EXISTS (SELECT 1 FROM organization_members WHERE user_id = $1 AND role = 'owner') AS owns`,
+    `SELECT (EXISTS (SELECT 1 FROM organization_members WHERE user_id = $1 AND role = 'owner')
+             OR EXISTS (SELECT 1 FROM users WHERE id = $1 AND purged_organizations > 0)) AS owns`,
     [userId],
   );
   return Boolean(rows[0] && rows[0].owns);
@@ -1066,13 +1070,22 @@ async function transferSlot(client, fromId, toId) {
   );
 }
 
-/** Oculta una empresa y desconecta sus integraciones (dentro de una transacción). Los datos no se borran. */
-async function softDeleteOrganization(client, orgId, reason, userId) {
+const PURGE_AFTER_DAYS = 30;
+
+/**
+ * Oculta una empresa y desconecta sus integraciones (dentro de una transacción).
+ * kind 'archived': se puede reactivar tal como estaba. kind 'deleted': definitivo; sus datos se borran
+ * a los PURGE_AFTER_DAYS días (hasta entonces el dueño de KOVO puede recuperarla a mano).
+ */
+async function softDeleteOrganization(client, orgId, reason, userId, kind = 'archived') {
+  const k = kind === 'deleted' ? 'deleted' : 'archived';
   await client.query(
     `UPDATE organizations
-     SET deleted_at = now(), deleted_reason = $2, deleted_by = $3, shopify_shop_domain = NULL
+     SET deleted_at = now(), deleted_reason = $2, deleted_by = $3, shopify_shop_domain = NULL,
+         deletion_kind = $4::varchar,
+         purge_after = CASE WHEN $4::varchar = 'deleted' THEN now() + ($5::text || ' days')::interval ELSE NULL END
      WHERE id = $1`,
-    [orgId, String(reason || '').slice(0, 1000), userId],
+    [orgId, String(reason || '').slice(0, 1000), userId, k, String(PURGE_AFTER_DAYS)],
   );
   await client.query(
     `UPDATE shopify_connections SET status = 'disconnected', updated_at = now() WHERE organization_id = $1`,
@@ -1082,14 +1095,58 @@ async function softDeleteOrganization(client, orgId, reason, userId) {
   await client.query(`DELETE FROM invitations WHERE organization_id = $1 AND accepted_at IS NULL`, [orgId]);
 }
 
-/** Saca a todos los miembros de una empresa eliminada (pasan a otra empresa suya o su cuenta queda inactiva). */
-async function removeAllMembers(orgId) {
+/**
+ * Saca a todos los miembros de una empresa archivada o eliminada (pasan a otra empresa suya o su cuenta
+ * queda inactiva). Al archivar se marcan para que vuelvan si se reactiva.
+ */
+async function removeAllMembers(orgId, { archive = false } = {}) {
   const members = (
     await pool.query(`SELECT user_id FROM organization_members WHERE organization_id = $1 AND is_active = true`, [orgId])
   ).rows;
+  if (archive) {
+    await pool.query(
+      `UPDATE organization_members SET archived_active = true WHERE organization_id = $1 AND is_active = true`,
+      [orgId],
+    );
+  }
   for (const m of members) {
     await removeMemberFromOrganization(m.user_id, orgId);
   }
+}
+
+/** Borra del todo las empresas eliminadas hace más de PURGE_AFTER_DAYS días (las tablas van en cascada). */
+async function purgeDeletedOrganizations() {
+  const { rows } = await pool.query(
+    `SELECT id FROM organizations
+     WHERE deletion_kind = 'deleted' AND purge_after IS NOT NULL AND purge_after < now()
+       -- Si su plan sigue libre y vigente, se espera a que se use en otra empresa, se cancele o venza.
+       AND NOT (whop_membership_id IS NOT NULL AND whop_transferred_to IS NULL
+                AND subscription_status = 'active' AND subscription_expires_at > now())
+     ORDER BY id LIMIT 50`,
+  );
+  let purged = 0;
+  for (const r of rows) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE users SET purged_organizations = purged_organizations + 1
+         WHERE id IN (SELECT user_id FROM organization_members WHERE organization_id = $1 AND role = 'owner')`,
+        [r.id],
+      );
+      await client.query('UPDATE organizations SET whop_transferred_to = NULL WHERE whop_transferred_to = $1', [r.id]);
+      await client.query('DELETE FROM organizations WHERE id = $1', [r.id]);
+      await client.query('COMMIT');
+      purged += 1;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error(`[purge-orgs] no se pudo borrar la empresa ${r.id}:`, e.message);
+    } finally {
+      client.release();
+    }
+  }
+  if (rows.length) console.log(`[purge-orgs] ${purged}/${rows.length} empresas eliminadas borradas del todo`);
+  return purged;
 }
 
 async function computeSubscriptionAccess(organizationId, userEmail = '') {
@@ -3058,7 +3115,29 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
       });
     }
     const freeSlots = await findFreeSlots(pool, req.user.userId);
+    // Empresas archivadas del usuario: se pueden reactivar tal como estaban.
+    const archivedRows = (
+      await pool.query(
+        `SELECT o.id, o.name, o.logo_data_url, o.deleted_at, o.business_model, o.physical_variant
+         FROM organizations o
+         JOIN organization_members m ON m.organization_id = o.id AND m.user_id = $1 AND m.role = 'owner'
+         WHERE o.deleted_at IS NOT NULL AND COALESCE(o.deletion_kind, 'archived') = 'archived'
+         ORDER BY o.deleted_at DESC`,
+        [req.user.userId],
+      )
+    ).rows;
+    const slotIds = new Set(freeSlots.map((s) => s.id));
     return res.json({
+      archived: archivedRows.map((a) => ({
+        id: a.id,
+        name: a.name,
+        logo_data_url: a.logo_data_url || null,
+        archived_at: a.deleted_at,
+        business_model: a.business_model,
+        physical_variant: a.physical_variant,
+        // Su propio plan sigue vigente y libre: vuelve sin pagar.
+        has_own_plan: slotIds.has(a.id),
+      })),
       organizations,
       current_organization_id: req.organizationId,
       // Planes de empresas eliminadas que siguen vigentes: activan la próxima empresa sin pagar de nuevo.
@@ -3109,6 +3188,7 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
     const replaceRaw = req.body?.replace_organization_id;
     const replaceId = replaceRaw == null || replaceRaw === '' ? null : parseInt(String(replaceRaw), 10);
     const replaceReason = String(req.body?.replace_reason || '').trim();
+    const replaceKind = req.body?.replace_mode === 'delete' ? 'deleted' : 'archived';
     if (replaceRaw != null && replaceRaw !== '') {
       if (!Number.isFinite(replaceId) || replaceId <= 0) return res.status(400).json({ error: 'Empresa a reemplazar no válida' });
       if (replaceReason.length < 5) {
@@ -3134,11 +3214,16 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       await client.query('BEGIN');
       if (replaceId) {
         const old = (
-          await client.query('SELECT id, deleted_at FROM organizations WHERE id = $1 FOR UPDATE', [replaceId])
+          await client.query('SELECT id, name, deleted_at FROM organizations WHERE id = $1 FOR UPDATE', [replaceId])
         ).rows[0];
         if (!old || old.deleted_at) {
           const err = new Error('La empresa a reemplazar ya no existe');
           err.status = 404;
+          throw err;
+        }
+        if (replaceKind === 'deleted' && !sameOrgName(req.body?.confirm_name, old.name)) {
+          const err = new Error(`Escribe el nombre exacto de la empresa («${old.name}») para eliminarla.`);
+          err.status = 400;
           throw err;
         }
       }
@@ -3179,7 +3264,13 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       if (replaceId) {
         // Reemplazo: la nueva recibe el plan (o la prueba) de la anterior, y la anterior se elimina.
         await transferSlot(client, replaceId, orgId);
-        await softDeleteOrganization(client, replaceId, `Reemplazada por «${name}»: ${replaceReason}`, req.user.userId);
+        await softDeleteOrganization(
+          client,
+          replaceId,
+          `Reemplazada por «${name}»: ${replaceReason}`,
+          req.user.userId,
+          replaceKind,
+        );
         usedSlot = { from_organization_id: replaceId, replaced: true };
       } else if (extraOrganization) {
         // Si eliminó una empresa con su plan vigente, la nueva se activa con ese pago (el plan es por empresa).
@@ -3197,12 +3288,12 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       client.release();
     }
 
-    if (replaceId) await removeAllMembers(replaceId);
+    if (replaceId) await removeAllMembers(replaceId, { archive: replaceKind === 'archived' });
     if (usedSlot) console.log(`[organizations create] empresa ${orgId} activada con el plan de la empresa ${usedSlot.from_organization_id}${replaceId ? ' (reemplazo)' : ''}`);
     const session = await buildSessionPayload(req.user.userId, orgId);
     return res.status(201).json({ token: issueToken(req.user.userId, orgId), ...session, used_slot: usedSlot });
   } catch (e) {
-    if (e && e.status === 404) return res.status(404).json({ error: e.message });
+    if (e && (e.status === 404 || e.status === 400)) return res.status(e.status).json({ error: e.message });
     console.error('[organizations create]', e);
     return res.status(500).json({ error: 'No se pudo crear la empresa' });
   }
@@ -3223,15 +3314,20 @@ app.delete('/api/organizations/:id', verifyToken, async (req, res) => {
     if (reason.length < 5) {
       return res.status(400).json({ error: 'Escribe el motivo (mínimo 5 caracteres).' });
     }
+    // archive (por defecto): se puede reactivar. delete: definitivo, pide escribir el nombre de la empresa.
+    const kind = req.body?.mode === 'delete' ? 'deleted' : 'archived';
     const membership = await getMembership(req.user.userId, orgId);
     if (!membership || !membership.is_active || membership.role !== 'owner') {
       return res.status(403).json({ error: 'Solo el propietario puede eliminar la empresa' });
     }
     const org = (
-      await pool.query('SELECT id, deleted_at, whop_membership_id, whop_status FROM organizations WHERE id = $1', [orgId])
+      await pool.query('SELECT id, name, deleted_at, whop_membership_id, whop_status FROM organizations WHERE id = $1', [orgId])
     ).rows[0];
     if (!org || org.deleted_at) {
       return res.status(404).json({ error: 'La empresa no existe' });
+    }
+    if (kind === 'deleted' && !sameOrgName(req.body?.confirm_name, org.name)) {
+      return res.status(400).json({ error: `Escribe el nombre exacto de la empresa («${org.name}») para eliminarla.` });
     }
     const otherOrg = (
       await pool.query(
@@ -3249,7 +3345,7 @@ app.delete('/api/organizations/:id', verifyToken, async (req, res) => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await softDeleteOrganization(client, orgId, reason, req.user.userId);
+      await softDeleteOrganization(client, orgId, reason, req.user.userId, kind);
       await client.query('COMMIT');
     } catch (txErr) {
       await client.query('ROLLBACK').catch(() => {});
@@ -3259,7 +3355,7 @@ app.delete('/api/organizations/:id', verifyToken, async (req, res) => {
     }
 
     // Saca a todos los miembros (pasan a otra empresa suya o su cuenta queda inactiva, como al quitar un miembro)
-    await removeAllMembers(orgId);
+    await removeAllMembers(orgId, { archive: kind === 'archived' });
 
     // El plan es por empresa: por defecto queda libre para activar la próxima empresa que cree.
     // Solo se cancela en Whop si el dueño lo pide (cancel_plan).
@@ -3274,7 +3370,7 @@ app.delete('/api/organizations/:id', verifyToken, async (req, res) => {
         })
         .catch((e) => console.error('[organizations delete] Whop:', e.message));
     }
-    console.log(`[organizations delete] empresa ${orgId} eliminada por usuario ${req.user.userId}`);
+    console.log(`[organizations delete] empresa ${orgId} ${kind === 'deleted' ? 'eliminada' : 'archivada'} por usuario ${req.user.userId}`);
 
     // Si borró la empresa abierta, entra en otra de sus empresas
     if (orgId === req.organizationId) {
@@ -3323,6 +3419,128 @@ app.post('/api/organizations/:id/cancel-plan', verifyToken, async (req, res) => 
   } catch (e) {
     console.error('[cancel-plan]', e);
     return res.status(500).json({ error: 'No se pudo cancelar el plan' });
+  }
+});
+
+function sameOrgName(a, b) {
+  const norm = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return norm(a) !== '' && norm(a) === norm(b);
+}
+
+/**
+ * Reactiva una empresa archivada tal como estaba (datos, configuración y equipo; las integraciones se vuelven a conectar).
+ * Plan: el suyo si sigue libre; si no, un plan libre de otra empresa; si no, el de la empresa indicada en
+ * swap_with_organization_id (que se archiva); si no, queda sin plan y hay que pagar (sin prueba gratis).
+ */
+app.post('/api/organizations/:id/reactivate', verifyToken, async (req, res) => {
+  try {
+    const orgId = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(orgId) || orgId <= 0) return res.status(400).json({ error: 'Empresa no válida' });
+    const own = (
+      await pool.query(
+        `SELECT m.role, o.deleted_at, o.deletion_kind FROM organization_members m
+         JOIN organizations o ON o.id = m.organization_id
+         WHERE m.user_id = $1 AND m.organization_id = $2`,
+        [req.user.userId, orgId],
+      )
+    ).rows[0];
+    if (!own || own.role !== 'owner') return res.status(403).json({ error: 'Solo el propietario puede reactivar la empresa' });
+    if (!own.deleted_at || (own.deletion_kind && own.deletion_kind !== 'archived')) {
+      return res.status(400).json({ error: 'Esa empresa no está archivada' });
+    }
+    const swapRaw = req.body?.swap_with_organization_id;
+    const swapId = swapRaw == null || swapRaw === '' ? null : parseInt(String(swapRaw), 10);
+    if (swapId != null) {
+      const mem = await getMembership(req.user.userId, swapId);
+      if (!Number.isFinite(swapId) || !mem || !mem.is_active || mem.role !== 'owner') {
+        return res.status(403).json({ error: 'Solo puedes cambiarla por una empresa tuya' });
+      }
+    } else {
+      const count = (
+        await pool.query(
+          `SELECT COUNT(*)::int AS c FROM organization_members WHERE user_id = $1 AND is_active = true`,
+          [req.user.userId],
+        )
+      ).rows[0].c;
+      if (count >= MAX_ORGANIZATIONS_PER_USER) {
+        return res.status(400).json({ error: `Puedes tener hasta ${MAX_ORGANIZATIONS_PER_USER} empresas por cuenta.` });
+      }
+    }
+
+    let planSource = 'none';
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM organizations WHERE id = $1 FOR UPDATE', [orgId]);
+      const slots = await findFreeSlots(client, req.user.userId, { lock: true });
+      if (slots.some((s) => s.id === orgId)) {
+        planSource = 'own';
+      } else if (swapId) {
+        const cur = (await client.query('SELECT id, name, deleted_at FROM organizations WHERE id = $1 FOR UPDATE', [swapId])).rows[0];
+        if (!cur || cur.deleted_at) {
+          const err = new Error('La empresa para el cambio ya no existe');
+          err.status = 404;
+          throw err;
+        }
+        await transferSlot(client, swapId, orgId);
+        await softDeleteOrganization(client, swapId, 'Cambiada al reactivar otra empresa', req.user.userId, 'archived');
+        planSource = 'swap';
+      } else if (slots[0]) {
+        await transferSlot(client, slots[0].id, orgId);
+        planSource = 'free_slot';
+      }
+      await client.query(
+        `UPDATE organizations
+            SET deleted_at = NULL, deleted_reason = NULL, deleted_by = NULL, deletion_kind = NULL, purge_after = NULL,
+                whop_transferred_to = NULL,
+                -- Reactivar nunca da otra prueba gratis
+                trial_started_at = COALESCE(trial_started_at, now())
+          WHERE id = $1`,
+        [orgId],
+      );
+      // Vuelve el equipo que estaba activo al archivarla (y el dueño)
+      const restored = (
+        await client.query(
+          `UPDATE organization_members SET is_active = true, archived_active = false
+           WHERE organization_id = $1 AND (archived_active = true OR user_id = $2)
+           RETURNING user_id, role`,
+          [orgId, req.user.userId],
+        )
+      ).rows;
+      for (const m of restored) {
+        if (m.user_id === req.user.userId) continue;
+        // Si su cuenta quedó inactiva al archivar (no tenía otra empresa), se reactiva en esta
+        await client.query(
+          `UPDATE users SET is_active = true, organization_id = $2, role = $3
+           WHERE id = $1 AND is_active = false
+             AND NOT EXISTS (SELECT 1 FROM organization_members x JOIN organizations o ON o.id = x.organization_id
+                             WHERE x.user_id = $1 AND x.is_active = true AND x.organization_id <> $2 AND o.deleted_at IS NULL)`,
+          [m.user_id, orgId, m.role],
+        );
+      }
+      await client.query(`UPDATE users SET organization_id = $1, role = 'owner' WHERE id = $2`, [orgId, req.user.userId]);
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
+    }
+    if (swapId && planSource === 'swap') await removeAllMembers(swapId, { archive: true });
+
+    const access = await computeSubscriptionAccess(orgId, req.user.email);
+    console.log(`[organizations reactivate] empresa ${orgId} reactivada (plan: ${planSource})`);
+    const session = await buildSessionPayload(req.user.userId, orgId);
+    return res.json({
+      token: issueToken(req.user.userId, orgId),
+      ...session,
+      plan_source: planSource,
+      requires_payment: !access.canAccess,
+    });
+  } catch (e) {
+    if (e && e.status === 404) return res.status(404).json({ error: e.message });
+    console.error('[organizations reactivate]', e);
+    return res.status(500).json({ error: 'No se pudo reactivar la empresa' });
   }
 });
 
@@ -12412,6 +12630,11 @@ async function start() {
       '[shopify] OAuth App 2 no configurada: define SHOPIFY_API_KEY_2 y SHOPIFY_API_SECRET_2 (kovo-2-publica). El botón Canales usa ?app=2.',
     );
   }
+
+  // Empresas eliminadas (no archivadas): sus datos se borran del todo a los 30 días
+  cron.schedule('30 3 * * *', () => {
+    purgeDeletedOrganizations().catch((e) => console.error('[purge-orgs]', e));
+  });
 
   const cronTz = META_SNAPSHOT_TIMEZONE;
   cron.schedule(

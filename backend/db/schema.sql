@@ -488,6 +488,14 @@ ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_reason TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_by INTEGER;
 -- Empresa eliminada cuyo pago pasó a otra empresa nueva del mismo dueño (cupo por empresa).
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_transferred_to INTEGER;
+-- Archivar (se puede reactivar tal como estaba) o eliminar (definitivo: los datos se borran en purge_after).
+-- Las empresas ocultas antes de existir esta columna (NULL) se tratan como archivadas.
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deletion_kind VARCHAR(10);
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS purge_after TIMESTAMPTZ;
+-- Miembros que estaban activos cuando se archivó la empresa: vuelven al reactivarla.
+ALTER TABLE organization_members ADD COLUMN IF NOT EXISTS archived_active BOOLEAN NOT NULL DEFAULT false;
+-- Empresas borradas del todo: cuentan para que la siguiente empresa no tenga prueba gratis.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS purged_organizations INTEGER NOT NULL DEFAULT 0;
 
 -- País y moneda de cada empresa (la moneda se usa en toda la app). Las empresas antiguas quedan sin país
 -- y con la moneda que ya tenían en sus plantillas, o COP.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { IconCheck, IconPhoto, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
+import { IconCheck, IconPhoto, IconPlus, IconX } from '@tabler/icons-react';
 import { apiFetch, clearApiGetCache, TOKEN_KEY } from '../auth/api';
 import { firstAllowedPath } from '../appModules';
 import { ds } from '../design-system/ds';
@@ -23,11 +23,50 @@ type SessionWithToken = { token: string; module_access?: string[] | null; error?
 /** Plan de una empresa eliminada que sigue vigente: activa la próxima empresa sin pagar de nuevo. */
 type FreeSlot = { id: number; name: string; until: string; cancel_scheduled?: boolean };
 
+/** Empresa archivada: oculta, sin equipo activo; se puede reactivar tal como estaba. */
+type ArchivedOrg = {
+  id: number;
+  name: string;
+  logo_data_url: string | null;
+  archived_at: string | null;
+  has_own_plan?: boolean;
+};
+
 type OrganizationsPayload = {
   organizations: OrgItem[];
   current_organization_id: number;
   free_slots?: FreeSlot[];
+  archived?: ArchivedOrg[];
   new_organization_requires_payment?: boolean;
+};
+
+/** Compara nombres de empresa sin importar mayúsculas ni espacios de más (igual que el servidor). */
+function sameName(a: string, b: string) {
+  const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  return norm(a) === norm(b);
+}
+
+const modalBackdrop: CSSProperties = {
+  position: 'fixed',
+  inset: 0,
+  zIndex: 1000,
+  background: 'rgba(15, 23, 42, 0.45)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 16,
+};
+
+const textField: CSSProperties = {
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: '10px 12px',
+  borderRadius: 10,
+  border: `1px solid ${ds.borderCard}`,
+  background: ds.bgCard,
+  color: ds.textPrimary,
+  fontSize: 14,
+  fontFamily: ds.font,
 };
 
 function fmtDay(iso: string) {
@@ -50,6 +89,7 @@ function useMyOrganizations() {
   const [orgs, setOrgs] = useState<OrgItem[] | null>(null);
   const [currentId, setCurrentId] = useState<number | null>(null);
   const [freeSlots, setFreeSlots] = useState<FreeSlot[]>([]);
+  const [archived, setArchived] = useState<ArchivedOrg[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -61,6 +101,7 @@ function useMyOrganizations() {
           setOrgs(j.organizations);
           setCurrentId(j.current_organization_id);
           setFreeSlots(j.free_slots || []);
+          setArchived(j.archived || []);
         })
         .catch(() => {
           /* sin red: el selector se queda como estaba */
@@ -74,7 +115,7 @@ function useMyOrganizations() {
     };
   }, []);
 
-  return { orgs, currentId, freeSlots };
+  return { orgs, currentId, freeSlots, archived };
 }
 
 async function switchTo(orgId: number): Promise<string | null> {
@@ -360,16 +401,31 @@ export function OrgSwitcherStrip() {
   );
 }
 
+const orgActionBtn: CSSProperties = {
+  padding: '7px 12px',
+  borderRadius: 8,
+  border: `1px solid ${ds.borderCard}`,
+  background: ds.bgCard,
+  color: ds.dangerText,
+  fontSize: 13,
+  fontWeight: 600,
+  cursor: 'pointer',
+};
+
 /** Bloque de Configuración: lista de empresas de la cuenta, cambiar entre ellas y crear otra (sirve también en el móvil). */
 export function MyOrganizationsSection() {
-  const { orgs, currentId, freeSlots } = useMyOrganizations();
+  const { orgs, currentId, freeSlots, archived } = useMyOrganizations();
   const [creating, setCreating] = useState(false);
-  const [deleting, setDeleting] = useState<OrgItem | null>(null);
+  // Con dos o más empresas: archivar (se puede reactivar) o eliminar (definitivo).
+  const [deleting, setDeleting] = useState<{ org: OrgItem; mode: 'archive' | 'delete' } | null>(null);
+  const [reactivating, setReactivating] = useState<ArchivedOrg | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelingSlot, setCancelingSlot] = useState<number | null>(null);
-  // Con una sola empresa no se puede eliminar (la cuenta quedaría sin empresa): se reemplaza por otra.
-  const [replacing, setReplacing] = useState<OrgItem | null>(null);
+  // Con una sola empresa la cuenta no puede quedarse vacía: se reemplaza (la anterior queda archivada)
+  // o se elimina creando antes la nueva.
+  const [replacing, setReplacing] = useState<{ org: OrgItem; mode: 'archive' | 'delete' } | null>(null);
+  const currentOrg = (orgs || []).find((o) => o.id === currentId) || null;
 
   const cancelSlot = async (slot: FreeSlot) => {
     if (!window.confirm(`¿Cancelar el plan libre de «${slot.name}»? Dejará de cobrarse y ya no podrás usarlo para otra empresa.`)) return;
@@ -391,8 +447,8 @@ export function MyOrganizationsSection() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
         Cada empresa tiene su propio logo, sus módulos, sus integraciones (Shopify, Facebook, Pancake) y su plan de
-        20 USD/mes. Si eliminas una empresa, su plan queda libre y activa la próxima empresa que crees, sin pagar de
-        nuevo.
+        20 USD/mes. Si archivas o eliminas una empresa, su plan queda libre y activa la próxima empresa que crees, sin
+        pagar de nuevo. Una empresa archivada se puede reactivar tal como estaba.
       </p>
       {(orgs || []).map((o) => {
         const isCurrent = o.id === currentId;
@@ -451,46 +507,50 @@ export function MyOrganizationsSection() {
                 {busyId === o.id ? 'Abriendo…' : 'Entrar'}
               </button>
             )}
-            {o.role === 'owner' && (orgs || []).length === 1 ? (
-              <button
-                type="button"
-                title={`Reemplazar ${o.name} por otra empresa`}
-                disabled={busyId != null}
-                onClick={() => setReplacing(o)}
-                style={{
-                  padding: '7px 12px',
-                  borderRadius: 8,
-                  border: `1px solid ${ds.borderCard}`,
-                  background: ds.bgCard,
-                  color: ds.dangerText,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Reemplazar
-              </button>
-            ) : null}
-            {o.role === 'owner' && (orgs || []).length > 1 ? (
-              <button
-                type="button"
-                title={`Eliminar ${o.name}`}
-                aria-label={`Eliminar ${o.name}`}
-                disabled={busyId != null}
-                onClick={() => setDeleting(o)}
-                style={{
-                  padding: '7px 10px',
-                  borderRadius: 8,
-                  border: `1px solid ${ds.borderCard}`,
-                  background: ds.bgCard,
-                  color: ds.dangerText,
-                  display: 'flex',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                }}
-              >
-                <IconTrash size={16} />
-              </button>
+            {o.role === 'owner' ? (
+              (orgs || []).length === 1 ? (
+                <>
+                  <button
+                    type="button"
+                    title={`Reemplazar ${o.name} por otra empresa (queda archivada)`}
+                    disabled={busyId != null}
+                    onClick={() => setReplacing({ org: o, mode: 'archive' })}
+                    style={{ ...orgActionBtn, color: ds.textPrimary }}
+                  >
+                    Reemplazar
+                  </button>
+                  <button
+                    type="button"
+                    title={`Eliminar ${o.name} creando antes la empresa nueva`}
+                    disabled={busyId != null}
+                    onClick={() => setReplacing({ org: o, mode: 'delete' })}
+                    style={orgActionBtn}
+                  >
+                    Eliminar
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    title={`Archivar ${o.name}: se oculta y puedes reactivarla cuando quieras`}
+                    disabled={busyId != null}
+                    onClick={() => setDeleting({ org: o, mode: 'archive' })}
+                    style={{ ...orgActionBtn, color: ds.textPrimary }}
+                  >
+                    Archivar
+                  </button>
+                  <button
+                    type="button"
+                    title={`Eliminar ${o.name} para siempre`}
+                    disabled={busyId != null}
+                    onClick={() => setDeleting({ org: o, mode: 'delete' })}
+                    style={orgActionBtn}
+                  >
+                    Eliminar
+                  </button>
+                </>
+              )
             ) : null}
           </div>
         );
@@ -511,7 +571,7 @@ export function MyOrganizationsSection() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary }}>Plan libre para una empresa nueva</div>
             <div style={{ fontSize: 12, color: ds.textSecondary }}>
-              Era de «{s.name}» (eliminada) ·{' '}
+              Era de «{s.name}» ·{' '}
               {s.cancel_scheduled ? `se cancela el ${fmtDay(s.until)}` : `vigente hasta el ${fmtDay(s.until)}`}
             </div>
           </div>
@@ -537,6 +597,46 @@ export function MyOrganizationsSection() {
         </div>
       ))}
       {error ? <p style={{ margin: 0, fontSize: 13, color: ds.dangerText }}>{error}</p> : null}
+      {archived.length > 0 ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: ds.textPrimary }}>Empresas archivadas</div>
+          {archived.map((a) => (
+            <div
+              key={`archived-${a.id}`}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: '10px 12px',
+                border: `1px solid ${ds.borderCard}`,
+                borderRadius: 10,
+                background: ds.bgSubtle,
+              }}
+            >
+              <span style={{ opacity: 0.6, display: 'flex' }}>
+                <OrgTile org={a} size={36} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {a.name}
+                </div>
+                <div style={{ fontSize: 12, color: ds.textMuted }}>
+                  Archivada{a.archived_at ? ` el ${fmtDay(a.archived_at)}` : ''}
+                  {a.has_own_plan ? ' · conserva su plan' : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busyId != null}
+                onClick={() => setReactivating(a)}
+                style={{ ...orgActionBtn, color: ds.brand, borderColor: ds.brand }}
+              >
+                Reactivar
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div>
         <button
           type="button"
@@ -559,17 +659,32 @@ export function MyOrganizationsSection() {
         </button>
       </div>
       {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
-      {replacing ? <CreateOrganizationModal replaceOrg={replacing} onClose={() => setReplacing(null)} /> : null}
+      {replacing ? (
+        <CreateOrganizationModal replaceOrg={replacing.org} replaceMode={replacing.mode} onClose={() => setReplacing(null)} />
+      ) : null}
       {deleting ? (
-        <DeleteOrganizationModal org={deleting} onClose={() => setDeleting(null)} />
+        <DeleteOrganizationModal org={deleting.org} mode={deleting.mode} onClose={() => setDeleting(null)} />
+      ) : null}
+      {reactivating ? (
+        <ReactivateOrganizationModal
+          org={reactivating}
+          currentOrg={currentOrg && currentOrg.role === 'owner' ? currentOrg : null}
+          hasFreeSlot={freeSlots.length > 0}
+          onClose={() => setReactivating(null)}
+        />
       ) : null}
     </div>
   );
 }
 
-/** Ventana para eliminar una empresa: pide el motivo (mínimo 5 caracteres) antes de eliminar. */
-function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () => void }) {
+/**
+ * Archivar o eliminar una empresa (cuando hay dos o más). Archivar: se oculta y se puede reactivar tal como estaba.
+ * Eliminar: definitivo, pide escribir el nombre; los datos se borran del todo a los 30 días.
+ */
+function DeleteOrganizationModal({ org, mode, onClose }: { org: OrgItem; mode: 'archive' | 'delete'; onClose: () => void }) {
+  const isDelete = mode === 'delete';
   const [reason, setReason] = useState('');
+  const [confirmName, setConfirmName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Por defecto el plan queda libre para la próxima empresa; solo se cancela si el dueño lo marca.
@@ -586,7 +701,11 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
 
   const submit = async () => {
     if (reason.trim().length < 5) {
-      setError('Escribe el motivo con al menos 5 caracteres para poder eliminar la empresa.');
+      setError(`Escribe el motivo con al menos 5 caracteres para poder ${isDelete ? 'eliminar' : 'archivar'} la empresa.`);
+      return;
+    }
+    if (isDelete && !sameName(confirmName, org.name)) {
+      setError(`Escribe «${org.name}» tal cual para confirmar que la eliminas.`);
       return;
     }
     setBusy(true);
@@ -594,10 +713,15 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
     try {
       const r = await apiFetch(`/api/organizations/${org.id}`, {
         method: 'DELETE',
-        body: JSON.stringify({ reason: reason.trim(), cancel_plan: hasPlan && cancelPlan }),
+        body: JSON.stringify({
+          reason: reason.trim(),
+          mode,
+          ...(isDelete ? { confirm_name: confirmName.trim() } : {}),
+          cancel_plan: hasPlan && cancelPlan,
+        }),
       });
       const j = (await r.json().catch(() => ({}))) as SessionWithToken & { ok?: boolean };
-      if (!r.ok) throw new Error(j.error || 'No se pudo eliminar la empresa');
+      if (!r.ok) throw new Error(j.error || `No se pudo ${isDelete ? 'eliminar' : 'archivar'} la empresa`);
       if (j.token) {
         // Se eliminó la empresa abierta: entra en otra de tus empresas
         enterOrganization(j as SessionWithToken, '/inicio');
@@ -659,14 +783,23 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
         </button>
         <OrgTile org={org} size={56} />
         <h2 id="kovo-delete-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
-          Eliminar {org.name}
+          {isDelete ? 'Eliminar' : 'Archivar'} {org.name}
         </h2>
-        <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
-          La empresa dejará de aparecer en tu cuenta y se desconectarán sus integraciones.
-          {hasPlan && !cancelPlan
-            ? ' Su plan queda libre: la próxima empresa que crees se activa con él, sin pagar de nuevo.'
-            : ''}
-        </p>
+        {isDelete ? (
+          <p style={{ margin: 0, fontSize: 13, color: ds.dangerText, background: ds.dangerBg, lineHeight: 1.5, padding: '10px 12px', borderRadius: 10 }}>
+            <strong>Es definitivo.</strong> La empresa sale de tu cuenta, su equipo pierde el acceso y sus datos se borran
+            del todo a los 30 días. No podrás reactivarla.
+            {hasPlan && !cancelPlan ? ' Su plan queda libre para la próxima empresa que crees.' : ''}
+          </p>
+        ) : (
+          <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
+            La empresa se oculta y se desconectan sus integraciones. Sus datos y su configuración se guardan: puedes
+            reactivarla cuando quieras, tal como estaba, y su equipo vuelve con ella.
+            {hasPlan && !cancelPlan
+              ? ' Su plan queda libre: la próxima empresa que crees o reactives se activa con él, sin pagar de nuevo.'
+              : ''}
+          </p>
+        )}
         {hasPlan ? (
           <label
             style={{
@@ -689,8 +822,8 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
           autoFocus
           rows={3}
           maxLength={500}
-          aria-label="Motivo para eliminar la empresa"
-          placeholder="¿Por qué eliminas esta empresa?"
+          aria-label={`Motivo para ${isDelete ? 'eliminar' : 'archivar'} la empresa`}
+          placeholder={`¿Por qué ${isDelete ? 'eliminas' : 'archivas'} esta empresa?`}
           onChange={(e) => {
             setReason(e.target.value);
             if (error && e.target.value.trim().length >= 5) setError(null);
@@ -708,6 +841,21 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
             resize: 'vertical',
           }}
         />
+        {isDelete ? (
+          <label style={{ width: '100%', textAlign: 'left', fontSize: 13, color: ds.textSecondary, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span>
+              Para confirmar, escribe <strong style={{ color: ds.textPrimary }}>{org.name}</strong>
+            </span>
+            <input
+              type="text"
+              value={confirmName}
+              onChange={(e) => setConfirmName(e.target.value)}
+              aria-label="Nombre de la empresa para confirmar"
+              autoComplete="off"
+              style={textField}
+            />
+          </label>
+        ) : null}
         {error ? (
           <p role="alert" style={{ margin: '-4px 0 0', fontSize: 13, color: ds.dangerText, background: ds.dangerBg, padding: '8px 10px', borderRadius: 8, width: '100%', boxSizing: 'border-box' }}>
             {error}
@@ -716,20 +864,21 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
         <button
           type="button"
           onClick={() => void submit()}
-          disabled={busy}
+          disabled={busy || (isDelete && !sameName(confirmName, org.name))}
           style={{
             width: '100%',
             padding: '11px 16px',
             borderRadius: 10,
             border: 'none',
-            background: '#dc2626',
-            color: '#ffffff',
+            background: isDelete ? '#dc2626' : ds.brand,
+            color: isDelete ? '#ffffff' : ds.textOnBrand,
             fontSize: 14,
             fontWeight: 700,
             cursor: busy ? 'wait' : 'pointer',
+            opacity: isDelete && !sameName(confirmName, org.name) ? 0.5 : 1,
           }}
         >
-          {busy ? 'Eliminando…' : 'Eliminar empresa'}
+          {busy ? (isDelete ? 'Eliminando…' : 'Archivando…') : isDelete ? 'Eliminar para siempre' : 'Archivar empresa'}
         </button>
       </div>
     </div>
@@ -740,12 +889,17 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
 export function CreateOrganizationModal({
   onClose,
   replaceOrg = null,
+  replaceMode = 'archive',
 }: {
   onClose: () => void;
-  /** Reemplazar empresa: la nueva recibe su plan y la anterior se elimina. */
+  /** Reemplazar empresa: la nueva recibe su plan y la anterior queda archivada (o se elimina). */
   replaceOrg?: OrgItem | null;
+  /** archive: la anterior se puede reactivar. delete: la anterior se elimina para siempre. */
+  replaceMode?: 'archive' | 'delete';
 }) {
+  const replaceDeletes = Boolean(replaceOrg) && replaceMode === 'delete';
   const [replaceReason, setReplaceReason] = useState('');
+  const [confirmName, setConfirmName] = useState('');
   const [name, setName] = useState('');
   const [logo, setLogo] = useState<string | null>(null);
   const [country, setCountry] = useState('');
@@ -817,7 +971,11 @@ export function CreateOrganizationModal({
       return;
     }
     if (replaceOrg && replaceReason.trim().length < 5) {
-      setError(`Escribe por qué reemplazas ${replaceOrg.name} (mínimo 5 caracteres).`);
+      setError(`Escribe por qué ${replaceDeletes ? 'eliminas' : 'reemplazas'} ${replaceOrg.name} (mínimo 5 caracteres).`);
+      return;
+    }
+    if (replaceOrg && replaceDeletes && !sameName(confirmName, replaceOrg.name)) {
+      setError(`Escribe «${replaceOrg.name}» tal cual para confirmar que la eliminas.`);
       return;
     }
     setBusy(true);
@@ -826,7 +984,14 @@ export function CreateOrganizationModal({
       const r = await apiFetch('/api/organizations', {
         method: 'POST',
         body: JSON.stringify({
-          ...(replaceOrg ? { replace_organization_id: replaceOrg.id, replace_reason: replaceReason.trim() } : {}),
+          ...(replaceOrg
+            ? {
+                replace_organization_id: replaceOrg.id,
+                replace_reason: replaceReason.trim(),
+                replace_mode: replaceDeletes ? 'delete' : 'archive',
+                ...(replaceDeletes ? { confirm_name: confirmName.trim() } : {}),
+              }
+            : {}),
           name: n,
           logo_data_url: logo,
           country_code: country,
@@ -905,7 +1070,7 @@ export function CreateOrganizationModal({
           </div>
           <p style={{ margin: 0, fontSize: 14, color: ds.textSecondary, lineHeight: 1.5 }}>
             El plan de KOVO es por empresa: cada empresa paga {PLAN_COPY.price}. Para agregar otra empresa debes pagar su
-            plan. Si prefieres no pagar más, elimina una de tus empresas: su plan queda libre y activa la nueva.
+            plan. Si prefieres no pagar más, archiva o elimina una de tus empresas: su plan queda libre y activa la nueva.
           </p>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 6 }}>
             <button
@@ -1010,8 +1175,14 @@ export function CreateOrganizationModal({
         </button>
 
         <h2 id="kovo-create-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
-          {replaceOrg ? `Reemplazar ${replaceOrg.name}` : 'Crear empresa'}
+          {replaceOrg ? (replaceDeletes ? `Eliminar ${replaceOrg.name}` : `Reemplazar ${replaceOrg.name}`) : 'Crear empresa'}
         </h2>
+
+        {replaceDeletes ? (
+          <p style={{ margin: '-8px 0 0', fontSize: 13, color: ds.textSecondary, textAlign: 'center', lineHeight: 1.45 }}>
+            Tu cuenta no puede quedarse sin empresa: primero crea la empresa nueva.
+          </p>
+        ) : null}
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
           <button
@@ -1121,26 +1292,44 @@ export function CreateOrganizationModal({
 
         {replaceOrg ? (
           <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div
-              role="note"
-              style={{
-                background: ds.warningBg,
-                color: ds.warningText,
-                borderRadius: 10,
-                padding: '10px 12px',
-                fontSize: 13,
-                lineHeight: 1.45,
-              }}
-            >
-              <strong>{replaceOrg.name}</strong> se eliminará y su plan pasa a esta empresa nueva: no pagas de nuevo. Se
-              desconectan sus integraciones y su equipo pierde el acceso. Sus datos no se borran.
-            </div>
+            {replaceDeletes ? (
+              <div
+                role="note"
+                style={{
+                  background: ds.dangerBg,
+                  color: ds.dangerText,
+                  borderRadius: 10,
+                  padding: '10px 12px',
+                  fontSize: 13,
+                  lineHeight: 1.45,
+                }}
+              >
+                <strong>Es definitivo.</strong> {replaceOrg.name} se elimina y su plan pasa a esta empresa nueva: no pagas
+                de nuevo. Su equipo pierde el acceso y sus datos se borran del todo a los 30 días. No podrás reactivarla.
+              </div>
+            ) : (
+              <div
+                role="note"
+                style={{
+                  background: ds.warningBg,
+                  color: ds.warningText,
+                  borderRadius: 10,
+                  padding: '10px 12px',
+                  fontSize: 13,
+                  lineHeight: 1.45,
+                }}
+              >
+                La empresa nueva empieza vacía y recibe el plan de <strong>{replaceOrg.name}</strong>: no pagas de nuevo.{' '}
+                {replaceOrg.name} queda archivada: puedes reactivarla cuando quieras, tal como estaba. Mientras tanto se
+                desconectan sus integraciones y su equipo no entra.
+              </div>
+            )}
             <textarea
               value={replaceReason}
               rows={2}
               maxLength={500}
-              aria-label={`Motivo para reemplazar ${replaceOrg.name}`}
-              placeholder={`¿Por qué reemplazas ${replaceOrg.name}?`}
+              aria-label={`Motivo para ${replaceDeletes ? 'eliminar' : 'reemplazar'} ${replaceOrg.name}`}
+              placeholder={`¿Por qué ${replaceDeletes ? 'eliminas' : 'reemplazas'} ${replaceOrg.name}?`}
               onChange={(e) => setReplaceReason(e.target.value)}
               disabled={busy}
               style={{
@@ -1156,6 +1345,22 @@ export function CreateOrganizationModal({
                 resize: 'vertical',
               }}
             />
+            {replaceDeletes ? (
+              <label style={{ fontSize: 13, color: ds.textSecondary, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span>
+                  Para confirmar, escribe <strong style={{ color: ds.textPrimary }}>{replaceOrg.name}</strong>
+                </span>
+                <input
+                  type="text"
+                  value={confirmName}
+                  onChange={(e) => setConfirmName(e.target.value)}
+                  disabled={busy}
+                  aria-label="Nombre de la empresa que eliminas, para confirmar"
+                  autoComplete="off"
+                  style={textField}
+                />
+              </label>
+            ) : null}
           </div>
         ) : null}
 
@@ -1171,7 +1376,7 @@ export function CreateOrganizationModal({
               lineHeight: 1.45,
             }}
           >
-            Esta empresa se activa con el plan libre de «{freeSlot.name}», que eliminaste. No pagas de nuevo: vigente hasta
+            Esta empresa se activa con el plan libre de «{freeSlot.name}». No pagas de nuevo: vigente hasta
             el {fmtDay(freeSlot.until)}.
           </div>
         ) : null}
@@ -1204,8 +1409,8 @@ export function CreateOrganizationModal({
             padding: '11px 16px',
             borderRadius: 10,
             border: 'none',
-            background: ds.brand,
-            color: ds.textOnBrand,
+            background: replaceDeletes ? '#dc2626' : ds.brand,
+            color: replaceDeletes ? '#ffffff' : ds.textOnBrand,
             fontSize: 14,
             fontWeight: 700,
             cursor: busy ? 'wait' : 'pointer',
@@ -1213,14 +1418,169 @@ export function CreateOrganizationModal({
         >
           {busy
             ? replaceOrg
-              ? 'Reemplazando…'
+              ? replaceDeletes
+                ? 'Eliminando…'
+                : 'Reemplazando…'
               : 'Creando…'
             : replaceOrg
-              ? 'Reemplazar empresa'
+              ? replaceDeletes
+                ? 'Crear empresa y eliminar la anterior'
+                : 'Reemplazar empresa'
               : requiresPayment
                 ? 'Crear empresa y pagar'
                 : 'Crear empresa'}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Reactivar una empresa archivada. El plan sale, en este orden, de: su propio plan si sigue libre,
+ * un plan libre de otra empresa, cambiarla por la empresa abierta (que queda archivada) o pagar 20 USD.
+ * Reactivar nunca da una prueba gratis nueva.
+ */
+function ReactivateOrganizationModal({
+  org,
+  currentOrg,
+  hasFreeSlot,
+  onClose,
+}: {
+  org: ArchivedOrg;
+  currentOrg: OrgItem | null;
+  hasFreeSlot: boolean;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasPlan = Boolean(org.has_own_plan) || hasFreeSlot;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const reactivate = async (swapWith?: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await apiFetch(`/api/organizations/${org.id}/reactivate`, {
+        method: 'POST',
+        body: JSON.stringify(swapWith ? { swap_with_organization_id: swapWith } : {}),
+      });
+      const j = (await r.json().catch(() => ({}))) as SessionWithToken & { requires_payment?: boolean };
+      if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo reactivar la empresa');
+      enterOrganization(j, j.requires_payment ? '/inicio?pagar=1' : '/inicio');
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const primary: CSSProperties = {
+    width: '100%',
+    padding: '11px 16px',
+    borderRadius: 10,
+    border: 'none',
+    background: ds.brand,
+    color: ds.textOnBrand,
+    fontSize: 14,
+    fontWeight: 700,
+    cursor: busy ? 'wait' : 'pointer',
+  };
+  const secondary: CSSProperties = {
+    ...primary,
+    border: `1px solid ${ds.borderCard}`,
+    background: ds.bgCard,
+    color: ds.textPrimary,
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="kovo-reactivate-org-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      style={modalBackdrop}
+    >
+      <div
+        style={{
+          position: 'relative',
+          width: '100%',
+          maxWidth: 400,
+          background: ds.bgCard,
+          borderRadius: 16,
+          border: `1px solid ${ds.borderCard}`,
+          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
+          padding: '24px 24px 22px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 14,
+          fontFamily: ds.font,
+          textAlign: 'center',
+        }}
+      >
+        <button
+          type="button"
+          aria-label="Cerrar"
+          onClick={onClose}
+          disabled={busy}
+          style={{ position: 'absolute', top: 14, right: 14, border: 'none', background: 'transparent', color: ds.textMuted, cursor: 'pointer', padding: 4, display: 'flex' }}
+        >
+          <IconX size={18} />
+        </button>
+        <OrgTile org={org} size={56} />
+        <h2 id="kovo-reactivate-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
+          Reactivar {org.name}
+        </h2>
+        <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
+          Vuelve tal como la dejaste: datos, configuración y equipo. Las integraciones (Shopify, Facebook, Pancake) hay
+          que volver a conectarlas.
+        </p>
+        {hasPlan ? (
+          <p role="note" style={{ margin: 0, fontSize: 13, color: ds.successText, background: ds.successBg, padding: '10px 12px', borderRadius: 10, lineHeight: 1.45 }}>
+            {org.has_own_plan
+              ? 'Su plan sigue vigente: se reactiva sin pagar de nuevo.'
+              : 'Se activa con tu plan libre: no pagas de nuevo.'}
+          </p>
+        ) : (
+          <p role="note" style={{ margin: 0, fontSize: 13, color: ds.infoText, background: ds.infoBg, padding: '10px 12px', borderRadius: 10, lineHeight: 1.45 }}>
+            No tienes un plan libre. Puedes cambiarla por la empresa que tienes abierta (esa queda archivada y su plan
+            pasa a {org.name}) o pagar su plan: {PLAN_COPY.price}.
+          </p>
+        )}
+        {error ? (
+          <p role="alert" style={{ margin: 0, fontSize: 13, color: ds.dangerText, background: ds.dangerBg, padding: '8px 10px', borderRadius: 8, width: '100%', boxSizing: 'border-box' }}>
+            {error}
+          </p>
+        ) : null}
+        {hasPlan ? (
+          <button type="button" disabled={busy} onClick={() => void reactivate()} style={primary}>
+            {busy ? 'Reactivando…' : 'Reactivar empresa'}
+          </button>
+        ) : (
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {currentOrg && currentOrg.can_access ? (
+              <button type="button" disabled={busy} onClick={() => void reactivate(currentOrg.id)} style={primary}>
+                {busy ? 'Reactivando…' : `Cambiarla por ${currentOrg.name}`}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void reactivate()}
+              style={currentOrg && currentOrg.can_access ? secondary : primary}
+            >
+              {busy ? 'Reactivando…' : `Pagar ${PLAN_COPY.price} y reactivar`}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

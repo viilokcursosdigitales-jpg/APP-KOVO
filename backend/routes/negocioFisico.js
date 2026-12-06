@@ -233,7 +233,7 @@ module.exports = function createNegocioFisicoRouter({ pool, verifyToken, scopeTo
       const conn = await pool.query('SELECT 1 FROM dropi_connections WHERE organization_id=$1', [req.organizationId]);
       const q = await pool.query(
         `SELECT status, items FROM dropi_orders
-         WHERE organization_id=$1 AND items IS NOT NULL AND order_created_at >= now() - ($2 || ' days')::interval`,
+         WHERE organization_id=$1 AND items IS NOT NULL AND order_created_at >= now() - ($2::text || ' days')::interval`,
         [req.organizationId, String(days)],
       );
       const costs = await loadCosts(req.organizationId);
