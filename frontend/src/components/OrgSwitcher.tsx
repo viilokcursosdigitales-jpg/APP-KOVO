@@ -368,6 +368,8 @@ export function MyOrganizationsSection() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelingSlot, setCancelingSlot] = useState<number | null>(null);
+  // Con una sola empresa no se puede eliminar (la cuenta quedaría sin empresa): se reemplaza por otra.
+  const [replacing, setReplacing] = useState<OrgItem | null>(null);
 
   const cancelSlot = async (slot: FreeSlot) => {
     if (!window.confirm(`¿Cancelar el plan libre de «${slot.name}»? Dejará de cobrarse y ya no podrás usarlo para otra empresa.`)) return;
@@ -449,6 +451,26 @@ export function MyOrganizationsSection() {
                 {busyId === o.id ? 'Abriendo…' : 'Entrar'}
               </button>
             )}
+            {o.role === 'owner' && (orgs || []).length === 1 ? (
+              <button
+                type="button"
+                title={`Reemplazar ${o.name} por otra empresa`}
+                disabled={busyId != null}
+                onClick={() => setReplacing(o)}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: `1px solid ${ds.borderCard}`,
+                  background: ds.bgCard,
+                  color: ds.dangerText,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Reemplazar
+              </button>
+            ) : null}
             {o.role === 'owner' && (orgs || []).length > 1 ? (
               <button
                 type="button"
@@ -537,6 +559,7 @@ export function MyOrganizationsSection() {
         </button>
       </div>
       {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
+      {replacing ? <CreateOrganizationModal replaceOrg={replacing} onClose={() => setReplacing(null)} /> : null}
       {deleting ? (
         <DeleteOrganizationModal org={deleting} onClose={() => setDeleting(null)} />
       ) : null}
@@ -714,7 +737,15 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
 }
 
 /** Ventana para crear una empresa nueva con su nombre y su logo. */
-export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
+export function CreateOrganizationModal({
+  onClose,
+  replaceOrg = null,
+}: {
+  onClose: () => void;
+  /** Reemplazar empresa: la nueva recibe su plan y la anterior se elimina. */
+  replaceOrg?: OrgItem | null;
+}) {
+  const [replaceReason, setReplaceReason] = useState('');
   const [name, setName] = useState('');
   const [logo, setLogo] = useState<string | null>(null);
   const [country, setCountry] = useState('');
@@ -785,12 +816,17 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
       );
       return;
     }
+    if (replaceOrg && replaceReason.trim().length < 5) {
+      setError(`Escribe por qué reemplazas ${replaceOrg.name} (mínimo 5 caracteres).`);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const r = await apiFetch('/api/organizations', {
         method: 'POST',
         body: JSON.stringify({
+          ...(replaceOrg ? { replace_organization_id: replaceOrg.id, replace_reason: replaceReason.trim() } : {}),
           name: n,
           logo_data_url: logo,
           country_code: country,
@@ -803,7 +839,7 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
       if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo crear la empresa');
       // La empresa nueva empieza sin plan. La primera activa sus 3 días gratis desde Inicio;
       // las siguientes abren directamente la elección de plan para pagar.
-      enterOrganization(j, requiresPayment ? '/inicio?pagar=1' : '/inicio');
+      enterOrganization(j, requiresPayment && !replaceOrg ? '/inicio?pagar=1' : '/inicio');
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -811,7 +847,7 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
   };
 
   // Sin plan libre: aviso de que la empresa nueva se paga (como al pasar el límite de un plan por conexión).
-  if (requiresPayment && !acceptedPayment) {
+  if (requiresPayment && !acceptedPayment && !replaceOrg) {
     return (
       <div
         role="alertdialog"
@@ -974,7 +1010,7 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
         </button>
 
         <h2 id="kovo-create-org-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: ds.textPrimary }}>
-          Crear empresa
+          {replaceOrg ? `Reemplazar ${replaceOrg.name}` : 'Crear empresa'}
         </h2>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
@@ -1083,7 +1119,47 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
           />
         </div>
 
-        {freeSlot && !requiresPayment ? (
+        {replaceOrg ? (
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div
+              role="note"
+              style={{
+                background: ds.warningBg,
+                color: ds.warningText,
+                borderRadius: 10,
+                padding: '10px 12px',
+                fontSize: 13,
+                lineHeight: 1.45,
+              }}
+            >
+              <strong>{replaceOrg.name}</strong> se eliminará y su plan pasa a esta empresa nueva: no pagas de nuevo. Se
+              desconectan sus integraciones y su equipo pierde el acceso. Sus datos no se borran.
+            </div>
+            <textarea
+              value={replaceReason}
+              rows={2}
+              maxLength={500}
+              aria-label={`Motivo para reemplazar ${replaceOrg.name}`}
+              placeholder={`¿Por qué reemplazas ${replaceOrg.name}?`}
+              onChange={(e) => setReplaceReason(e.target.value)}
+              disabled={busy}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: `1px solid ${ds.borderCard}`,
+                background: ds.bgCard,
+                color: ds.textPrimary,
+                fontSize: 14,
+                fontFamily: ds.font,
+                resize: 'vertical',
+              }}
+            />
+          </div>
+        ) : null}
+
+        {freeSlot && !requiresPayment && !replaceOrg ? (
           <div
             role="note"
             style={{
@@ -1100,7 +1176,7 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
 
-        {requiresPayment ? (
+        {requiresPayment && !replaceOrg ? (
           <div
             role="note"
             style={{
@@ -1135,7 +1211,15 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
             cursor: busy ? 'wait' : 'pointer',
           }}
         >
-          {busy ? 'Creando…' : requiresPayment ? 'Crear empresa y pagar' : 'Crear empresa'}
+          {busy
+            ? replaceOrg
+              ? 'Reemplazando…'
+              : 'Creando…'
+            : replaceOrg
+              ? 'Reemplazar empresa'
+              : requiresPayment
+                ? 'Crear empresa y pagar'
+                : 'Crear empresa'}
         </button>
       </div>
     </div>
