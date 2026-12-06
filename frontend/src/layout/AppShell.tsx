@@ -10,12 +10,16 @@ import { ds } from '../design-system/ds';
 import { applyTheme, getStoredTheme } from '../theme/themeMode';
 import {
   IconCalculadora,
+  IconCalendar,
   IconCart,
   IconChevronDown,
+  IconFunnel,
   IconLayout,
   IconMegaphone,
   IconPackage,
+  IconPencil,
   IconProduct,
+  IconRefresh,
   IconShield,
   IconSettings,
   IconShare,
@@ -25,20 +29,61 @@ import {
   IconUser,
   IconUsers,
 } from '../design-system/icons';
+import { normalizeBusinessModel, UPCOMING_MODULES, type BusinessModelId } from '../businessModels';
 
-type NavItem = { to: string; label: string; icon: React.ReactNode; moduleId: string | null };
-type CollapsibleGroupId = 'marketing' | 'logistica' | 'finanzas' | 'integraciones' | 'configuracion' | 'kovo';
+type NavItem = {
+  to: string;
+  label: string;
+  icon: React.ReactNode;
+  moduleId: string | null;
+  /** Modelos de negocio que ven este ítem. Sin valor: todos. */
+  models?: readonly BusinessModelId[];
+  /** Módulo aún no construido: se marca «Pronto». */
+  soon?: boolean;
+};
+type CollapsibleGroupId =
+  | 'ventas'
+  | 'marketing'
+  | 'logistica'
+  | 'inventario'
+  | 'operacion'
+  | 'finanzas'
+  | 'herramientas'
+  | 'integraciones'
+  | 'configuracion'
+  | 'kovo';
 type CollapseState = Record<CollapsibleGroupId, boolean>;
 const SIDEBAR_COLLAPSE_KEY = 'kovo_sidebar_collapsed_v1';
 /** Rutas que se marcan como «Integraciones» en el menú (tablero + pantallas de cada conexión). */
 const INTEGRATION_PATHS = ['/integraciones', '/canales', '/conexion-meta', '/conexion-pancake'];
 const defaultExpandedState: CollapseState = {
+  ventas: true,
   marketing: true,
   logistica: true,
+  inventario: true,
+  operacion: true,
   finanzas: true,
+  herramientas: true,
   integraciones: true,
   configuracion: true,
   kovo: true,
+};
+
+const FISICO: readonly BusinessModelId[] = ['fisico'];
+const NO_FISICO: readonly BusinessModelId[] = ['servicio', 'plataforma', 'coaching'];
+
+/** Ítem de un módulo que aún no existe: abre /pronto/:slug. */
+function soonItem(slug: string, icon: React.ReactNode, models: readonly BusinessModelId[]): NavItem {
+  const mod = UPCOMING_MODULES[slug];
+  return { to: `/pronto/${slug}`, label: mod ? mod.label : slug, icon, moduleId: null, models, soon: true };
+}
+
+/** Nombre del grupo de operación según el modelo (en físicos no se usa: tienen Logística e Inventario). */
+const OPERACION_LABEL: Record<BusinessModelId, string> = {
+  fisico: 'Operación',
+  servicio: 'Operación',
+  plataforma: 'Usuarios',
+  coaching: 'Alumnos',
 };
 
 function readCollapseState(): CollapseState {
@@ -70,31 +115,58 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     }
   }, [expanded]);
 
-  const group1: NavItem[] = [
-    { to: '/inicio', label: 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' },
-    { to: '/pedidos', label: 'Pedidos', icon: <IconCart />, moduleId: 'pedidos' },
-    { to: '/inventario', label: 'Inventario', icon: <IconPackage />, moduleId: 'inventario' },
-  ];
+  const businessModel = normalizeBusinessModel(organization?.business_model);
 
+  const group1: NavItem[] = [{ to: '/inicio', label: 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' }];
+
+  const ventas: NavItem[] = [
+    { to: '/pedidos', label: 'Pedidos', icon: <IconCart />, moduleId: 'pedidos', models: FISICO },
+    soonItem('agenda', <IconCalendar />, ['servicio']),
+    soonItem('propuestas', <IconPencil />, ['servicio']),
+    soonItem('suscripciones', <IconRefresh />, ['plataforma']),
+    soonItem('inscripciones', <IconUsers />, ['coaching']),
+    soonItem('llamadas-venta', <IconCalendar />, ['coaching']),
+    { to: '/embudo-whatsapp', label: 'Embudo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },
+    { to: '/comision-ventas', label: 'Comisión por venta', icon: <IconUsers />, moduleId: 'comision_ventas', models: FISICO },
+  ];
   const marketing: NavItem[] = [
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads' },
-    { to: '/analisis-producto', label: 'Análisis de productos', icon: <IconProduct />, moduleId: 'analisis_producto' },
-    { to: '/gasto-publicitario', label: 'Gasto publicitario', icon: <IconTarget />, moduleId: 'gasto_publicitario' },
     { to: '/embudos', label: 'Embudos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta' },
-    { to: '/embudo-whatsapp', label: 'Embudo WhatsApp', icon: <IconTrendingUp />, moduleId: 'embudo_whatsapp' },
+    soonItem('adquisicion', <IconTarget />, ['plataforma']),
+    soonItem('lanzamientos', <IconTrendingUp />, ['coaching']),
+    { to: '/analisis-producto', label: 'Análisis de productos', icon: <IconProduct />, moduleId: 'analisis_producto', models: FISICO },
+    { to: '/gasto-publicitario', label: 'Gasto publicitario', icon: <IconTarget />, moduleId: 'gasto_publicitario', models: FISICO },
   ];
   const logistica: NavItem[] = [
-    { to: '/reporte-dropi', label: 'Reporte Dropi', icon: <IconTruck />, moduleId: null },
-    { to: '/reporte-2-dropi', label: 'Reporte 2 Dropi', icon: <IconTruck />, moduleId: 'reporte_2_dropi' },
-    { to: '/estado-resultado-motico', label: 'Estado resultado Motico', icon: <IconTruck />, moduleId: 'estado_resultado_motico' },
+    { to: '/reporte-dropi', label: 'Reporte Dropi', icon: <IconTruck />, moduleId: null, models: FISICO },
+    { to: '/reporte-2-dropi', label: 'Reporte 2 Dropi', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
+    { to: '/estado-resultado-motico', label: 'Estado resultado Motico', icon: <IconTruck />, moduleId: 'estado_resultado_motico', models: FISICO },
+  ];
+  const inventario: NavItem[] = [
+    { to: '/inventario', label: 'Stock', icon: <IconPackage />, moduleId: 'inventario', models: FISICO },
+    soonItem('importaciones', <IconTruck />, FISICO),
+    soonItem('recompra', <IconRefresh />, FISICO),
+  ];
+  const operacion: NavItem[] = [
+    soonItem('proyectos', <IconLayout />, ['servicio']),
+    soonItem('activacion', <IconTarget />, ['plataforma']),
+    soonItem('usuarios-activos', <IconUsers />, ['plataforma']),
+    soonItem('cancelaciones', <IconRefresh />, ['plataforma']),
+    soonItem('soporte', <IconUser />, ['plataforma']),
+    soonItem('alumnos', <IconUsers />, ['coaching']),
   ];
   const finanzas: NavItem[] = [
-    { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria' },
-    { to: '/gasto-publicitario-por-mes', label: 'Gasto publicitario por mes', icon: <IconMegaphone />, moduleId: 'gasto_publicitario_por_mes' },
-    { to: '/gasto-publicitario-por-producto', label: 'Gasto publicitario por producto', icon: <IconProduct />, moduleId: 'gasto_publicitario_por_producto' },
-    { to: '/kips', label: 'Análisis de Campaña', icon: <IconTarget />, moduleId: 'kips' },
-    { to: '/comision-ventas', label: 'Comisión por venta', icon: <IconUsers />, moduleId: 'comision_ventas' },
-    { to: '/calculadora-cod', label: 'Calculadora COD', icon: <IconCalculadora />, moduleId: 'calculadora_cod' },
+    { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
+    { to: '/kips', label: 'Análisis de campaña', icon: <IconTarget />, moduleId: 'kips', models: FISICO },
+    { to: '/gasto-publicitario-por-mes', label: 'Gasto publicitario por mes', icon: <IconMegaphone />, moduleId: 'gasto_publicitario_por_mes', models: FISICO },
+    { to: '/gasto-publicitario-por-producto', label: 'Gasto publicitario por producto', icon: <IconProduct />, moduleId: 'gasto_publicitario_por_producto', models: FISICO },
+    soonItem('estado-resultados', <IconTrendingUp />, NO_FISICO),
+  ];
+  const herramientas: NavItem[] = [
+    { to: '/calculadora-cod', label: 'Calculadora contra entrega', icon: <IconCalculadora />, moduleId: 'calculadora_cod', models: FISICO },
+    soonItem('calculadora-precio', <IconCalculadora />, ['servicio']),
+    soonItem('calculadora-ltv', <IconCalculadora />, ['plataforma']),
+    soonItem('calculadora-lanzamiento', <IconCalculadora />, ['coaching']),
   ];
   const integraciones: NavItem[] = [
     { to: '/canales?tab=shopify', label: 'Conexión Shopify', icon: <IconShare />, moduleId: 'canales' },
@@ -110,11 +182,20 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/admin/dashboard-content', label: 'Contenido inicio', icon: <IconLayout />, moduleId: null },
   ];
 
-  const visibleByAccess = (items: NavItem[]) => items.filter((it) => it.moduleId === null || canAccessModule(it.moduleId));
+  const visibleByAccess = (items: NavItem[]) =>
+    items.filter(
+      (it) =>
+        (!it.models || it.models.includes(businessModel)) &&
+        (it.moduleId === null || canAccessModule(it.moduleId)),
+    );
   const group1Visible = visibleByAccess(group1);
+  const ventasVisible = visibleByAccess(ventas);
   const marketingVisible = visibleByAccess(marketing);
   const finanzasVisible = visibleByAccess(finanzas);
   const logisticaVisible = visibleByAccess(logistica);
+  const inventarioVisible = visibleByAccess(inventario);
+  const operacionVisible = visibleByAccess(operacion);
+  const herramientasVisible = visibleByAccess(herramientas);
   const integracionesVisible = visibleByAccess(integraciones);
   const configuracionVisible = visibleByAccess(configuracion);
 
@@ -169,7 +250,22 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         style={linkStyle(isActive)}
       >
         <span style={{ color: 'inherit', display: 'flex' }}>{item.icon}</span>
-        {item.label}
+        <span style={{ flex: 1 }}>{item.label}</span>
+        {item.soon ? (
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: ds.textMuted,
+              border: `1px solid ${ds.borderSide}`,
+              borderRadius: 999,
+              padding: '1px 7px',
+              flexShrink: 0,
+            }}
+          >
+            Pronto
+          </span>
+        ) : null}
       </NavLink>
     );
   };
@@ -253,7 +349,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   if (mobile) {
     const mobileNav: NavItem[] = [
       group1Visible[0],
-      group1Visible[1],
+      ventasVisible.find((it) => !it.soon),
       marketingVisible[0],
       finanzasVisible[0],
       { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
@@ -343,12 +439,24 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {group1Visible.map(renderItem)}
-        {divider}
-        {renderCollapsibleGroup('marketing', 'Marketing', <IconMegaphone />, marketingVisible)}
-        {divider}
-        {renderCollapsibleGroup('logistica', 'Logística', <IconTruck />, logisticaVisible)}
-        {divider}
-        {renderCollapsibleGroup('finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible)}
+        {(
+          [
+            ['ventas', 'Ventas', <IconCart />, ventasVisible],
+            ['marketing', 'Marketing', <IconMegaphone />, marketingVisible],
+            ['logistica', 'Logística', <IconTruck />, logisticaVisible],
+            ['inventario', 'Inventario y compras', <IconPackage />, inventarioVisible],
+            ['operacion', OPERACION_LABEL[businessModel], <IconUsers />, operacionVisible],
+            ['finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible],
+            ['herramientas', 'Herramientas', <IconCalculadora />, herramientasVisible],
+          ] as [CollapsibleGroupId, string, React.ReactNode, NavItem[]][]
+        )
+          .filter(([, , , items]) => items.length > 0)
+          .map(([id, label, icon, items]) => (
+            <div key={id}>
+              {divider}
+              {renderCollapsibleGroup(id, label, icon, items)}
+            </div>
+          ))}
         {divider}
         {integracionesVisible.length ? (
           <NavLink

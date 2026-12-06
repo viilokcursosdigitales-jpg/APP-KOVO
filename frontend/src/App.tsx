@@ -48,6 +48,7 @@ const KipsPage = lazy(() => import('./pages/KipsPage'));
 const GastoPublicitarioPorMesPage = lazy(() => import('./pages/GastoPublicitarioPorMesPage'));
 const GastoPublicitarioPorProductoPage = lazy(() => import('./pages/GastoPublicitarioPorProductoPage'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const ProximamentePage = lazy(() => import('./pages/ProximamentePage'));
 const Settings = lazy(() => import('./pages/Settings'));
 const AdminMetaConnectPage = lazy(() => import('./pages/AdminMetaConnectPage'));
 
@@ -159,6 +160,7 @@ export default function App() {
               <Route path="/reporte-2-dropi" element={<Reporte2DropiPage />} />
             </Route>
             <Route path="/profile" element={<Profile />} />
+            <Route path="/pronto/:slug" element={<ProximamentePage />} />
             <Route path="/reporte-dropi" element={<ReporteDropiPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/dashboard-content" element={<AdminDashboardContentPage />} />

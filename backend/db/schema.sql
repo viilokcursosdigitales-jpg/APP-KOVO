@@ -565,3 +565,7 @@ CREATE TABLE IF NOT EXISTS embudo_campaign_overrides (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, campaign_id)
 );
+
+-- Modelo de negocio de la empresa: decide qué módulos ve en el menú.
+-- fisico = productos físicos (el de siempre), servicio, plataforma (apps), coaching (coaching y cursos).
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_model VARCHAR(20) NOT NULL DEFAULT 'fisico';

@@ -10,6 +10,12 @@ import { OrgLogoUploader } from '../components/OrgLogo';
 import { MyOrganizationsSection } from '../components/OrgSwitcher';
 import { CountryCurrencyFields } from '../components/OrgCountryFields';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
+import {
+  BUSINESS_MODEL_IDS,
+  BUSINESS_MODELS,
+  normalizeBusinessModel,
+  type BusinessModelId,
+} from '../businessModels';
 
 type MemberRow = {
   id: number;
@@ -99,6 +105,35 @@ export default function Settings() {
   );
   const [countrySaving, setCountrySaving] = useState(false);
   const [countryMsg, setCountryMsg] = useState('');
+  const currentModel = normalizeBusinessModel(organization?.business_model);
+  const [modelSaving, setModelSaving] = useState<BusinessModelId | null>(null);
+  const [modelMsg, setModelMsg] = useState('');
+
+  const saveBusinessModel = useCallback(
+    async (model: BusinessModelId) => {
+      if (model === currentModel) return;
+      setModelMsg('');
+      setModelSaving(model);
+      try {
+        const res = await apiFetch('/api/organization/business-model', {
+          method: 'PUT',
+          body: JSON.stringify({ business_model: model }),
+        });
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setModelMsg(typeof d.error === 'string' ? d.error : 'No se pudo guardar el modelo de negocio');
+          return;
+        }
+        // El menú lateral se arma con el modelo de la sesión.
+        await refreshUser();
+      } catch {
+        setModelMsg('Error de red al guardar el modelo de negocio');
+      } finally {
+        setModelSaving(null);
+      }
+    },
+    [currentModel, refreshUser],
+  );
 
   const loadRoleModules = useCallback(async () => {
     setRoleModErr('');
@@ -572,6 +607,67 @@ export default function Settings() {
             </button>
           </div>
         </section>
+
+        {canManageOrg ? (
+          <section
+            style={{
+              background: ds.bgCard,
+              borderRadius: 14,
+              padding: '18px 20px',
+              marginBottom: 20,
+              border: `1px solid ${ds.borderCard}`,
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
+              Modelo de negocio
+            </h2>
+            <p style={{ margin: '0 0 16px', fontSize: 12, color: ds.textSecondary, lineHeight: 1.45 }}>
+              Elige cómo vende esta empresa. El menú muestra solo los módulos de ese modelo; tus datos no
+              se borran al cambiarlo.
+            </p>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                gap: 10,
+              }}
+            >
+              {BUSINESS_MODEL_IDS.map((id) => {
+                const m = BUSINESS_MODELS[id];
+                const active = id === currentModel;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={modelSaving !== null}
+                    onClick={() => void saveBusinessModel(id)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      border: `1px solid ${active ? ds.brand : ds.borderCard}`,
+                      background: active ? ds.brandBg : ds.bgCard,
+                      cursor: modelSaving !== null ? 'wait' : active ? 'default' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 600, color: active ? ds.brand : ds.textPrimary }}>
+                      {m.label}
+                      {active ? ' · actual' : modelSaving === id ? ' · guardando…' : ''}
+                    </span>
+                    <span style={{ fontSize: 12, color: ds.textSecondary, lineHeight: 1.4 }}>{m.description}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {modelMsg ? (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.dangerText }}>{modelMsg}</p>
+            ) : null}
+          </section>
+        ) : null}
 
         {canManageOrg ? (
           <section

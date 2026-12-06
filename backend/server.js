@@ -1272,6 +1272,9 @@ function issueToken(userId, organizationId) {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES });
 }
 
+/** Modelos de negocio: deciden qué módulos ve la empresa en el menú (frontend/src/businessModels.ts). */
+const BUSINESS_MODELS = ['fisico', 'servicio', 'plataforma', 'coaching'];
+
 /** Sesión del usuario en una empresa; sin organizationId, la última empresa que usó. */
 async function buildSessionPayload(userId, organizationId) {
   const uq = await pool.query(
@@ -1286,7 +1289,7 @@ async function buildSessionPayload(userId, organizationId) {
   if (!membership || !membership.is_active) return null;
   u.role = membership.role;
   const oq = await pool.query(
-    'SELECT id, name, slug, plan, country_code, currency_code FROM organizations WHERE id = $1',
+    'SELECT id, name, slug, plan, country_code, currency_code, business_model FROM organizations WHERE id = $1',
     [orgId],
   );
   const org = oq.rows[0];
@@ -1311,6 +1314,7 @@ async function buildSessionPayload(userId, organizationId) {
       plan: org.plan,
       country_code: org.country_code || null,
       currency_code: org.currency_code || 'COP',
+      business_model: BUSINESS_MODELS.includes(org.business_model) ? org.business_model : 'fisico',
     },
     role: u.role,
     role_tier,
@@ -3534,6 +3538,27 @@ app.put(
     } catch (e) {
       console.error('[organization/country]', e.message);
       res.status(500).json({ error: 'No se pudo guardar el país de la empresa' });
+    }
+  },
+);
+
+/** Modelo de negocio de la empresa abierta: cambia los módulos del menú. */
+app.put(
+  '/api/organization/business-model',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const model = String(req.body?.business_model || '').trim();
+      if (!BUSINESS_MODELS.includes(model)) {
+        return res.status(400).json({ error: 'Modelo de negocio no válido' });
+      }
+      await pool.query('UPDATE organizations SET business_model = $2 WHERE id = $1', [req.organizationId, model]);
+      res.json({ ok: true, business_model: model });
+    } catch (e) {
+      console.error('[organization/business-model]', e.message);
+      res.status(500).json({ error: 'No se pudo guardar el modelo de negocio' });
     }
   },
 );

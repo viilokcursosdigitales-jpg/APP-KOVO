@@ -48,6 +48,8 @@ export type Organization = {
   country_code?: string | null;
   /** Moneda de la empresa: se usa en toda la app. */
   currency_code?: string | null;
+  /** Modelo de negocio (fisico, servicio, plataforma, coaching): decide los módulos del menú. */
+  business_model?: string | null;
 };
 
 export type PlanLimits = {
