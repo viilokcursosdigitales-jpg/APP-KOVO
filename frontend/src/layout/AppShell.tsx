@@ -152,17 +152,15 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/reporte-2-dropi', label: 'Reporte 2 Dropi', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
     { to: '/estado-resultado-motico', label: 'Estado resultado Motico', icon: <IconTruck />, moduleId: 'estado_resultado_motico', models: FISICO },
   ];
-  // Dropshipping: no hay bodega ni importaciones; solo productos con sus costos.
+  // Dropshipping: productos con sus costos. Producto propio: el stock que lleva Shopify.
   const inventario: NavItem[] = [
     {
       to: '/inventario',
-      label: isDropshipping ? 'Productos y costos' : 'Stock',
+      label: isDropshipping ? 'Productos y costos' : 'Stock Shopify',
       icon: <IconPackage />,
       moduleId: 'inventario',
       models: FISICO,
     },
-    { ...soonItem('importaciones', <IconTruck />, FISICO), variants: ['propio'] },
-    { ...soonItem('recompra', <IconRefresh />, FISICO), variants: ['propio'] },
   ];
   const operacion: NavItem[] = [
     soonItem('proyectos', <IconLayout />, ['servicio']),
@@ -180,7 +178,8 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('estado-resultados', <IconTrendingUp />, NO_FISICO),
   ];
   const herramientas: NavItem[] = [
-    { to: '/calculadora-cod', label: 'Calculadora contra entrega', icon: <IconCalculadora />, moduleId: 'calculadora_cod', models: FISICO },
+    // En producto propio no se muestra Herramientas: la calculadora es solo para dropshipping.
+    { to: '/calculadora-cod', label: 'Calculadora contra entrega', icon: <IconCalculadora />, moduleId: 'calculadora_cod', models: FISICO, variants: ['dropshipping'] },
     soonItem('calculadora-precio', <IconCalculadora />, ['servicio']),
     soonItem('calculadora-ltv', <IconCalculadora />, ['plataforma']),
     soonItem('calculadora-lanzamiento', <IconCalculadora />, ['coaching']),
@@ -462,7 +461,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
             ['ventas', 'Ventas', <IconCart />, ventasVisible],
             ['marketing', 'Marketing', <IconMegaphone />, marketingVisible],
             ['logistica', 'Logística', <IconTruck />, logisticaVisible],
-            ['inventario', isDropshipping ? 'Productos' : 'Inventario y compras', <IconPackage />, inventarioVisible],
+            ['inventario', isDropshipping ? 'Productos' : 'Inventario', <IconPackage />, inventarioVisible],
             ['operacion', OPERACION_LABEL[businessModel], <IconUsers />, operacionVisible],
             ['finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible],
             ['herramientas', 'Herramientas', <IconCalculadora />, herramientasVisible],
