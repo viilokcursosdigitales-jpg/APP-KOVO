@@ -13,6 +13,8 @@ export type SubscriptionStatusPayload = {
   currentPlan?: PlanKey | null;
   /** Nunca usó la prueba gratis: puede empezarla con el plan mensual. */
   trialAvailable?: boolean;
+  /** Empresa adicional del dueño: no tiene prueba gratis, se paga desde el inicio. */
+  extraOrganization?: boolean;
 };
 
 type SubscriptionBannerProps = {
@@ -27,7 +29,10 @@ function paymentButtonLabel(subscription: SubscriptionStatusPayload): string {
 }
 
 export default function SubscriptionBanner({ subscription, userEmail }: SubscriptionBannerProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // Al crear una empresa adicional se llega con ?pagar=1: se abre directamente la elección de plan.
+  const [pickerOpen, setPickerOpen] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pagar') === '1',
+  );
   if (String(userEmail || '').trim().toLowerCase() === 'cavimo25@gmail.com') return null;
   if (!subscription) return null;
 
@@ -39,6 +44,7 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
       trialDaysLeft={subscription.daysLeft}
       currentPlan={subscription.currentPlan ?? null}
       trialAvailable={Boolean(subscription.trialAvailable)}
+      initialPlan={subscription.extraOrganization && !subscription.canAccess ? 'monthly' : undefined}
     />
   ) : null;
   /** Cuenta nueva que aún no empezó la prueba en Whop. */
@@ -47,6 +53,14 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
     !subscription.trialEndsAt &&
     !subscription.subscriptionExpiresAt &&
     subscription.trialAvailable !== false;
+
+  /** Empresa adicional sin plan todavía: la prueba gratis fue para la primera empresa. */
+  const paidStart =
+    !subscription.canAccess &&
+    !subscription.trialEndsAt &&
+    !subscription.subscriptionExpiresAt &&
+    subscription.trialAvailable === false &&
+    Boolean(subscription.extraOrganization);
 
   const isUrgentTrial = subscription.status === 'trial' && subscription.daysLeft <= 2;
   const showExpiringActive = subscription.status === 'active' && subscription.daysLeft < 5;
@@ -76,7 +90,9 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
         <div style={{ fontSize: 14, fontWeight: 600 }}>
           {neverStarted
             ? `Activa tu prueba gratis de ${PLAN_COPY.trialDays} días para empezar. Se pide tarjeta; no se cobra nada hasta el día ${PLAN_COPY.trialDays + 1} (luego ${PLAN_COPY.price}, cancela cuando quieras).`
-            : 'Tu acceso a Kovo no está activo. Elige tu plan para continuar.'}
+            : paidStart
+              ? `La prueba gratis de ${PLAN_COPY.trialDays} días es solo para tu primera empresa. Activa esta empresa pagando su plan: ${PLAN_COPY.price}, o 3, 6 o 12 meses con descuento.`
+              : 'Tu acceso a Kovo no está activo. Elige tu plan para continuar.'}
         </div>
         <button
           type="button"
@@ -92,7 +108,7 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
             cursor: 'pointer',
           }}
         >
-          {neverStarted ? `Ver planes · ${PLAN_COPY.trialDays} días gratis` : 'Ver planes'}
+          {neverStarted ? `Ver planes · ${PLAN_COPY.trialDays} días gratis` : paidStart ? 'Pagar y activar' : 'Ver planes'}
         </button>
       </div>
       </>

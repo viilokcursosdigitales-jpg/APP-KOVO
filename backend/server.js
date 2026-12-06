@@ -999,12 +999,32 @@ function daysLeftUntil(futureDate, now = new Date()) {
   return Math.ceil(diffMs / (24 * 60 * 60 * 1000));
 }
 
+/**
+ * La prueba gratis es solo para la primera empresa de cada dueño.
+ * true si algún dueño de esta empresa ya tenía otra empresa creada antes (aunque la haya eliminado).
+ */
+const OWNER_HAD_EARLIER_ORG_SQL = `EXISTS (
+  SELECT 1 FROM organization_members a
+  JOIN organization_members b ON b.user_id = a.user_id AND b.role = 'owner' AND b.organization_id < a.organization_id
+  WHERE a.organization_id = $1 AND a.role = 'owner'
+)`;
+
+/** true si el usuario ya es dueño de alguna empresa (activa o eliminada): la siguiente se paga desde el inicio. */
+async function userOwnsAnyOrganization(userId) {
+  const { rows } = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM organization_members WHERE user_id = $1 AND role = 'owner') AS owns`,
+    [userId],
+  );
+  return Boolean(rows[0] && rows[0].owns);
+}
+
 async function computeSubscriptionAccess(organizationId, userEmail = '') {
   if (hasSubscriptionBypass(userEmail)) {
     return buildSubscriptionBypassAccess();
   }
   const { rows } = await pool.query(
-    `SELECT trial_started_at, subscription_status, subscription_expires_at, whop_status, whop_plan_id, whop_membership_id
+    `SELECT trial_started_at, subscription_status, subscription_expires_at, whop_status, whop_plan_id, whop_membership_id,
+            ${OWNER_HAD_EARLIER_ORG_SQL} AS owner_had_earlier_org
      FROM organizations
      WHERE id = $1`,
     [organizationId],
@@ -1046,8 +1066,13 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     canAccess: hasActiveSubscription || hasActiveTrial,
     /** Plan pagado actual (monthly, quarterly…); null en prueba o sin plan. */
     currentPlan: status === 'active' ? whopBilling.planKeyForPlanId(org.whop_plan_id) : null,
-    /** Nunca usó la prueba gratis (ni la de Kovo ni la de Whop): el mensual empieza con 3 días gratis. */
-    trialAvailable: !org.trial_started_at && !org.whop_membership_id,
+    /**
+     * Nunca usó la prueba gratis (ni la de Kovo ni la de Whop) y es la primera empresa de su dueño:
+     * el mensual empieza con 3 días gratis. De la segunda empresa en adelante se paga desde el inicio.
+     */
+    trialAvailable: !org.trial_started_at && !org.whop_membership_id && !org.owner_had_earlier_org,
+    /** Empresa adicional del dueño: no tiene prueba gratis. */
+    extraOrganization: Boolean(org.owner_had_earlier_org),
   };
 }
 
@@ -2958,7 +2983,12 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
         status: access.status || null,
       });
     }
-    return res.json({ organizations, current_organization_id: req.organizationId });
+    return res.json({
+      organizations,
+      current_organization_id: req.organizationId,
+      // La prueba gratis es solo para la primera empresa: la siguiente se activa pagando su plan.
+      new_organization_requires_payment: await userOwnsAnyOrganization(req.user.userId),
+    });
   } catch (e) {
     console.error('[organizations list]', e);
     return res.status(500).json({ error: 'No se pudieron cargar tus empresas' });
@@ -2997,6 +3027,8 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       return res.status(400).json({ error: `Puedes tener hasta ${MAX_ORGANIZATIONS_PER_USER} empresas por cuenta.` });
     }
 
+    // La prueba gratis es solo para la primera empresa del dueño.
+    const extraOrganization = await userOwnsAnyOrganization(req.user.userId);
     const slug = await uniqueSlug(pool, name);
     const client = await pool.connect();
     let orgId;
@@ -3004,7 +3036,7 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       await client.query('BEGIN');
       // Igual que al registrarse: con Whop, la empresa empieza sin acceso hasta activar
       // su prueba de 3 días o su plan en Whop. Cada empresa tiene su propia suscripción.
-      const orgIns = whopBilling.whopConfigured()
+      const orgIns = whopBilling.whopConfigured() || extraOrganization
         ? await client.query(
             `INSERT INTO organizations
                (name, slug, plan, trial_started_at, subscription_status, logo_data_url, country_code, currency_code,
@@ -9057,15 +9089,18 @@ app.post('/api/billing/checkout', verifyToken, async (req, res) => {
     // Al cobrarse el plan nuevo se cancela la membresía anterior (ver whopBilling.supersedePreviousMembership).
     // Quien ya usó la prueba (de Kovo o de Whop) no tiene otra: paga ya.
     const st = await pool.query(
-      'SELECT whop_status, trial_started_at, whop_membership_id FROM organizations WHERE id = $1',
+      `SELECT whop_status, trial_started_at, whop_membership_id, ${OWNER_HAD_EARLIER_ORG_SQL} AS owner_had_earlier_org
+       FROM organizations WHERE id = $1`,
       [orgId],
     );
     const o = st.rows[0] || {};
     const whopStatus = String(o.whop_status || '').toLowerCase();
+    // La segunda empresa (y siguientes) del dueño no tiene prueba gratis: paga desde el primer día.
     const inWhopTrial =
       ['trialing', 'active', 'completed', 'past_due', 'cancel_at_period_end'].includes(whopStatus) ||
       Boolean(o.trial_started_at) ||
-      Boolean(o.whop_membership_id);
+      Boolean(o.whop_membership_id) ||
+      Boolean(o.owner_had_earlier_org);
     const url = await whopBilling.createCheckoutUrl({
       organizationId: orgId,
       userId: req.user.userId,

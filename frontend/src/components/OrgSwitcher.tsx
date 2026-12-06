@@ -7,6 +7,7 @@ import { BRANDING_UPDATED_EVENT, orgInitials, resizeLogoFile } from '../utils/or
 import { CountryCurrencyFields } from './OrgCountryFields';
 import { BusinessModelPicker } from './BusinessModelPicker';
 import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
+import { PLAN_COPY } from '../utils/billing';
 
 type OrgItem = {
   id: number;
@@ -620,7 +621,22 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
   const [businessChoice, setBusinessChoice] = useState<BusinessModelChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // La prueba gratis es solo para la primera empresa: la siguiente se activa pagando su plan.
+  const [requiresPayment, setRequiresPayment] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    apiFetch(`/api/organizations?_=${Date.now()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { new_organization_requires_payment?: boolean } | null) => {
+        if (alive && j) setRequiresPayment(Boolean(j.new_organization_requires_payment));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -678,8 +694,9 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
       });
       const j = (await r.json().catch(() => ({}))) as SessionWithToken;
       if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo crear la empresa');
-      // La empresa nueva empieza sin plan: Inicio muestra el aviso para activar sus 3 días gratis.
-      enterOrganization(j, '/inicio');
+      // La empresa nueva empieza sin plan. La primera activa sus 3 días gratis desde Inicio;
+      // las siguientes abren directamente la elección de plan para pagar.
+      enterOrganization(j, requiresPayment ? '/inicio?pagar=1' : '/inicio');
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -860,6 +877,23 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
           />
         </div>
 
+        {requiresPayment ? (
+          <div
+            role="note"
+            style={{
+              background: ds.infoBg,
+              color: ds.infoText,
+              borderRadius: 10,
+              padding: '10px 12px',
+              fontSize: 13,
+              lineHeight: 1.45,
+            }}
+          >
+            La prueba gratis de {PLAN_COPY.trialDays} días es solo para tu primera empresa. Esta empresa se activa al pagar su
+            plan: <strong>{PLAN_COPY.price}</strong>, o 3, 6 o 12 meses con descuento.
+          </div>
+        ) : null}
+
         {error ? <p style={{ margin: '-6px 0 0', fontSize: 13, color: ds.dangerText, textAlign: 'center' }}>{error}</p> : null}
 
         <button
@@ -878,7 +912,7 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
             cursor: busy ? 'wait' : 'pointer',
           }}
         >
-          {busy ? 'Creando…' : 'Crear empresa'}
+          {busy ? 'Creando…' : requiresPayment ? 'Crear empresa y pagar' : 'Crear empresa'}
         </button>
       </div>
     </div>

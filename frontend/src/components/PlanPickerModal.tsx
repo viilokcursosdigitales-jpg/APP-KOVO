@@ -25,6 +25,7 @@ export function PlanPickerModal({
   trialDaysLeft,
   currentPlan = null,
   trialAvailable = false,
+  initialPlan,
 }: {
   onClose: () => void;
   /** Está en la prueba gratis: puede pagar ya cualquier plan. */
@@ -34,9 +35,12 @@ export function PlanPickerModal({
   currentPlan?: PlanKey | null;
   /** La empresa nunca usó la prueba gratis: el mensual empieza con 3 días gratis. */
   trialAvailable?: boolean;
+  /** Plan elegido al abrir (por ejemplo, el mensual para activar una empresa adicional). */
+  initialPlan?: PlanKey;
 }) {
   const [plans, setPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
   const [selected, setSelected] = useState<PlanKey>(() => {
+    if (initialPlan) return initialPlan;
     const wanted = readPlanInterest();
     return wanted && wanted !== currentPlan ? wanted : currentPlan === 'semiannual' ? 'annual' : 'semiannual';
   });
