@@ -42,17 +42,7 @@ function paymentReasonEs(reason: string | null | undefined): string {
   return r;
 }
 
-function fmtDate(iso: string) {
-  try {
-    return new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'long' });
-  } catch {
-    return iso.slice(0, 10);
-  }
-}
 
-function daysUntil(iso: string) {
-  return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000));
-}
 
 /**
  * Aviso de pago fallido al entrar (una vez por sesión): se puede cerrar mientras dure la gracia de 7 días.
@@ -66,7 +56,6 @@ function PaymentFailedModal({
   onPay: () => void;
   onClose: () => void;
 }) {
-  const days = daysUntil(issue.graceEndsAt);
   return (
     <div
       role="alertdialog"
@@ -120,10 +109,7 @@ function PaymentFailedModal({
           <strong>Motivo:</strong> {paymentReasonEs(issue.reason)}
         </div>
         <p style={{ margin: 0, fontSize: 14, color: ds.textSecondary, lineHeight: 1.5 }}>
-          {days > 0
-            ? `Puedes seguir usando KOVO hasta el ${fmtDate(issue.graceEndsAt)} (${days} ${days === 1 ? 'día' : 'días'}). Si para entonces no se ha pagado, el acceso se bloquea hasta que pagues.`
-            : 'Hoy es el último día para pagar antes de que se bloquee el acceso.'}{' '}
-          Puedes pagar con otra tarjeta.
+          Paga tu plan para seguir usando KOVO. Puedes pagar con otra tarjeta.
         </p>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 4 }}>
           <button
@@ -227,7 +213,6 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
 
   // Cobro fallido dentro de los 7 días de gracia: aviso fijo arriba (además de la ventana al entrar).
   if (!isExpired && issue) {
-    const days = daysUntil(issue.graceEndsAt);
     return (
       <>
         {picker}
@@ -247,8 +232,7 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
           }}
         >
           <div style={{ fontSize: 14, fontWeight: 600 }}>
-            No pudimos cobrar tu plan: {paymentReasonEs(issue.reason)} Paga antes del {fmtDate(issue.graceEndsAt)}
-            {days > 0 ? ` (${days} ${days === 1 ? 'día' : 'días'})` : ''} para no perder el acceso.
+            No pudimos cobrar tu plan: {paymentReasonEs(issue.reason)} Paga tu plan para seguir usando KOVO.
           </div>
           <button
             type="button"
@@ -285,7 +269,7 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
       >
         <div style={{ fontSize: 14, fontWeight: 600 }}>
           {issue && !neverStarted && !paidStart
-            ? `No pudimos cobrar tu plan (${paymentReasonEs(issue.reason).replace(/\.$/, '')}) y pasaron los 7 días para pagar. Para volver a entrar a KOVO necesitas pagar tu plan.`
+            ? `No pudimos cobrar tu plan (${paymentReasonEs(issue.reason).replace(/\.$/, '')}). Para volver a entrar a KOVO necesitas pagar tu plan.`
             : neverStarted
             ? `Activa tu prueba gratis de ${PLAN_COPY.trialDays} días para empezar. Se pide tarjeta; no se cobra nada hasta el día ${PLAN_COPY.trialDays + 1} (luego ${PLAN_COPY.price}, cancela cuando quieras).`
             : paidStart
