@@ -3432,6 +3432,62 @@ function sameOrgName(a, b) {
  * Plan: el suyo si sigue libre; si no, un plan libre de otra empresa; si no, el de la empresa indicada en
  * swap_with_organization_id (que se archiva); si no, queda sin plan y hay que pagar (sin prueba gratis).
  */
+/**
+ * Elimina para siempre una empresa archivada: deja de poder reactivarse y sus datos se borran a los
+ * PURGE_AFTER_DAYS días. Pide el motivo y el nombre exacto. Su plan, si sigue libre, se mantiene salvo cancel_plan.
+ */
+app.post('/api/organizations/:id/delete-archived', verifyToken, async (req, res) => {
+  try {
+    const orgId = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(orgId) || orgId <= 0) return res.status(400).json({ error: 'Empresa no válida' });
+    const reason = String(req.body?.reason || '').trim();
+    if (reason.length < 5) return res.status(400).json({ error: 'Escribe el motivo (mínimo 5 caracteres).' });
+    const org = (
+      await pool.query(
+        `SELECT o.id, o.name, o.deleted_at, o.deletion_kind, o.whop_membership_id, o.whop_status, m.role
+         FROM organization_members m
+         JOIN organizations o ON o.id = m.organization_id
+         WHERE m.user_id = $1 AND m.organization_id = $2`,
+        [req.user.userId, orgId],
+      )
+    ).rows[0];
+    if (!org || org.role !== 'owner') return res.status(403).json({ error: 'Solo el propietario puede eliminar la empresa' });
+    if (!org.deleted_at || (org.deletion_kind && org.deletion_kind !== 'archived')) {
+      return res.status(400).json({ error: 'Esa empresa no está archivada' });
+    }
+    if (!sameOrgName(req.body?.confirm_name, org.name)) {
+      return res.status(400).json({ error: `Escribe el nombre exacto de la empresa («${org.name}») para eliminarla.` });
+    }
+    await pool.query(
+      `UPDATE organizations
+       SET deletion_kind = 'deleted', deleted_reason = $2, deleted_by = $3,
+           purge_after = now() + ($4::text || ' days')::interval
+       WHERE id = $1`,
+      [orgId, reason.slice(0, 1000), req.user.userId, String(PURGE_AFTER_DAYS)],
+    );
+    // Ya no vuelve: su equipo no se restaura
+    await pool.query(`UPDATE organization_members SET archived_active = false WHERE organization_id = $1`, [orgId]);
+
+    if (req.body?.cancel_plan === true) {
+      const slot = (await findFreeSlots(pool, req.user.userId)).find((s) => s.id === orgId);
+      if (slot && org.whop_membership_id) {
+        const cancelMode = String(org.whop_status || '').toLowerCase() === 'trialing' ? 'immediate' : 'at_period_end';
+        whopBilling
+          .cancelWhopMembership(org.whop_membership_id, cancelMode)
+          .then((r) => {
+            if (!r.ok) console.error(`[organizations delete-archived] no se pudo cancelar Whop ${org.whop_membership_id} (HTTP ${r.status}); cancélala a mano`);
+          })
+          .catch((e) => console.error('[organizations delete-archived] Whop:', e.message));
+      }
+    }
+    console.log(`[organizations delete-archived] empresa ${orgId} eliminada por usuario ${req.user.userId}`);
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[organizations delete-archived]', e);
+    return res.status(500).json({ error: 'No se pudo eliminar la empresa' });
+  }
+});
+
 app.post('/api/organizations/:id/reactivate', verifyToken, async (req, res) => {
   try {
     const orgId = parseInt(String(req.params.id), 10);

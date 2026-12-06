@@ -417,7 +417,7 @@ export function MyOrganizationsSection() {
   const { orgs, currentId, freeSlots, archived } = useMyOrganizations();
   const [creating, setCreating] = useState(false);
   // Con dos o más empresas: archivar (se puede reactivar) o eliminar (definitivo).
-  const [deleting, setDeleting] = useState<{ org: OrgItem; mode: 'archive' | 'delete' } | null>(null);
+  const [deleting, setDeleting] = useState<{ org: OrgItem; mode: 'archive' | 'delete'; archived?: boolean } | null>(null);
   const [reactivating, setReactivating] = useState<ArchivedOrg | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -633,6 +633,21 @@ export function MyOrganizationsSection() {
               >
                 Reactivar
               </button>
+              <button
+                type="button"
+                title={`Eliminar ${a.name} para siempre`}
+                disabled={busyId != null}
+                onClick={() =>
+                  setDeleting({
+                    org: { id: a.id, name: a.name, logo_data_url: a.logo_data_url, role: 'owner', can_access: Boolean(a.has_own_plan), status: null },
+                    mode: 'delete',
+                    archived: true,
+                  })
+                }
+                style={orgActionBtn}
+              >
+                Eliminar
+              </button>
             </div>
           ))}
         </div>
@@ -663,7 +678,12 @@ export function MyOrganizationsSection() {
         <CreateOrganizationModal replaceOrg={replacing.org} replaceMode={replacing.mode} onClose={() => setReplacing(null)} />
       ) : null}
       {deleting ? (
-        <DeleteOrganizationModal org={deleting.org} mode={deleting.mode} onClose={() => setDeleting(null)} />
+        <DeleteOrganizationModal
+          org={deleting.org}
+          mode={deleting.mode}
+          archived={Boolean(deleting.archived)}
+          onClose={() => setDeleting(null)}
+        />
       ) : null}
       {reactivating ? (
         <ReactivateOrganizationModal
@@ -681,7 +701,18 @@ export function MyOrganizationsSection() {
  * Archivar o eliminar una empresa (cuando hay dos o más). Archivar: se oculta y se puede reactivar tal como estaba.
  * Eliminar: definitivo, pide escribir el nombre; los datos se borran del todo a los 30 días.
  */
-function DeleteOrganizationModal({ org, mode, onClose }: { org: OrgItem; mode: 'archive' | 'delete'; onClose: () => void }) {
+function DeleteOrganizationModal({
+  org,
+  mode,
+  archived = false,
+  onClose,
+}: {
+  org: OrgItem;
+  mode: 'archive' | 'delete';
+  /** La empresa ya está archivada: eliminarla quita la opción de reactivarla. */
+  archived?: boolean;
+  onClose: () => void;
+}) {
   const isDelete = mode === 'delete';
   const [reason, setReason] = useState('');
   const [confirmName, setConfirmName] = useState('');
@@ -711,8 +742,8 @@ function DeleteOrganizationModal({ org, mode, onClose }: { org: OrgItem; mode: '
     setBusy(true);
     setError(null);
     try {
-      const r = await apiFetch(`/api/organizations/${org.id}`, {
-        method: 'DELETE',
+      const r = await apiFetch(archived ? `/api/organizations/${org.id}/delete-archived` : `/api/organizations/${org.id}`, {
+        method: archived ? 'POST' : 'DELETE',
         body: JSON.stringify({
           reason: reason.trim(),
           mode,
@@ -787,8 +818,10 @@ function DeleteOrganizationModal({ org, mode, onClose }: { org: OrgItem; mode: '
         </h2>
         {isDelete ? (
           <p style={{ margin: 0, fontSize: 13, color: ds.dangerText, background: ds.dangerBg, lineHeight: 1.5, padding: '10px 12px', borderRadius: 10 }}>
-            <strong>Es definitivo.</strong> La empresa sale de tu cuenta, su equipo pierde el acceso y sus datos se borran
-            del todo a los 30 días. No podrás reactivarla.
+            <strong>Es definitivo.</strong>{' '}
+            {archived
+              ? 'Ya no podrás reactivarla y sus datos se borran del todo a los 30 días.'
+              : 'La empresa sale de tu cuenta, su equipo pierde el acceso y sus datos se borran del todo a los 30 días. No podrás reactivarla.'}
             {hasPlan && !cancelPlan ? ' Su plan queda libre para la próxima empresa que crees.' : ''}
           </p>
         ) : (
