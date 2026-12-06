@@ -1105,6 +1105,12 @@ app.use(
   createDropiRouter({ pool, verifyToken, scopeToOrganization, requireRole }),
 );
 
+// Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
+app.use(
+  '/api/fisico',
+  require('./routes/negocioFisico')({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
 /** Embudos de venta: contexto de Shopify (zona horaria, moneda, pedidos con estado Kovo) para el cálculo. */
 async function embudosShopContext(organizationId) {
   const row = await getActiveShopifyConnection(pool, organizationId);

@@ -26,6 +26,13 @@ const EstadoResultadoMoticoPage = lazy(() => import('./pages/EstadoResultadoMoti
 const MetaAdsPage = lazy(() => import('./pages/MetaAdsPage'));
 const ConexionMetaPage = lazy(() => import('./pages/ConexionMetaPage'));
 const MoticoPage = lazy(() => import('./pages/MoticoPage'));
+const PanelCeoPage = lazy(() => import('./pages/fisico/PanelCeoPage'));
+const EstadoResultadosPage = lazy(() => import('./pages/fisico/EstadoResultadosPage'));
+const GastosFijosPage = lazy(() => import('./pages/fisico/GastosFijosPage'));
+const MarketingTableroPage = lazy(() => import('./pages/fisico/MarketingTableroPage'));
+const LogisticaTableroPage = lazy(() => import('./pages/fisico/LogisticaTableroPage'));
+const LogisticaManualPage = lazy(() => import('./pages/fisico/LogisticaManualPage'));
+const LogisticaComplementarioPage = lazy(() => import('./pages/fisico/LogisticaComplementarioPage'));
 const PedidosPage = lazy(() => import('./pages/PedidosPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 const RelacionPagosMoticoPage = lazy(() => import('./pages/RelacionPagosMoticoPage'));
@@ -158,6 +165,13 @@ export default function App() {
                 <Route path=":id" element={<DetallePlanPlaneacion />} />
               </Route>
               <Route path="/reporte-2-dropi" element={<Reporte2DropiPage />} />
+              <Route path="/panel-ceo" element={<RouteErrorBoundary><PanelCeoPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/tablero" element={<RouteErrorBoundary><MarketingTableroPage /></RouteErrorBoundary>} />
+              <Route path="/logistica/tablero" element={<RouteErrorBoundary><LogisticaTableroPage /></RouteErrorBoundary>} />
+              <Route path="/logistica/manual" element={<RouteErrorBoundary><LogisticaManualPage /></RouteErrorBoundary>} />
+              <Route path="/logistica/complementario" element={<RouteErrorBoundary><LogisticaComplementarioPage /></RouteErrorBoundary>} />
+              <Route path="/finanzas/estado-resultados" element={<RouteErrorBoundary><EstadoResultadosPage /></RouteErrorBoundary>} />
+              <Route path="/finanzas/gastos-fijos" element={<RouteErrorBoundary><GastosFijosPage /></RouteErrorBoundary>} />
             </Route>
             <Route path="/profile" element={<Profile />} />
             <Route path="/pronto/:slug" element={<ProximamentePage />} />

@@ -571,3 +571,46 @@ CREATE TABLE IF NOT EXISTS embudo_campaign_overrides (
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_model VARCHAR(20) NOT NULL DEFAULT 'fisico';
 -- Dentro de productos físicos: dropshipping o producto propio (inventario importado o fabricado).
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS physical_variant VARCHAR(20);
+
+-- Productos físicos · Finanzas: gastos fijos (arriendo, nómina, software…). mensual = cada mes desde start_date; unico = solo ese día.
+CREATE TABLE IF NOT EXISTS fixed_expenses (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT,
+  amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+  frequency VARCHAR(10) NOT NULL DEFAULT 'mensual',
+  start_date DATE NOT NULL,
+  end_date DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_fixed_expenses_org ON fixed_expenses (organization_id);
+
+-- Productos físicos · Logística manual: para quien no tiene plataforma logística conectada.
+CREATE TABLE IF NOT EXISTS logistics_manual_entries (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  entry_date DATE NOT NULL,
+  carrier TEXT,
+  despachados INTEGER NOT NULL DEFAULT 0,
+  entregados INTEGER NOT NULL DEFAULT 0,
+  devueltos INTEGER NOT NULL DEFAULT 0,
+  flete_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+  recaudo_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_logistics_manual_org_date ON logistics_manual_entries (organization_id, entry_date DESC);
+
+-- Productos físicos · Logística complementario: datos que la conexión no trae (Dropi no trae costo del producto ni flete).
+CREATE TABLE IF NOT EXISTS logistics_product_costs (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  source VARCHAR(20) NOT NULL DEFAULT 'dropi',
+  product_key TEXT NOT NULL,
+  product_name TEXT,
+  unit_cost DOUBLE PRECISION,
+  avg_freight DOUBLE PRECISION,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, source, product_key)
+);

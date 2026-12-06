@@ -127,7 +127,10 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const physicalVariant = normalizePhysicalVariant(organization?.physical_variant);
   const isDropshipping = businessModel === 'fisico' && physicalVariant === 'dropshipping';
 
-  const group1: NavItem[] = [{ to: '/inicio', label: 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' }];
+  const group1: NavItem[] = [
+    { to: '/inicio', label: 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' },
+    { to: '/panel-ceo', label: 'Panel CEO', icon: <IconShield />, moduleId: 'dashboard', models: FISICO },
+  ];
 
   const ventas: NavItem[] = [
     { to: '/pedidos', label: 'Pedidos', icon: <IconCart />, moduleId: 'pedidos', models: FISICO },
@@ -137,20 +140,18 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('inscripciones', <IconUsers />, ['coaching']),
     soonItem('llamadas-venta', <IconCalendar />, ['coaching']),
     { to: '/embudo-whatsapp', label: 'Embudo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },
-    { to: '/comision-ventas', label: 'Comisión por venta', icon: <IconUsers />, moduleId: 'comision_ventas', models: FISICO },
   ];
+  // Productos físicos: un tablero por canal de venta; el detalle (campañas, embudos, productos) se abre desde ahí.
   const marketing: NavItem[] = [
-    { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads' },
-    { to: '/embudos', label: 'Embudos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta' },
+    { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
+    { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: NO_FISICO },
+    { to: '/embudos', label: 'Embudos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: NO_FISICO },
     soonItem('adquisicion', <IconTarget />, ['plataforma']),
     soonItem('lanzamientos', <IconTrendingUp />, ['coaching']),
-    { to: '/analisis-producto', label: 'Análisis de productos', icon: <IconProduct />, moduleId: 'analisis_producto', models: FISICO },
-    { to: '/gasto-publicitario', label: 'Gasto publicitario', icon: <IconTarget />, moduleId: 'gasto_publicitario', models: FISICO },
   ];
+  // Productos físicos: tablero con plataformas conectadas, registro manual y complementario.
   const logistica: NavItem[] = [
-    { to: '/reporte-dropi', label: 'Reporte Dropi', icon: <IconTruck />, moduleId: null, models: FISICO },
-    { to: '/reporte-2-dropi', label: 'Reporte 2 Dropi', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
-    { to: '/estado-resultado-motico', label: 'Estado resultado Motico', icon: <IconTruck />, moduleId: 'estado_resultado_motico', models: FISICO },
+    { to: '/logistica/tablero', label: 'Tablero', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
   ];
   // Dropshipping: productos con sus costos. Producto propio: el stock que lleva Shopify.
   const inventario: NavItem[] = [
@@ -171,10 +172,11 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('alumnos', <IconUsers />, ['coaching']),
   ];
   const finanzas: NavItem[] = [
+    { to: '/finanzas/estado-resultados', label: 'Estado de resultado', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
+    { to: '/analisis-producto', label: 'Utilidad por producto', icon: <IconProduct />, moduleId: 'analisis_producto', models: FISICO },
+    { to: '/finanzas/gastos-fijos', label: 'Gastos fijos', icon: <IconCalendar />, moduleId: 'ganancia_diaria', models: FISICO },
+    { to: '/comision-ventas', label: 'Comisiones', icon: <IconUsers />, moduleId: 'comision_ventas', models: FISICO },
     { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
-    { to: '/kips', label: 'Análisis de campaña', icon: <IconTarget />, moduleId: 'kips', models: FISICO },
-    { to: '/gasto-publicitario-por-mes', label: 'Gasto publicitario por mes', icon: <IconMegaphone />, moduleId: 'gasto_publicitario_por_mes', models: FISICO },
-    { to: '/gasto-publicitario-por-producto', label: 'Gasto publicitario por producto', icon: <IconProduct />, moduleId: 'gasto_publicitario_por_producto', models: FISICO },
     soonItem('estado-resultados', <IconTrendingUp />, NO_FISICO),
   ];
   const herramientas: NavItem[] = [

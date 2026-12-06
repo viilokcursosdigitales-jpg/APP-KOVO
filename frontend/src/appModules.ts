@@ -77,6 +77,13 @@ const PATH_TO_MODULE: Record<string, AppModuleId> = {
   '/embudo-whatsapp': 'embudo_whatsapp',
   '/conexion-pancake': 'embudo_whatsapp',
   '/embudos': 'embudos_venta',
+  '/panel-ceo': 'dashboard',
+  '/marketing/tablero': 'embudos_venta',
+  '/logistica/tablero': 'reporte_2_dropi',
+  '/logistica/manual': 'reporte_2_dropi',
+  '/logistica/complementario': 'reporte_2_dropi',
+  '/finanzas/estado-resultados': 'ganancia_diaria',
+  '/finanzas/gastos-fijos': 'ganancia_diaria',
 };
 
 const MODULE_TO_PATH: Record<AppModuleId, string> = {
