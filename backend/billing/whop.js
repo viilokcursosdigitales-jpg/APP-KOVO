@@ -203,14 +203,16 @@ const ACCESS_STATUSES = new Set(['trialing', 'active', 'completed']);
 /** Busca la empresa de Kovo: por metadata, por membresía ya guardada o por el correo del usuario de Whop. */
 async function resolveOrganizationId(pool, m) {
   const meta = (m && m.metadata) || {};
-  const metaOrg = Number(meta.kovo_org_id);
-  if (Number.isInteger(metaOrg) && metaOrg > 0) {
-    const q = await pool.query('SELECT id FROM organizations WHERE id = $1', [metaOrg]);
-    if (q.rows[0]) return q.rows[0].id;
-  }
+  // Primero la empresa que tiene hoy la membresía: si se eliminó una empresa y su pago pasó a otra nueva,
+  // la metadata de Whop sigue apuntando a la eliminada.
   if (m && m.id) {
     const q = await pool.query('SELECT id FROM organizations WHERE whop_membership_id = $1 LIMIT 1', [String(m.id)]);
     if (q.rows[0]) return q.rows[0].id;
+  }
+  const metaOrg = Number(meta.kovo_org_id);
+  if (Number.isInteger(metaOrg) && metaOrg > 0) {
+    const q = await pool.query('SELECT id, whop_transferred_to FROM organizations WHERE id = $1', [metaOrg]);
+    if (q.rows[0]) return q.rows[0].whop_transferred_to || q.rows[0].id;
   }
   let email = (m && (m.email || (m.user && m.user.email))) || meta.kovo_email || null;
   const userId = m && (m.user_id || (m.user && m.user.id));

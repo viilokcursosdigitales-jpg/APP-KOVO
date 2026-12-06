@@ -486,6 +486,8 @@ CREATE INDEX IF NOT EXISTS idx_organization_members_org ON organization_members 
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_reason TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS deleted_by INTEGER;
+-- Empresa eliminada cuyo pago pasó a otra empresa nueva del mismo dueño (cupo por empresa).
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_transferred_to INTEGER;
 
 -- País y moneda de cada empresa (la moneda se usa en toda la app). Las empresas antiguas quedan sin país
 -- y con la moneda que ya tenían en sus plantillas, o COP.

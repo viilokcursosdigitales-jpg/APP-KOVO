@@ -1018,6 +1018,54 @@ async function userOwnsAnyOrganization(userId) {
   return Boolean(rows[0] && rows[0].owns);
 }
 
+/**
+ * Cupo libre: empresa eliminada del usuario cuyo plan de Whop sigue vigente y aún no pasó a otra empresa.
+ * El plan es por empresa: al eliminar una, su pago puede activar la siguiente empresa que cree.
+ */
+async function findFreeSlots(db, userId, { lock = false } = {}) {
+  const { rows } = await db.query(
+    `SELECT o.id, o.name, o.subscription_expires_at, o.whop_status
+     FROM organizations o
+     JOIN organization_members m ON m.organization_id = o.id AND m.user_id = $1 AND m.role = 'owner'
+     WHERE o.deleted_at IS NOT NULL
+       AND o.whop_membership_id IS NOT NULL
+       AND o.whop_transferred_to IS NULL
+       AND o.subscription_status = 'active'
+       AND o.subscription_expires_at > now()
+       AND COALESCE(o.whop_status, '') NOT IN ('canceled', 'cancelled', 'expired')
+     ORDER BY o.subscription_expires_at DESC
+     ${lock ? 'FOR UPDATE OF o' : ''}`,
+    [userId],
+  );
+  return rows;
+}
+
+/** Pasa el plan de la empresa eliminada `fromId` a la empresa nueva `toId` (dentro de una transacción). */
+async function transferSlot(client, fromId, toId) {
+  await client.query(
+    `UPDATE organizations n
+        SET plan = s.plan,
+            subscription_status = s.subscription_status,
+            subscription_expires_at = s.subscription_expires_at,
+            plan_activated_at = s.plan_activated_at,
+            trial_started_at = COALESCE(s.trial_started_at, now()),
+            last_payment_at = s.last_payment_at,
+            whop_membership_id = s.whop_membership_id,
+            whop_plan_id = s.whop_plan_id,
+            whop_status = s.whop_status
+       FROM organizations s
+      WHERE n.id = $1 AND s.id = $2`,
+    [toId, fromId],
+  );
+  await client.query(
+    `UPDATE organizations
+        SET whop_transferred_to = $2, whop_membership_id = NULL, whop_status = 'transferred',
+            plan = 'free', subscription_status = 'expired', subscription_expires_at = now()
+      WHERE id = $1`,
+    [fromId, toId],
+  );
+}
+
 async function computeSubscriptionAccess(organizationId, userEmail = '') {
   if (hasSubscriptionBypass(userEmail)) {
     return buildSubscriptionBypassAccess();
@@ -2983,11 +3031,19 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
         status: access.status || null,
       });
     }
+    const freeSlots = await findFreeSlots(pool, req.user.userId);
     return res.json({
       organizations,
       current_organization_id: req.organizationId,
-      // La prueba gratis es solo para la primera empresa: la siguiente se activa pagando su plan.
-      new_organization_requires_payment: await userOwnsAnyOrganization(req.user.userId),
+      // Planes de empresas eliminadas que siguen vigentes: activan la próxima empresa sin pagar de nuevo.
+      free_slots: freeSlots.map((s) => ({
+        id: s.id,
+        name: s.name,
+        until: s.subscription_expires_at,
+        cancel_scheduled: String(s.whop_status || '').toLowerCase() === 'cancel_at_period_end',
+      })),
+      // La prueba gratis es solo para la primera empresa; sin cupo libre, la siguiente se activa pagando su plan.
+      new_organization_requires_payment: freeSlots.length === 0 && (await userOwnsAnyOrganization(req.user.userId)),
     });
   } catch (e) {
     console.error('[organizations list]', e);
@@ -3029,6 +3085,7 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
 
     // La prueba gratis es solo para la primera empresa del dueño.
     const extraOrganization = await userOwnsAnyOrganization(req.user.userId);
+    let usedSlot = null;
     const slug = await uniqueSlug(pool, name);
     const client = await pool.connect();
     let orgId;
@@ -3068,6 +3125,14 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
         orgId,
         req.user.userId,
       ]);
+      // Si eliminó una empresa con su plan vigente, la nueva se activa con ese pago (el plan es por empresa).
+      if (extraOrganization) {
+        const slots = await findFreeSlots(client, req.user.userId, { lock: true });
+        if (slots[0]) {
+          await transferSlot(client, slots[0].id, orgId);
+          usedSlot = { from_organization_id: slots[0].id, until: slots[0].subscription_expires_at };
+        }
+      }
       await client.query('COMMIT');
     } catch (txErr) {
       await client.query('ROLLBACK').catch(() => {});
@@ -3076,8 +3141,9 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       client.release();
     }
 
+    if (usedSlot) console.log(`[organizations create] empresa ${orgId} activada con el plan de la empresa ${usedSlot.from_organization_id}`);
     const session = await buildSessionPayload(req.user.userId, orgId);
-    return res.status(201).json({ token: issueToken(req.user.userId, orgId), ...session });
+    return res.status(201).json({ token: issueToken(req.user.userId, orgId), ...session, used_slot: usedSlot });
   } catch (e) {
     console.error('[organizations create]', e);
     return res.status(500).json({ error: 'No se pudo crear la empresa' });
@@ -3153,7 +3219,10 @@ app.delete('/api/organizations/:id', verifyToken, async (req, res) => {
       await removeMemberFromOrganization(m.user_id, orgId);
     }
 
-    if (org.whop_membership_id) {
+    // El plan es por empresa: por defecto queda libre para activar la próxima empresa que cree.
+    // Solo se cancela en Whop si el dueño lo pide (cancel_plan).
+    const cancelPlan = req.body?.cancel_plan === true;
+    if (org.whop_membership_id && cancelPlan) {
       // En prueba se cancela ya (no se cobra); con plan pagado, al final del periodo pagado
       const cancelMode = String(org.whop_status || '').toLowerCase() === 'trialing' ? 'immediate' : 'at_period_end';
       whopBilling
@@ -3179,6 +3248,39 @@ app.delete('/api/organizations/:id', verifyToken, async (req, res) => {
   } catch (e) {
     console.error('[organizations delete]', e);
     return res.status(500).json({ error: 'No se pudo eliminar la empresa' });
+  }
+});
+
+/**
+ * Cancela el plan libre de una empresa eliminada (que no se usó para otra empresa).
+ * En prueba se cancela ya; con plan pagado, al final del periodo pagado.
+ */
+app.post('/api/organizations/:id/cancel-plan', verifyToken, async (req, res) => {
+  try {
+    const orgId = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(orgId) || orgId <= 0) return res.status(400).json({ error: 'Empresa no válida' });
+    const slot = (await findFreeSlots(pool, req.user.userId)).find((s) => s.id === orgId);
+    if (!slot) return res.status(404).json({ error: 'No hay un plan libre de esa empresa' });
+    const org = (await pool.query('SELECT whop_membership_id, whop_status FROM organizations WHERE id = $1', [orgId])).rows[0];
+    const mode = String(org.whop_status || '').toLowerCase() === 'trialing' ? 'immediate' : 'at_period_end';
+    const r = await whopBilling.cancelWhopMembership(org.whop_membership_id, mode);
+    if (!r.ok) {
+      console.error(`[cancel-plan] Whop ${org.whop_membership_id} HTTP ${r.status}`);
+      return res.status(502).json({ error: 'No se pudo cancelar el plan en Whop. Inténtalo de nuevo en un momento.' });
+    }
+    if (mode === 'immediate') {
+      await pool.query(
+        `UPDATE organizations SET whop_status = 'canceled', subscription_status = 'expired', subscription_expires_at = now(), plan = 'free'
+         WHERE id = $1`,
+        [orgId],
+      );
+    } else {
+      await pool.query(`UPDATE organizations SET whop_status = 'cancel_at_period_end' WHERE id = $1`, [orgId]);
+    }
+    return res.json({ ok: true, mode });
+  } catch (e) {
+    console.error('[cancel-plan]', e);
+    return res.status(500).json({ error: 'No se pudo cancelar el plan' });
   }
 });
 
@@ -3601,7 +3703,10 @@ app.put(
   },
 );
 
-/** Modelo de negocio de la empresa abierta: cambia los módulos del menú. */
+/**
+ * Modelo de negocio: se elige al crear la empresa y ya no se cambia (define los módulos del menú).
+ * Si se pide el mismo que ya tiene responde ok; cualquier cambio se rechaza.
+ */
 app.put(
   '/api/organization/business-model',
   verifyToken,
@@ -3609,17 +3714,17 @@ app.put(
   requireRole('owner', 'admin'),
   async (req, res) => {
     try {
-      if (!String(req.body?.business_model || '').trim()) {
-        return res.status(400).json({ error: 'Elige un modelo de negocio' });
+      const cur = (
+        await pool.query('SELECT business_model, physical_variant FROM organizations WHERE id = $1', [req.organizationId])
+      ).rows[0];
+      const wanted = parseBusinessModel(req.body);
+      if (cur && !wanted.error && cur.business_model === wanted.model && (cur.physical_variant || null) === (wanted.variant || null)) {
+        return res.json({ ok: true, business_model: cur.business_model, physical_variant: cur.physical_variant });
       }
-      const bm = parseBusinessModel(req.body);
-      if (bm.error) return res.status(400).json({ error: bm.error });
-      await pool.query('UPDATE organizations SET business_model = $2, physical_variant = $3 WHERE id = $1', [
-        req.organizationId,
-        bm.model,
-        bm.variant,
-      ]);
-      res.json({ ok: true, business_model: bm.model, physical_variant: bm.variant });
+      return res.status(403).json({
+        error: 'El modelo de negocio se elige al crear la empresa y no se puede cambiar. Crea otra empresa con el modelo que necesitas.',
+        code: 'business_model_locked',
+      });
     } catch (e) {
       console.error('[organization/business-model]', e.message);
       res.status(500).json({ error: 'No se pudo guardar el modelo de negocio' });

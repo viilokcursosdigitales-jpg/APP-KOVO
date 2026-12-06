@@ -20,6 +20,24 @@ type OrgItem = {
 
 type SessionWithToken = { token: string; module_access?: string[] | null; error?: string };
 
+/** Plan de una empresa eliminada que sigue vigente: activa la próxima empresa sin pagar de nuevo. */
+type FreeSlot = { id: number; name: string; until: string; cancel_scheduled?: boolean };
+
+type OrganizationsPayload = {
+  organizations: OrgItem[];
+  current_organization_id: number;
+  free_slots?: FreeSlot[];
+  new_organization_requires_payment?: boolean;
+};
+
+function fmtDay(iso: string) {
+  try {
+    return new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
 /** Abre la sesión de otra empresa: guarda el token nuevo y recarga la app desde cero. */
 function enterOrganization(data: SessionWithToken, path?: string) {
   localStorage.setItem(TOKEN_KEY, data.token);
@@ -31,16 +49,18 @@ function enterOrganization(data: SessionWithToken, path?: string) {
 function useMyOrganizations() {
   const [orgs, setOrgs] = useState<OrgItem[] | null>(null);
   const [currentId, setCurrentId] = useState<number | null>(null);
+  const [freeSlots, setFreeSlots] = useState<FreeSlot[]>([]);
 
   useEffect(() => {
     let alive = true;
     const load = () => {
       apiFetch(`/api/organizations?_=${Date.now()}`)
         .then((r) => (r.ok ? r.json() : null))
-        .then((j: { organizations: OrgItem[]; current_organization_id: number } | null) => {
+        .then((j: OrganizationsPayload | null) => {
           if (!alive || !j) return;
           setOrgs(j.organizations);
           setCurrentId(j.current_organization_id);
+          setFreeSlots(j.free_slots || []);
         })
         .catch(() => {
           /* sin red: el selector se queda como estaba */
@@ -54,7 +74,7 @@ function useMyOrganizations() {
     };
   }, []);
 
-  return { orgs, currentId };
+  return { orgs, currentId, freeSlots };
 }
 
 async function switchTo(orgId: number): Promise<string | null> {
@@ -342,17 +362,35 @@ export function OrgSwitcherStrip() {
 
 /** Bloque de Configuración: lista de empresas de la cuenta, cambiar entre ellas y crear otra (sirve también en el móvil). */
 export function MyOrganizationsSection() {
-  const { orgs, currentId } = useMyOrganizations();
+  const { orgs, currentId, freeSlots } = useMyOrganizations();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<OrgItem | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cancelingSlot, setCancelingSlot] = useState<number | null>(null);
+
+  const cancelSlot = async (slot: FreeSlot) => {
+    if (!window.confirm(`¿Cancelar el plan libre de «${slot.name}»? Dejará de cobrarse y ya no podrás usarlo para otra empresa.`)) return;
+    setCancelingSlot(slot.id);
+    setError(null);
+    try {
+      const r = await apiFetch(`/api/organizations/${slot.id}/cancel-plan`, { method: 'POST' });
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) throw new Error(j.error || 'No se pudo cancelar el plan');
+      window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCancelingSlot(null);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
         Cada empresa tiene su propio logo, sus módulos, sus integraciones (Shopify, Facebook, Pancake) y su plan de
-        20 USD/mes. Puedes cambiar de una a otra cuando quieras.
+        20 USD/mes. Si eliminas una empresa, su plan queda libre y activa la próxima empresa que crees, sin pagar de
+        nuevo.
       </p>
       {(orgs || []).map((o) => {
         const isCurrent = o.id === currentId;
@@ -435,6 +473,47 @@ export function MyOrganizationsSection() {
           </div>
         );
       })}
+      {freeSlots.map((s) => (
+        <div
+          key={`slot-${s.id}`}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '10px 12px',
+            border: `1px dashed ${ds.brand}`,
+            borderRadius: 10,
+            background: ds.brandBg,
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary }}>Plan libre para una empresa nueva</div>
+            <div style={{ fontSize: 12, color: ds.textSecondary }}>
+              Era de «{s.name}» (eliminada) ·{' '}
+              {s.cancel_scheduled ? `se cancela el ${fmtDay(s.until)}` : `vigente hasta el ${fmtDay(s.until)}`}
+            </div>
+          </div>
+          {s.cancel_scheduled ? null : (
+            <button
+              type="button"
+              disabled={cancelingSlot != null}
+              onClick={() => void cancelSlot(s)}
+              style={{
+                padding: '7px 12px',
+                borderRadius: 8,
+                border: `1px solid ${ds.borderCard}`,
+                background: ds.bgCard,
+                color: ds.dangerText,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {cancelingSlot === s.id ? 'Cancelando…' : 'Cancelar plan'}
+            </button>
+          )}
+        </div>
+      ))}
       {error ? <p style={{ margin: 0, fontSize: 13, color: ds.dangerText }}>{error}</p> : null}
       <div>
         <button
@@ -470,6 +549,9 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Por defecto el plan queda libre para la próxima empresa; solo se cancela si el dueño lo marca.
+  const [cancelPlan, setCancelPlan] = useState(false);
+  const hasPlan = org.can_access;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -489,7 +571,7 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
     try {
       const r = await apiFetch(`/api/organizations/${org.id}`, {
         method: 'DELETE',
-        body: JSON.stringify({ reason: reason.trim() }),
+        body: JSON.stringify({ reason: reason.trim(), cancel_plan: hasPlan && cancelPlan }),
       });
       const j = (await r.json().catch(() => ({}))) as SessionWithToken & { ok?: boolean };
       if (!r.ok) throw new Error(j.error || 'No se pudo eliminar la empresa');
@@ -557,9 +639,28 @@ function DeleteOrganizationModal({ org, onClose }: { org: OrgItem; onClose: () =
           Eliminar {org.name}
         </h2>
         <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>
-          La empresa dejará de aparecer en tu cuenta y se desconectarán sus integraciones. Si tiene un plan en Whop, se
-          cancela.
+          La empresa dejará de aparecer en tu cuenta y se desconectarán sus integraciones.
+          {hasPlan && !cancelPlan
+            ? ' Su plan queda libre: la próxima empresa que crees se activa con él, sin pagar de nuevo.'
+            : ''}
         </p>
+        {hasPlan ? (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 8,
+              textAlign: 'left',
+              fontSize: 13,
+              color: ds.textSecondary,
+              lineHeight: 1.4,
+              width: '100%',
+            }}
+          >
+            <input type="checkbox" checked={cancelPlan} onChange={(e) => setCancelPlan(e.target.checked)} style={{ marginTop: 2 }} />
+            <span>Cancelar también su plan: deja de cobrarse y no podrás usarlo para otra empresa.</span>
+          </label>
+        ) : null}
         <textarea
           value={reason}
           autoFocus
@@ -621,16 +722,22 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
   const [businessChoice, setBusinessChoice] = useState<BusinessModelChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // La prueba gratis es solo para la primera empresa: la siguiente se activa pagando su plan.
+  // La prueba gratis es solo para la primera empresa. Si hay un plan libre (de una empresa eliminada),
+  // la nueva se activa con él; si no, hay que pagar su plan.
   const [requiresPayment, setRequiresPayment] = useState(false);
+  const [freeSlot, setFreeSlot] = useState<FreeSlot | null>(null);
+  // Sin plan libre, primero se muestra el aviso de pago (como al pasar el límite de conexiones de un plan).
+  const [acceptedPayment, setAcceptedPayment] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let alive = true;
     apiFetch(`/api/organizations?_=${Date.now()}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { new_organization_requires_payment?: boolean } | null) => {
-        if (alive && j) setRequiresPayment(Boolean(j.new_organization_requires_payment));
+      .then((j: OrganizationsPayload | null) => {
+        if (!alive || !j) return;
+        setRequiresPayment(Boolean(j.new_organization_requires_payment));
+        setFreeSlot((j.free_slots || [])[0] || null);
       })
       .catch(() => {});
     return () => {
@@ -703,6 +810,105 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
     }
   };
 
+  // Sin plan libre: aviso de que la empresa nueva se paga (como al pasar el límite de un plan por conexión).
+  if (requiresPayment && !acceptedPayment) {
+    return (
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="kovo-org-limit-title"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1000,
+          background: 'rgba(15, 23, 42, 0.45)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 16,
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: 440,
+            background: ds.bgCard,
+            borderRadius: 16,
+            border: `1px solid ${ds.borderCard}`,
+            boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
+            padding: '24px 24px 20px',
+            fontFamily: ds.font,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span
+              aria-hidden
+              style={{
+                width: 26,
+                height: 26,
+                borderRadius: '50%',
+                border: `2px solid ${ds.dangerText}`,
+                color: ds.dangerText,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <IconX size={15} />
+            </span>
+            <h2 id="kovo-org-limit-title" style={{ margin: 0, fontSize: 17, fontWeight: 700, color: ds.textPrimary }}>
+              No tienes un plan libre para otra empresa
+            </h2>
+          </div>
+          <p style={{ margin: 0, fontSize: 14, color: ds.textSecondary, lineHeight: 1.5 }}>
+            El plan de KOVO es por empresa: cada empresa paga {PLAN_COPY.price}. Para agregar otra empresa debes pagar su
+            plan. Si prefieres no pagar más, elimina una de tus empresas: su plan queda libre y activa la nueva.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 6 }}>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                padding: '9px 18px',
+                borderRadius: 10,
+                border: 'none',
+                background: ds.bgSubtle,
+                color: ds.textPrimary,
+                fontSize: 14,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Regresar
+            </button>
+            <button
+              type="button"
+              onClick={() => setAcceptedPayment(true)}
+              style={{
+                padding: '9px 18px',
+                borderRadius: 10,
+                border: 'none',
+                background: ds.brand,
+                color: ds.textOnBrand,
+                fontSize: 14,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Pagar y crear empresa
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       role="dialog"
@@ -876,6 +1082,23 @@ export function CreateOrganizationModal({ onClose }: { onClose: () => void }) {
             minColumnWidth={180}
           />
         </div>
+
+        {freeSlot && !requiresPayment ? (
+          <div
+            role="note"
+            style={{
+              background: ds.successBg,
+              color: ds.successText,
+              borderRadius: 10,
+              padding: '10px 12px',
+              fontSize: 13,
+              lineHeight: 1.45,
+            }}
+          >
+            Esta empresa se activa con el plan libre de «{freeSlot.name}», que eliminaste. No pagas de nuevo: vigente hasta
+            el {fmtDay(freeSlot.until)}.
+          </div>
+        ) : null}
 
         {requiresPayment ? (
           <div
