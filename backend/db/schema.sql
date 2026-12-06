@@ -459,6 +459,13 @@ ALTER TABLE organizations ADD COLUMN IF NOT EXISTS whop_status TEXT;
 -- Cobro fallido en Whop: fecha del primer fallo (cuenta los 7 días de gracia) y motivo que dio Whop
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payment_failed_at TIMESTAMPTZ;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payment_failure_reason TEXT;
+-- Empresas que Whop ya marcó como vencidas antes de guardar el fallo: la gracia de 7 días empieza al publicar esto
+UPDATE organizations
+   SET payment_failed_at = now(),
+       payment_failure_reason = COALESCE(payment_failure_reason, 'El pago fue rechazado'),
+       subscription_status = 'active',
+       subscription_expires_at = now() + interval '7 days'
+ WHERE whop_status = 'past_due' AND payment_failed_at IS NULL AND deleted_at IS NULL;
 
 -- Marca de la empresa: logo que se ve en el menú lateral (data URL PNG/JPEG/WebP, reducido en el navegador)
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_data_url TEXT;
