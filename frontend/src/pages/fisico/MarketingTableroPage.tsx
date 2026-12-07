@@ -79,65 +79,6 @@ const SHORTCUTS = [
   { to: '/gasto-publicitario', title: 'Gasto publicitario', text: 'Cuánto inviertes cada día.', icon: <IconTrendingUp /> },
 ];
 
-/* ---------- Métricas clave de la venta por WhatsApp ---------- */
-
-type WaTotals = {
-  adSpend: number;
-  adRevenue: number;
-  adConvs: number;
-  adPedidos: number;
-  adEntregados: number;
-  convs: number;
-  pedidos: number;
-  orderValue: number;
-  confirmados: number;
-  despachados: number;
-  entregados: number;
-};
-
-const WA_ZERO: WaTotals = { adSpend: 0, adRevenue: 0, adConvs: 0, adPedidos: 0, adEntregados: 0, convs: 0, pedidos: 0, orderValue: 0, confirmados: 0, despachados: 0, entregados: 0 };
-
-function waTotals(list: Funnel[], which: 'value' | 'prev'): WaTotals {
-  const t = { ...WA_ZERO };
-  for (const f of list) {
-    const st = (key: string) => f.stages.find((s) => s.key === key)?.[which] || 0;
-    const ads = f.kind === 'ads';
-    const spend = (which === 'value' ? f.spend.cur : f.spend.prev) || 0;
-    const revenue = (which === 'value' ? f.revenue.cur : f.revenue.prev) || 0;
-    const ov = (which === 'value' ? f.orderValue?.cur : f.orderValue?.prev) || 0;
-    t.convs += st('conversaciones');
-    t.pedidos += st('pedidos');
-    t.confirmados += st('confirmados');
-    t.despachados += st('despachados');
-    t.entregados += st('entregados');
-    t.orderValue += ov;
-    if (ads) {
-      t.adSpend += spend;
-      t.adRevenue += revenue;
-      t.adConvs += st('conversaciones');
-      t.adPedidos += st('pedidos');
-      t.adEntregados += st('entregados');
-    }
-  }
-  return t;
-}
-
-const div = (a: number, b: number) => (b > 0 ? a / b : null);
-const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : null);
-
-function waMetrics(t: WaTotals) {
-  return {
-    costoConv: div(t.adSpend, t.adConvs),
-    convAPedido: pct(t.pedidos, t.convs),
-    costoPedido: div(t.adSpend, t.adPedidos),
-    ticket: div(t.orderValue, t.pedidos),
-    confirmacion: pct(t.confirmados, t.pedidos),
-    entrega: pct(t.entregados, t.despachados),
-    costoEntregado: div(t.adSpend, t.adEntregados),
-    roasReal: div(t.adRevenue, t.adSpend),
-  };
-}
-
 /* ---------- Página ---------- */
 
 /** Marketing por canal de venta (productos físicos): inversión, ventas, ROAS y pedidos. */
@@ -192,20 +133,6 @@ export default function MarketingTableroPage() {
   const before = metricsOf(prevT);
   const daily = useMemo(() => dailyTotals(funnels), [funnels]);
   const deliveryRate = nowT.pedidos > 0 ? (nowT.entregados / nowT.pedidos) * 100 : null;
-
-  // Venta por WhatsApp: solo los ciclos del canal WhatsApp (respeta el filtro de tipo de tráfico).
-  const waFunnels = useMemo(
-    () => (data?.funnels ?? []).filter((f) => f.channel === 'whatsapp' && (!filters.tipo || f.kind === filters.tipo)),
-    [data, filters.tipo],
-  );
-  const waT = waTotals(waFunnels, 'value');
-  const waNow = waMetrics(waT);
-  const waBefore = waMetrics(waTotals(waFunnels, 'prev'));
-  const waPost = waFunnels.reduce(
-    (a, f) => ({ devueltos: a.devueltos + (f.post?.devueltos || 0), recompras: a.recompras + (f.post?.recompras || 0), pedidos: a.pedidos + (f.post?.pedidos || 0) }),
-    { devueltos: 0, recompras: 0, pedidos: 0 },
-  );
-  const showWa = !filters.canal || filters.canal === 'whatsapp';
 
   const METRICS: MetricDef<MetricId>[] = [
     { id: 'ventas', label: 'Ventas', money: true },
@@ -290,61 +217,6 @@ export default function MarketingTableroPage() {
           ]}
         />
       </div>
-
-      {/* Métricas clave de la venta por WhatsApp */}
-      {showWa ? (
-        <div style={panel}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-            <IconDot bg="#25a244">
-              <IconMegaphone />
-            </IconDot>
-            <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Venta por WhatsApp</span>
-            <span style={{ ...small }}>Del anuncio a la conversación, al pedido y a la entrega</span>
-            <Link to="/ciclo-venta?canal=whatsapp" style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 600, color: ds.brand }}>
-              Ver ciclo →
-            </Link>
-          </div>
-          {waFunnels.length ? (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-                <WaKpi label="Costo por conversación" hint="Inversión ÷ conversaciones de anuncios" value={fmt.money(waNow.costoConv)} cur={waNow.costoConv} prev={waBefore.costoConv} inverse compare={comparing} />
-                <WaKpi label="Conversación → pedido" hint="Pedidos ÷ conversaciones: lo bien que vende el agente" value={fmt.pct(waNow.convAPedido)} cur={waNow.convAPedido} prev={waBefore.convAPedido} compare={comparing} />
-                <WaKpi label="Costo por pedido" hint="Inversión ÷ pedidos de anuncios" value={fmt.money(waNow.costoPedido)} cur={waNow.costoPedido} prev={waBefore.costoPedido} inverse compare={comparing} />
-                <WaKpi label="Ticket promedio" hint="Valor de los pedidos ÷ pedidos" value={fmt.money(waNow.ticket)} cur={waNow.ticket} prev={waBefore.ticket} compare={comparing} />
-                <WaKpi label="Tasa de confirmación" hint="Confirmados ÷ pedidos" value={fmt.pct(waNow.confirmacion)} cur={waNow.confirmacion} prev={waBefore.confirmacion} compare={comparing} />
-                <WaKpi label="Tasa de entrega" hint="Entregados ÷ despachados" value={fmt.pct(waNow.entrega)} cur={waNow.entrega} prev={waBefore.entrega} compare={comparing} />
-                <WaKpi label="Costo por pedido entregado" hint="Inversión ÷ entregados de anuncios: el costo real" value={fmt.money(waNow.costoEntregado)} cur={waNow.costoEntregado} prev={waBefore.costoEntregado} inverse compare={comparing} strong />
-                <WaKpi label="ROAS real" hint="Ventas entregadas de anuncios ÷ inversión" value={fmt.ratio(waNow.roasReal)} cur={waNow.roasReal} prev={waBefore.roasReal} compare={comparing} strong />
-              </div>
-              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 12, ...small }}>
-                <span>
-                  Conversaciones: <b style={{ color: ds.textPrimary }}>{fmt.n(waT.convs)}</b>
-                </span>
-                <span>
-                  Pedidos: <b style={{ color: ds.textPrimary }}>{fmt.n(waT.pedidos)}</b>
-                </span>
-                <span>
-                  Entregados: <b style={{ color: ds.textPrimary }}>{fmt.n(waT.entregados)}</b>
-                </span>
-                <span>
-                  Devoluciones: <b style={{ color: ds.textPrimary }}>{fmt.pct(pct(waPost.devueltos, waT.despachados))}</b>
-                </span>
-                <span>
-                  Recompra: <b style={{ color: ds.textPrimary }}>{fmt.pct(pct(waPost.recompras, waPost.pedidos))}</b>
-                </span>
-              </div>
-            </>
-          ) : (
-            <div style={{ ...small, lineHeight: 1.5 }}>
-              {loading ? 'Cargando…' : (
-                <>
-                  Sin conversaciones de WhatsApp en este rango. <Link to="/conexion-pancake" style={{ color: ds.brand, fontWeight: 600 }}>Conecta Pancake</Link> para medir conversaciones, pedidos y entregas.
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      ) : null}
 
       {/* Gráfico + canales */}
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'stretch' }}>
@@ -470,43 +342,6 @@ function Mini({ label, value }: { label: string; value: ReactNode }) {
     <div>
       <div style={{ fontSize: 12, color: ds.textSecondary }}>{label}</div>
       <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary, marginTop: 2 }}>{value}</div>
-    </div>
-  );
-}
-
-function WaKpi({
-  label,
-  hint,
-  value,
-  cur,
-  prev,
-  inverse,
-  compare,
-  strong,
-}: {
-  label: string;
-  hint: string;
-  value: ReactNode;
-  cur: number | null;
-  prev: number | null;
-  inverse?: boolean;
-  compare: boolean;
-  strong?: boolean;
-}) {
-  return (
-    <div
-      title={hint}
-      style={{
-        border: `1px solid ${strong ? ds.brand : ds.borderCard}`,
-        background: strong ? ds.brandBg : ds.bgCard,
-        borderRadius: 12,
-        padding: '12px 14px',
-      }}
-    >
-      <div style={{ fontSize: 12, color: ds.textSecondary }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: ds.textPrimary, marginTop: 4 }}>{value}</div>
-      {cur != null ? <Delta cur={cur} prev={prev ?? undefined} inverse={inverse} compare={compare} /> : null}
-      <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 4, lineHeight: 1.35 }}>{hint}</div>
     </div>
   );
 }
