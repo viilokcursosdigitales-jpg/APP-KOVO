@@ -241,7 +241,7 @@ export default function ConexionPancakePage() {
               placeholder="waba_860970537089233"
               required
             />
-            <div style={hint}>En Pancake, el ID aparece en la dirección: pancake.biz/<b>waba_…</b>/setting.</div>
+            <div style={hint}>Abre Botcake y elige tu página: es el <b>Page ID</b> que aparece debajo del nombre (waba_…). No es tu número de WhatsApp.</div>
           </div>
 
           <div style={{ marginBottom: 14 }}>

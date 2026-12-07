@@ -179,8 +179,8 @@ export function PancakeChannelsCard({
       {open ? (
         <form onSubmit={add} autoComplete="off" style={{ marginTop: 16, display: 'grid', gap: 12 }}>
           <div style={{ fontSize: 12, color: ds.textSecondary, lineHeight: 1.5 }}>
-            En Pancake, abre la página de la red social (Facebook, Instagram o TikTok). El ID está en la dirección
-            (pancake.biz/<b>ID</b>/setting) y el token en Configuración → Herramientas → «Public API access token».
+            Abre Botcake y elige la página de la red social (Facebook, Instagram o TikTok): el ID es el <b>Page ID</b> que aparece
+            debajo del nombre. El token está en Pancake → Configuración → Herramientas → «Public API access token».
           </div>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <label style={{ flex: '1 1 220px', fontSize: 12, fontWeight: 600, color: ds.textPrimary }}>
