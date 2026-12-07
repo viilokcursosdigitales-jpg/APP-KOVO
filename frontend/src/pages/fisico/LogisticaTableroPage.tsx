@@ -1,12 +1,37 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { DateRangePicker } from '../../components/DateRangePicker';
 import { PageHeader } from '../../design-system/PageHeader';
 import { ds } from '../../design-system/ds';
+import { IconCalculadora, IconPencil } from '../../design-system/icons';
 import { loadLogisticsSummary, type LogisticsSummary } from '../../fisico/data';
 import { card, useFmt } from '../../fisico/format';
-import { LinkButton, Notice, PeriodSelect, Pill } from '../../fisico/ui';
+import { LinkButton, Notice, Pill } from '../../fisico/ui';
+import { presetValue, type DateRangeValue } from '../../utils/dateRange';
 
-type Days = '7' | '30' | '90';
+/** Icono de cada tarjeta: logo de la plataforma o un icono de línea sobre fondo suave. */
+function CardIcon({ src, icon, tint, bg }: { src?: string; icon?: ReactNode; tint?: string; bg?: string }) {
+  return (
+    <span
+      aria-hidden
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: 10,
+        flexShrink: 0,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        background: src ? '#fff' : bg,
+        border: src ? `1px solid ${ds.borderCard}` : 'none',
+        color: tint,
+      }}
+    >
+      {src ? <img src={src} alt="" width={30} height={30} style={{ objectFit: 'contain' }} /> : icon}
+    </span>
+  );
+}
 
 function Metric({ label, value, tone }: { label: string; value: ReactNode; tone?: 'good' | 'bad' }) {
   return (
@@ -28,7 +53,7 @@ function PlatformCard({
   actions,
 }: {
   title: string;
-  icon: string;
+  icon: ReactNode;
   badge: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
@@ -37,9 +62,7 @@ function PlatformCard({
   return (
     <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span aria-hidden style={{ fontSize: 22 }}>
-          {icon}
-        </span>
+        {icon}
         <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: ds.textPrimary, flex: 1 }}>{title}</h2>
         {badge}
       </div>
@@ -52,20 +75,20 @@ function PlatformCard({
 
 /** Logística: una tarjeta por plataforma conectada, el registro manual y el complementario. */
 export default function LogisticaTableroPage() {
-  const [days, setDays] = useState<Days>('30');
+  const [range, setRange] = useState<DateRangeValue>(() => presetValue('Últimos 30 días'));
   const [data, setData] = useState<LogisticsSummary | null>(null);
   const [error, setError] = useState('');
   const fmt = useFmt();
 
   useEffect(() => {
     let cancelled = false;
-    loadLogisticsSummary(Number(days))
+    loadLogisticsSummary({ since: range.from, until: range.to })
       .then((d) => !cancelled && setData(d))
       .catch((e: Error) => !cancelled && setError(e.message));
     return () => {
       cancelled = true;
     };
-  }, [days]);
+  }, [range.from, range.to]);
 
   const d = data?.dropi;
   const m = data?.manual;
@@ -78,18 +101,13 @@ export default function LogisticaTableroPage() {
         title="Tablero de logística"
         subtitle="Tus envíos por plataforma: lo que llega de la conexión y lo que anotas a mano."
         right={
-          <PeriodSelect<Days>
-            value={days}
-            onChange={(d) => {
-              setDays(d);
+          <DateRangePicker
+            value={range}
+            onChange={(r) => {
+              setRange(r);
               setData(null);
               setError('');
             }}
-            options={[
-              { value: '7', label: 'Últimos 7 días' },
-              { value: '30', label: 'Últimos 30 días' },
-              { value: '90', label: 'Últimos 90 días' },
-            ]}
           />
         }
       />
@@ -101,7 +119,7 @@ export default function LogisticaTableroPage() {
           {d.connected ? (
             <PlatformCard
               title="Dropi"
-              icon="🚚"
+              icon={<CardIcon src="/integraciones/dropi.png" />}
               badge={
                 d.status === 'connected' ? <Pill tone="good">Conectado</Pill> : <Pill tone="bad">{d.status === 'error' ? 'Con error' : d.status}</Pill>
               }
@@ -136,7 +154,7 @@ export default function LogisticaTableroPage() {
           ) : (
             <PlatformCard
               title="Dropi"
-              icon="🚚"
+              icon={<CardIcon src="/integraciones/dropi.png" />}
               badge={<Pill>Sin conectar</Pill>}
               description="Conecta Dropi para traer tus pedidos, entregas y devoluciones automáticamente."
               actions={
@@ -149,7 +167,7 @@ export default function LogisticaTableroPage() {
 
           <PlatformCard
             title="Manual"
-            icon="✍️"
+            icon={<CardIcon icon={<IconPencil size={20} />} tint={ds.brand} bg={ds.brandBg} />}
             badge={m.registros ? <Pill tone="info">{m.registros} registros</Pill> : <Pill>Sin registros</Pill>}
             description="Para la transportadora o la mensajería que no está conectada: anota cuántos pedidos despachaste, entregaste y te devolvieron."
             actions={
@@ -172,7 +190,7 @@ export default function LogisticaTableroPage() {
 
           <PlatformCard
             title="Complementario"
-            icon="🧩"
+            icon={<CardIcon icon={<IconCalculadora size={20} />} tint="#b45309" bg="#fef3c7" />}
             badge={
               c.productos_sin_costo ? (
                 <Pill tone="warn">{c.productos_sin_costo} sin costo</Pill>
