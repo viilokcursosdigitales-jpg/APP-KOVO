@@ -147,7 +147,8 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/suscripciones', label: 'Suscripciones e ingresos', icon: <IconRefresh />, moduleId: null, models: ['plataforma'] },
     { to: '/ventas-cursos', label: 'Ventas de cursos', icon: <IconUsers />, moduleId: null, models: ['coaching'] },
     soonItem('llamadas-venta', <IconCalendar />, ['coaching']),
-    { to: '/embudo-whatsapp', label: 'Ciclo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },
+    // Productos físicos: el ciclo de WhatsApp se mide en el tablero de marketing.
+    { to: '/embudo-whatsapp', label: 'Ciclo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp', models: NO_FISICO },
   ];
   // Productos físicos: un tablero por canal de venta; el detalle (campañas, ciclos de venta, productos) se abre desde ahí.
   const marketing: NavItem[] = [

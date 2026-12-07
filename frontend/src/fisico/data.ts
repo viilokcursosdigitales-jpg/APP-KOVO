@@ -212,6 +212,8 @@ export type Funnel = {
   stages: FunnelStage[];
   spend: { cur: number; prev: number };
   revenue: { cur: number; prev: number };
+  /** Valor de todos los pedidos creados (no solo entregados). */
+  orderValue?: { cur: number; prev: number };
   post: {
     pedidos: number;
     sinConfirmar: number;
