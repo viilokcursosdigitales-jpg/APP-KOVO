@@ -6,6 +6,7 @@ import { FilterMenu, type FilterDef } from '../../components/FilterMenu';
 import { ds } from '../../design-system/ds';
 import '../../design-system/hoverCard.css';
 import { IconCart, IconMegaphone, IconRefresh, IconTrendingUp, IconUsers } from '../../design-system/icons';
+import { EmbudoEtapasPanel } from './EmbudoEtapasPanel';
 import { loadEmbudosRange, type EmbudosData, type Funnel } from '../../fisico/data';
 import { td, th, useFmt, type Fmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
@@ -264,6 +265,7 @@ export default function CicloVentaPage() {
   const [data, setData] = useState<EmbudosData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const cmp = useMemo(() => compareRange(range, compareMode), [range, compareMode]);
   const comparing = cmp != null;
@@ -379,7 +381,10 @@ export default function CicloVentaPage() {
             </Link>
           ) : null}
           <FilterMenu filters={filterDefs} value={filters} onChange={setFilters} />
-          <button type="button" style={toolbarBtn} onClick={() => void load(true)} disabled={loading}>
+          <button type="button" style={toolbarBtn} onClick={() => {
+            void load(true);
+            setReloadKey((k) => k + 1);
+          }} disabled={loading}>
             <IconRefresh />
             {loading ? 'Recargando…' : 'Recargar'}
           </button>
@@ -439,6 +444,8 @@ export default function CicloVentaPage() {
           ]}
         />
       </div>
+
+      {channel === 'whatsapp' ? <EmbudoEtapasPanel since={range.from} until={range.to} reloadKey={reloadKey} fmt={fmt} /> : null}
 
       {/* Ciclo + pérdidas */}
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'stretch' }}>

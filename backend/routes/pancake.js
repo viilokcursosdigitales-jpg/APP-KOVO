@@ -5,6 +5,7 @@ const { encryptShopifyToken, decryptShopifyToken } = require('../shopifyTokenCry
 const { fetchConversationsPage, fetchPosShops, fetchPosOrdersPage } = require('../pancake/pancakeClient');
 const { syncOrganization } = require('../pancake/pancakeSync');
 const { buildFunnel } = require('../pancake/pancakeFunnel');
+const { buildStages, sanitizeStageTags } = require('../pancake/pancakeStages');
 const { platformOf, PLATFORM_LABELS } = require('../pancake/pancakePlatform');
 
 const DAY_MS = 86400000;
@@ -306,6 +307,31 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     } catch (e) {
       console.error('[pancake] sync', e.message);
       res.status(502).json({ error: `Error sincronizando con Pancake: ${e.message}` });
+    }
+  });
+
+  router.get('/etapas', async (req, res) => {
+    try {
+      const range = parseRange(req.query);
+      res.json(await buildStages(pool, req.organizationId, range));
+    } catch (e) {
+      console.error('[pancake] etapas', e);
+      res.status(500).json({ error: 'No se pudo calcular el embudo por etapas' });
+    }
+  });
+
+  router.put('/etapas', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const stageTags = sanitizeStageTags((req.body || {}).stage_tags);
+      const r = await pool.query(
+        'UPDATE pancake_connections SET stage_tags = $2::jsonb WHERE organization_id = $1',
+        [req.organizationId, JSON.stringify(stageTags)],
+      );
+      if (!r.rowCount) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      res.json({ ok: true, stage_tags: stageTags });
+    } catch (e) {
+      console.error('[pancake] guardar etapas', e);
+      res.status(500).json({ error: 'No se pudo guardar la configuración' });
     }
   });
 

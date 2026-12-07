@@ -114,6 +114,25 @@ function firstReached(history, set) {
   return best;
 }
 
+/**
+ * Forma de pago del pedido de Pancake POS. Contra entrega si queda dinero por cobrar al entregar;
+ * anticipado si ya se pagó (transferencia, tarjeta, prepago). Se guardan los campos crudos para revisar.
+ */
+const PAYMENT_KEYS = ['cod', 'money_to_collect', 'prepaid', 'transfer_money', 'charged_by_card', 'charged_by_momo', 'charged_by_qrpay', 'cash', 'is_free_shipping', 'total_price', 'total_price_after_sub_discount'];
+function paymentOf(o) {
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const raw = {};
+  for (const k of PAYMENT_KEYS) if (o[k] != null && typeof o[k] !== 'object') raw[k] = o[k];
+  let bank = 0;
+  if (Array.isArray(o.bank_payments)) for (const b of o.bank_payments) bank += n(b && (b.amount ?? b.money));
+  else if (o.bank_payments && typeof o.bank_payments === 'object') for (const v of Object.values(o.bank_payments)) bank += n(v);
+  if (bank) raw.bank_payments = bank;
+  const cod = o.money_to_collect != null ? n(o.money_to_collect) : n(o.cod);
+  const prepaid = n(o.prepaid) + n(o.transfer_money) + n(o.charged_by_card) + n(o.charged_by_momo) + n(o.charged_by_qrpay) + bank;
+  const type = cod > 0 ? 'cod' : prepaid > 0 ? 'prepaid' : null;
+  return { payment_type: type, prepaid_amount: prepaid, cod_amount: cod, payment_raw: raw };
+}
+
 function mapOrder(o, cc) {
   const history = Array.isArray(o.status_history) ? o.status_history : [];
   const status = Number(o.status);
@@ -142,6 +161,7 @@ function mapOrder(o, cc) {
     canceled_at: CANCELED_SET.has(status) ? firstReached(history, CANCELED_SET) || toIso(o.updated_at) : null,
     created_at: toIso(o.inserted_at),
     updated_at: toIso(o.updated_at),
+    ...paymentOf(o),
   };
 }
 
@@ -172,8 +192,9 @@ async function upsertOrder(pool, orgId, r) {
     `INSERT INTO pancake_orders
        (organization_id, order_id, shop_id, phone, customer_name, source_name, conversation_id, ad_id,
         utm_source, utm_campaign, utm_content, status, status_name, total_price, currency, status_history,
-        confirmed_at, shipped_at, delivered_at, returned_at, canceled_at, created_at, updated_at, synced_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,now())
+        confirmed_at, shipped_at, delivered_at, returned_at, canceled_at, created_at, updated_at,
+        payment_type, prepaid_amount, cod_amount, payment_raw, synced_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27::jsonb,now())
      ON CONFLICT (organization_id, order_id) DO UPDATE SET
        shop_id = EXCLUDED.shop_id, phone = EXCLUDED.phone, customer_name = EXCLUDED.customer_name,
        source_name = EXCLUDED.source_name, conversation_id = EXCLUDED.conversation_id, ad_id = EXCLUDED.ad_id,
@@ -182,12 +203,15 @@ async function upsertOrder(pool, orgId, r) {
        currency = EXCLUDED.currency, status_history = EXCLUDED.status_history,
        confirmed_at = EXCLUDED.confirmed_at, shipped_at = EXCLUDED.shipped_at, delivered_at = EXCLUDED.delivered_at,
        returned_at = EXCLUDED.returned_at, canceled_at = EXCLUDED.canceled_at,
-       created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, synced_at = now()`,
+       created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
+       payment_type = EXCLUDED.payment_type, prepaid_amount = EXCLUDED.prepaid_amount,
+       cod_amount = EXCLUDED.cod_amount, payment_raw = EXCLUDED.payment_raw, synced_at = now()`,
     [
       orgId, r.order_id, r.shop_id, r.phone, r.customer_name, r.source_name, r.conversation_id, r.ad_id,
       r.utm_source, r.utm_campaign, r.utm_content, r.status, r.status_name, r.total_price, r.currency,
       JSON.stringify(r.status_history), r.confirmed_at, r.shipped_at, r.delivered_at, r.returned_at,
       r.canceled_at, r.created_at, r.updated_at,
+      r.payment_type, r.prepaid_amount, r.cod_amount, JSON.stringify(r.payment_raw || {}),
     ],
   );
 }

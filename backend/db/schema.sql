@@ -686,3 +686,11 @@ CREATE TABLE IF NOT EXISTS org_custom_domains (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_org_custom_domains_org ON org_custom_domains (organization_id);
+
+-- Embudo de WhatsApp por etapas: qué etiqueta(s) de Pancake marcan cada etapa (inicio, oferta, link de pago…)
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_tags JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- Forma de pago de los pedidos de Pancake POS: anticipado (prepaid) o contra entrega (cod)
+ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS payment_type VARCHAR(12);
+ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS prepaid_amount DOUBLE PRECISION;
+ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS cod_amount DOUBLE PRECISION;
+ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS payment_raw JSONB;
