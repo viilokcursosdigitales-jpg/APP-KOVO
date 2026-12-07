@@ -1,0 +1,32 @@
+/* Tarjeta que se realza al pasar el ratón: sube un poco, gana sombra y el borde toma el color de la marca. */
+.kv-hover-card {
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+  will-change: transform;
+}
+
+.kv-hover-card:hover,
+.kv-hover-card:focus-within {
+  transform: translateY(-3px);
+  border-color: var(--color-brand) !important;
+  box-shadow: 0 10px 28px rgba(29, 91, 216, 0.14);
+}
+
+/* Tarjeta que es un enlace: el texto no se subraya. */
+a.kv-hover-card {
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kv-hover-card {
+    transition: border-color 0.18s ease;
+  }
+  .kv-hover-card:hover,
+  .kv-hover-card:focus-within {
+    transform: none;
+  }
+}

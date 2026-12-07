@@ -19,6 +19,7 @@ import { CurrencyPicker } from '../components/CurrencyPicker';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { FilterMenu, type FilterDef } from '../components/FilterMenu';
 import { ds } from '../design-system/ds';
+import '../design-system/hoverCard.css';
 import { IconRefresh } from '../design-system/icons';
 import { Notice } from '../fisico/ui';
 import { getOrgLocale } from '../utils/orgCurrency';
@@ -75,7 +76,7 @@ export function SummaryCard({
   cols: Array<{ label: string; value: ReactNode; color?: string; delta?: ReactNode }>;
 }) {
   return (
-    <div style={{ ...panel, flex: '1 1 280px' }}>
+    <div className="kv-hover-card" style={{ ...panel, flex: '1 1 280px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         {icon}
         <span style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary }}>{title}</span>
@@ -189,7 +190,7 @@ function CurrencyNote({
   );
 }
 
-export type MetricDef<T extends string> = { id: T; label: string; money?: boolean; inverse?: boolean };
+export type MetricDef<T extends string> = { id: T; label: string; money?: boolean; inverse?: boolean; format?: (v: number) => string };
 
 /** Franja de métricas (como Pancake): cada una con su cifra y % ; al pulsarla, el gráfico la muestra. */
 export function MetricStrip<T extends string>({
@@ -232,7 +233,7 @@ export function MetricStrip<T extends string>({
             }}
           >
             <div title={m.label} style={{ ...small, color: active ? ds.brand : ds.textSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.label}</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary, marginTop: 6 }}>{m.money ? fmt(now[m.id]) : now[m.id]}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary, marginTop: 6 }}>{m.format ? m.format(now[m.id]) : m.money ? fmt(now[m.id]) : now[m.id]}</div>
             <Delta cur={now[m.id]} prev={before?.[m.id]} inverse={m.inverse} compare={compare} />
           </button>
         );

@@ -1,213 +1,359 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { PageHeader } from '../../design-system/PageHeader';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ComparePicker } from '../../components/ComparePicker';
+import { DateRangePicker } from '../../components/DateRangePicker';
+import { FilterMenu, type FilterDef } from '../../components/FilterMenu';
 import { ds } from '../../design-system/ds';
-import { loadEmbudos, type EmbudosData, type Funnel } from '../../fisico/data';
-import { card, useFmt, type Fmt } from '../../fisico/format';
-import { LinkButton, Notice, PeriodSelect, Pill, SectionTitle } from '../../fisico/ui';
+import '../../design-system/hoverCard.css';
+import { IconCart, IconFunnel, IconMegaphone, IconPackage, IconRefresh, IconTrendingUp } from '../../design-system/icons';
+import { loadEmbudosRange, type EmbudosData, type Funnel } from '../../fisico/data';
+import { td, th, useFmt } from '../../fisico/format';
+import { Notice, Pill } from '../../fisico/ui';
+import { compareRange, presetValue, type CompareMode, type DateRangeValue } from '../../utils/dateRange';
+import { Delta, IconDot, MetricStrip, SummaryCard, Tabs, TrendChart, type MetricDef } from '../../whop/WhopDashboardUi';
+import { money, panel, small, toolbarBtn, type Range } from '../../whop/whopShared';
 
-type Days = '7' | '30' | '90';
+/* ---------- Cifras ---------- */
 
-type Totals = { leads: number; pedidos: number; entregados: number; spend: number; revenue: number; spendPrev: number; revenuePrev: number; pedidosPrev: number };
+type Totals = { spend: number; revenue: number; pedidos: number; leads: number; entregados: number };
+type MetricId = 'inversion' | 'ventas' | 'roas' | 'pedidos' | 'costo' | 'conversaciones' | 'entregados';
 
-function funnelTotals(f: Funnel) {
-  const last = f.stages.length - 1;
-  const at = (i: number | null, w: 'value' | 'prev') => (i != null && f.stages[i] ? f.stages[i][w] || 0 : 0);
+const ZERO: Totals = { spend: 0, revenue: 0, pedidos: 0, leads: 0, entregados: 0 };
+
+function funnelTotals(f: Funnel, which: 'value' | 'prev'): Totals {
+  const at = (i: number | null) => (i != null && f.stages[i] ? f.stages[i][which] || 0 : 0);
   return {
-    leads: f.leadIndex != null ? at(f.leadIndex, 'value') : 0,
-    pedidos: at(f.orderIndex, 'value'),
-    pedidosPrev: at(f.orderIndex, 'prev'),
-    entregados: at(last, 'value'),
+    spend: (which === 'value' ? f.spend.cur : f.spend.prev) || 0,
+    revenue: (which === 'value' ? f.revenue.cur : f.revenue.prev) || 0,
+    pedidos: at(f.orderIndex),
+    leads: f.leadIndex != null && f.leadIndex !== f.orderIndex ? at(f.leadIndex) : 0,
+    entregados: at(f.stages.length - 1),
   };
 }
 
-function sum(list: Funnel[]): Totals {
-  const t: Totals = { leads: 0, pedidos: 0, entregados: 0, spend: 0, revenue: 0, spendPrev: 0, revenuePrev: 0, pedidosPrev: 0 };
-  for (const f of list) {
-    const x = funnelTotals(f);
-    t.leads += x.leads;
-    t.pedidos += x.pedidos;
-    t.pedidosPrev += x.pedidosPrev;
-    t.entregados += x.entregados;
-    t.spend += f.spend.cur || 0;
-    t.spendPrev += f.spend.prev || 0;
-    t.revenue += f.revenue.cur || 0;
-    t.revenuePrev += f.revenue.prev || 0;
+function add(a: Totals, b: Totals): Totals {
+  return { spend: a.spend + b.spend, revenue: a.revenue + b.revenue, pedidos: a.pedidos + b.pedidos, leads: a.leads + b.leads, entregados: a.entregados + b.entregados };
+}
+
+function metricsOf(t: Totals): Record<MetricId, number> {
+  return {
+    inversion: t.spend,
+    ventas: t.revenue,
+    roas: t.spend > 0 ? Math.round((t.revenue / t.spend) * 100) / 100 : 0,
+    pedidos: t.pedidos,
+    costo: t.spend > 0 && t.pedidos > 0 ? t.spend / t.pedidos : 0,
+    conversaciones: t.leads,
+    entregados: t.entregados,
+  };
+}
+
+/** Totales por día (sumando los embudos), para el gráfico. */
+function dailyTotals(funnels: Funnel[]) {
+  const map = new Map<string, Totals>();
+  for (const f of funnels) {
+    const last = f.stages.length - 1;
+    for (const d of f.daily || []) {
+      const v = (i: number | null) => (i != null ? d.values[i] || 0 : 0);
+      const t: Totals = {
+        spend: d.spend || 0,
+        revenue: d.revenue || 0,
+        pedidos: v(f.orderIndex),
+        leads: f.leadIndex != null && f.leadIndex !== f.orderIndex ? v(f.leadIndex) : 0,
+        entregados: v(last),
+      };
+      map.set(d.date, add(map.get(d.date) || ZERO, t));
+    }
   }
-  return t;
+  return map;
 }
 
-function Delta({ cur, prev, inverse }: { cur: number; prev: number; inverse?: boolean }) {
-  if (!prev) return null;
-  const x = ((cur - prev) / Math.abs(prev)) * 100;
-  if (!Number.isFinite(x) || Math.abs(x) < 0.5) return null;
-  const good = inverse ? x < 0 : x > 0;
-  return (
-    <span style={{ fontSize: 11, color: good ? ds.successText : ds.dangerText, marginLeft: 6 }}>
-      {x > 0 ? '▲' : '▼'} {Math.abs(x).toFixed(0)} %
-    </span>
+const CHANNELS: Array<{ id: string; title: string; icon: ReactNode; empty: string }> = [
+  { id: 'web', title: 'Sitio web', icon: <IconCart />, empty: 'Conecta Shopify y Meta Ads para ver anuncios y compras de tu tienda.' },
+  { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, empty: 'Conecta Meta Ads (anuncios a WhatsApp) y Pancake para medir mensajes y pedidos.' },
+];
+
+const SHORTCUTS = [
+  { to: '/embudos', title: 'Embudos de venta', text: 'Cada paso, de la visita a la entrega.', icon: <IconFunnel /> },
+  { to: '/meta-ads', title: 'Campañas Meta', text: 'Inversión y resultados por campaña.', icon: <IconMegaphone /> },
+  { to: '/analisis-producto', title: 'Análisis de productos', text: 'Qué producto deja más utilidad.', icon: <IconPackage /> },
+  { to: '/gasto-publicitario', title: 'Gasto publicitario', text: 'Cuánto inviertes cada día.', icon: <IconTrendingUp /> },
+];
+
+/* ---------- Página ---------- */
+
+/** Marketing por canal de venta (productos físicos): inversión, ventas, ROAS y pedidos. */
+export default function MarketingTableroPage() {
+  const navigate = useNavigate();
+  const [range, setRange] = useState<DateRangeValue>(() => presetValue('Últimos 30 días'));
+  const [compareMode, setCompareMode] = useState<CompareMode>('previous');
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [metric, setMetric] = useState<MetricId>('ventas');
+  const [tab, setTab] = useState<'resumen' | 'canales'>('resumen');
+  const [data, setData] = useState<EmbudosData | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const cmp = useMemo(() => compareRange(range, compareMode), [range, compareMode]);
+  const comparing = cmp != null;
+
+  const load = useCallback(
+    async (refresh = false) => {
+      setLoading(true);
+      setError('');
+      try {
+        const d = await loadEmbudosRange(
+          { since: range.from, until: range.to, prevSince: cmp?.from, prevUntil: cmp?.to },
+          refresh,
+        );
+        setData(d);
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [range.from, range.to, cmp?.from, cmp?.to],
   );
-}
 
-function Metric({ label, children }: { label: string; children: ReactNode }) {
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fmt = useFmt(data?.currency);
+  const cur = fmt.currency;
+  const ratio = (v: number) => fmt.ratio(v);
+
+  const funnels = useMemo(
+    () => (data?.funnels ?? []).filter((f) => (!filters.canal || f.channel === filters.canal) && (!filters.tipo || f.kind === filters.tipo)),
+    [data, filters],
+  );
+  const nowT = funnels.reduce((a, f) => add(a, funnelTotals(f, 'value')), ZERO);
+  const prevT = funnels.reduce((a, f) => add(a, funnelTotals(f, 'prev')), ZERO);
+  const now = metricsOf(nowT);
+  const before = metricsOf(prevT);
+  const daily = useMemo(() => dailyTotals(funnels), [funnels]);
+  const deliveryRate = nowT.pedidos > 0 ? (nowT.entregados / nowT.pedidos) * 100 : null;
+
+  const METRICS: MetricDef<MetricId>[] = [
+    { id: 'ventas', label: 'Ventas', money: true },
+    { id: 'inversion', label: 'Inversión', money: true, inverse: true },
+    { id: 'roas', label: 'ROAS', format: ratio },
+    { id: 'pedidos', label: 'Pedidos' },
+    { id: 'costo', label: 'Costo/pedido', money: true, inverse: true },
+    { id: 'conversaciones', label: 'Mensajes' },
+  ];
+  const metricDef = METRICS.find((m) => m.id === metric) || METRICS[0];
+  const valueOf = (r: Range) => {
+    let t = ZERO;
+    for (const [date, d] of daily) if (date >= r.from && date <= r.to) t = add(t, d);
+    return metricsOf(t)[metric];
+  };
+
+  const src = data?.sources;
+  const missing = src ? [!src.meta.connected && 'Meta Ads', !src.shopify.connected && 'Shopify'].filter(Boolean) : [];
+  const filterDefs: FilterDef[] = [
+    { id: 'canal', label: 'Canal', options: CHANNELS.map((c) => ({ value: c.id, label: c.title })) },
+    {
+      id: 'tipo',
+      label: 'Tipo de tráfico',
+      options: [
+        { value: 'ads', label: 'Anuncios' },
+        { value: 'organic', label: 'Orgánico' },
+      ],
+    },
+  ];
+
   return (
-    <div>
-      <div style={{ fontSize: 11, color: ds.textSecondary, marginBottom: 3 }}>{label}</div>
-      <div style={{ fontSize: 17, fontWeight: 700, color: ds.textPrimary }}>{children}</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Barra de filtros (como Pancake) */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+        <DateRangePicker value={range} onChange={setRange} align="left" />
+        <ComparePicker range={range} value={compareMode} onChange={setCompareMode} modes={['previous', 'prev-month', 'none']} />
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <FilterMenu filters={filterDefs} value={filters} onChange={setFilters} />
+          {missing.length ? (
+            <Link
+              to="/integraciones"
+              title={`Falta conectar ${missing.join(' y ')}`}
+              style={{ ...toolbarBtn, background: ds.brand, borderColor: ds.brand, color: ds.textOnBrand, fontWeight: 600 }}
+            >
+              Conectar {missing.join(' y ')}
+            </Link>
+          ) : null}
+          <button type="button" style={toolbarBtn} onClick={() => void load(true)} disabled={loading}>
+            <IconRefresh />
+            {loading ? 'Recargando…' : 'Recargar'}
+          </button>
+        </div>
+      </div>
+      {error ? <Notice tone="bad">{error}</Notice> : null}
+
+      {/* Resumen */}
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+        <SummaryCard
+          icon={
+            <IconDot bg="#2f8a12">
+              <IconTrendingUp />
+            </IconDot>
+          }
+          title="Ventas"
+          cols={[
+            { label: 'Entregadas', value: fmt.money(now.ventas), color: ds.successText, delta: <Delta cur={now.ventas} prev={before.ventas} compare={comparing} /> },
+            { label: 'ROAS', value: fmt.ratio(now.roas || null), delta: <Delta cur={now.roas} prev={before.roas} compare={comparing} /> },
+          ]}
+        />
+        <SummaryCard
+          icon={
+            <IconDot bg="#f59e0b">
+              <IconMegaphone />
+            </IconDot>
+          }
+          title="Inversión en anuncios"
+          cols={[
+            { label: 'Importe', value: fmt.money(now.inversion), color: '#d97706', delta: <Delta cur={now.inversion} prev={before.inversion} compare={comparing} inverse /> },
+            { label: 'Costo por pedido', value: fmt.money(now.costo || null), delta: <Delta cur={now.costo} prev={before.costo} compare={comparing} inverse /> },
+          ]}
+        />
+        <SummaryCard
+          icon={
+            <IconDot bg={ds.brand}>
+              <IconCart />
+            </IconDot>
+          }
+          title="Pedidos"
+          right={fmt.n(now.pedidos)}
+          cols={[
+            { label: 'Entregados', value: fmt.n(now.entregados) },
+            { label: 'Tasa de entrega', value: fmt.pct(deliveryRate, 0) },
+          ]}
+        />
+      </div>
+
+      {/* Gráfico + canales */}
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'stretch' }}>
+        <div style={{ ...panel, flex: '2 1 560px', minWidth: 0 }}>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'resumen', label: 'Resumen' },
+              { id: 'canales', label: 'Embudos' },
+            ]}
+          />
+          {tab === 'resumen' ? (
+            <>
+              <MetricStrip metrics={METRICS} value={metric} onChange={setMetric} now={now} before={before} compare={comparing} fmt={(v) => fmt.money(v)} />
+              <TrendChart range={range} cmp={null} valueOf={valueOf} isMoney={Boolean(metricDef.money)} k={1} shownCur={cur} fmtMoney={money} />
+            </>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    <th style={th}>Embudo</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Inversión</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Pedidos</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Ventas</th>
+                    <th style={{ ...th, textAlign: 'right' }}>ROAS</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Costo por pedido</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {funnels.map((f) => {
+                    const m = metricsOf(funnelTotals(f, 'value'));
+                    return (
+                      <tr
+                        key={f.id}
+                        onClick={() => navigate(`/embudos?embudo=${encodeURIComponent(f.id)}`)}
+                        style={{ cursor: 'pointer' }}
+                        title="Abrir el embudo"
+                      >
+                        <td style={td}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <Pill tone={f.kind === 'ads' ? 'info' : 'neutral'}>{f.kind === 'ads' ? 'Anuncios' : 'Orgánico'}</Pill>
+                            <span style={{ fontWeight: 600 }}>{f.title}</span>
+                          </div>
+                        </td>
+                        <td style={{ ...td, textAlign: 'right' }}>{fmt.money(m.inversion)}</td>
+                        <td style={{ ...td, textAlign: 'right' }}>{fmt.n(m.pedidos)}</td>
+                        <td style={{ ...td, textAlign: 'right' }}>{fmt.money(m.ventas)}</td>
+                        <td style={{ ...td, textAlign: 'right' }}>{m.roas ? fmt.ratio(m.roas) : '—'}</td>
+                        <td style={{ ...td, textAlign: 'right' }}>{m.costo ? fmt.money(m.costo) : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                  {!funnels.length ? (
+                    <tr>
+                      <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={6}>
+                        {loading ? 'Cargando…' : 'Sin embudos con datos en este rango.'}
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div style={{ ...panel, flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Canales de venta</div>
+          {CHANNELS.map((c) => {
+            const list = (data?.funnels ?? []).filter((f) => f.channel === c.id && (!filters.tipo || f.kind === filters.tipo));
+            const m = metricsOf(list.reduce((a, f) => add(a, funnelTotals(f, 'value')), ZERO));
+            const first = list[0];
+            return (
+              <Link
+                key={c.id}
+                to={first ? `/embudos?embudo=${encodeURIComponent(first.id)}` : '/integraciones'}
+                className="kv-hover-card"
+                style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 12, padding: '14px 16px', background: ds.bgCard }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <IconDot bg={c.id === 'web' ? ds.brand : '#25a244'}>{c.icon}</IconDot>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, flex: 1 }}>{c.title}</span>
+                  {list.length ? <Pill tone="good">Con datos</Pill> : <Pill>Sin datos</Pill>}
+                </div>
+                {list.length ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <Mini label="Ventas" value={fmt.money(m.ventas)} />
+                    <Mini label="Inversión" value={fmt.money(m.inversion)} />
+                    <Mini label="ROAS" value={m.roas ? fmt.ratio(m.roas) : '—'} />
+                    <Mini label="Pedidos" value={fmt.n(m.pedidos)} />
+                  </div>
+                ) : (
+                  <div style={{ ...small, lineHeight: 1.5 }}>{c.empty}</div>
+                )}
+                <div style={{ marginTop: 10, fontSize: 13, fontWeight: 600, color: ds.brand }}>{list.length ? 'Ver embudo →' : 'Ir a Integraciones →'}</div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Atajos */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+        {SHORTCUTS.map((s) => (
+          <Link key={s.to} to={s.to} className="kv-hover-card" style={{ ...panel, display: 'flex', gap: 12, alignItems: 'center' }}>
+            <IconDot bg={ds.brandBg}>
+              <span style={{ color: ds.brand, display: 'inline-flex' }}>{s.icon}</span>
+            </IconDot>
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: ds.textPrimary }}>{s.title}</span>
+              <span style={{ display: 'block', ...small, marginTop: 2 }}>{s.text}</span>
+            </span>
+            <span style={{ marginLeft: 'auto', color: ds.brand, fontWeight: 700 }}>→</span>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
 
-function ChannelCard({ title, icon, funnels, fmt, days, emptyText }: { title: string; icon: string; funnels: Funnel[]; fmt: Fmt; days: Days; emptyText: string }) {
-  const t = sum(funnels);
-  const roas = t.spend > 0 ? t.revenue / t.spend : null;
-  const cpp = t.spend > 0 && t.pedidos > 0 ? t.spend / t.pedidos : null;
-  const deliveryRate = t.pedidos > 0 ? (t.entregados / t.pedidos) * 100 : null;
-  const hasLeads = funnels.some((f) => f.leadIndex != null && f.leadIndex !== f.orderIndex);
-  return (
-    <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span aria-hidden style={{ fontSize: 22 }}>
-          {icon}
-        </span>
-        <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: ds.textPrimary, flex: 1 }}>{title}</h2>
-        {funnels.length ? <Pill tone="good">Con datos</Pill> : <Pill>Sin datos</Pill>}
-      </div>
-
-      {funnels.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>{emptyText}</p>
-      ) : (
-        <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 14 }}>
-            <Metric label="Inversión">
-              {fmt.money(t.spend)}
-              <Delta cur={t.spend} prev={t.spendPrev} inverse />
-            </Metric>
-            <Metric label="Ventas">
-              {fmt.money(t.revenue)}
-              <Delta cur={t.revenue} prev={t.revenuePrev} />
-            </Metric>
-            <Metric label="ROAS">{fmt.ratio(roas)}</Metric>
-            {hasLeads ? <Metric label="Conversaciones">{fmt.n(t.leads)}</Metric> : null}
-            <Metric label="Pedidos">
-              {fmt.n(t.pedidos)}
-              <Delta cur={t.pedidos} prev={t.pedidosPrev} />
-            </Metric>
-            <Metric label="Costo por pedido">{fmt.money(cpp)}</Metric>
-            <Metric label="Entregados">
-              {fmt.n(t.entregados)}
-              {deliveryRate != null ? <span style={{ fontSize: 11, color: ds.textMuted, marginLeft: 6 }}>{fmt.pct(deliveryRate, 0)}</span> : null}
-            </Metric>
-          </div>
-
-          <div style={{ borderTop: `1px solid ${ds.borderRow}`, paddingTop: 10 }}>
-            {funnels.map((f) => {
-              const x = funnelTotals(f);
-              return (
-                <Link
-                  key={f.id}
-                  to={`/embudos?embudo=${encodeURIComponent(f.id)}&dias=${days}`}
-                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', textDecoration: 'none', color: ds.textPrimary, fontSize: 13 }}
-                >
-                  <Pill tone={f.kind === 'ads' ? 'info' : 'neutral'}>{f.kind === 'ads' ? 'Anuncios' : 'Orgánico'}</Pill>
-                  <span style={{ flex: 1 }}>{f.title}</span>
-                  <span style={{ color: ds.textSecondary }}>
-                    {fmt.n(x.pedidos)} pedidos{f.spend.cur ? ` · ${fmt.money(f.spend.cur)}` : ''}
-                  </span>
-                  <span style={{ color: ds.brand }}>→</span>
-                </Link>
-              );
-            })}
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** Marketing por canal de venta: Sitio web y WhatsApp. */
-export default function MarketingTableroPage() {
-  const [days, setDays] = useState<Days>('30');
-  const [data, setData] = useState<EmbudosData | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    loadEmbudos(Number(days))
-      .then((d) => !cancelled && setData(d))
-      .catch((e: Error) => !cancelled && setError(e.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [days]);
-
-  const fmt = useFmt(data?.currency);
-  const web = data ? data.funnels.filter((f) => f.channel === 'web') : [];
-  const wa = data ? data.funnels.filter((f) => f.channel === 'whatsapp') : [];
-  const src = data?.sources;
-
+function Mini({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
-      <PageHeader
-        title="Tablero de marketing"
-        subtitle="Cuánto inviertes y cuánto vende cada canal de venta."
-        right={
-          <PeriodSelect<Days>
-            value={days}
-            onChange={(d) => {
-              setDays(d);
-              setData(null);
-              setError('');
-            }}
-            options={[
-              { value: '7', label: 'Últimos 7 días' },
-              { value: '30', label: 'Últimos 30 días' },
-              { value: '90', label: 'Últimos 90 días' },
-            ]}
-          />
-        }
-      />
-      {error ? <Notice tone="bad">{error}</Notice> : null}
-      {!data && !error ? <p style={{ color: ds.textSecondary, fontSize: 14 }}>Cargando canales…</p> : null}
-      {src && (!src.meta.connected || !src.shopify.connected) ? (
-        <Notice tone="warn">
-          {!src.meta.connected && !src.shopify.connected
-            ? 'Conecta Meta Ads y Shopify para ver la inversión y las ventas de cada canal.'
-            : !src.meta.connected
-              ? 'Conecta Meta Ads para ver la inversión y el ROAS de cada canal.'
-              : 'Conecta Shopify para ver las ventas del sitio web.'}{' '}
-          <Link to="/integraciones">Ir a Integraciones</Link>
-        </Notice>
-      ) : null}
-
-      {data ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-          <ChannelCard
-            title="Sitio web"
-            icon="🛒"
-            funnels={web}
-            fmt={fmt}
-            days={days}
-            emptyText="No hay ventas del sitio web en este periodo. Conecta Shopify y Meta Ads para ver anuncios y compras de tu tienda."
-          />
-          <ChannelCard
-            title="WhatsApp"
-            icon="💬"
-            funnels={wa}
-            fmt={fmt}
-            days={days}
-            emptyText="No hay conversaciones de WhatsApp en este periodo. Conecta Meta Ads (anuncios a WhatsApp) y Pancake para medir mensajes y pedidos."
-          />
-        </div>
-      ) : null}
-
-      <SectionTitle>Más análisis</SectionTitle>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <LinkButton to="/embudos">Embudos de venta</LinkButton>
-        <LinkButton to="/meta-ads">Campañas Meta</LinkButton>
-        <LinkButton to="/analisis-producto">Análisis de productos</LinkButton>
-        <LinkButton to="/gasto-publicitario">Gasto publicitario</LinkButton>
-      </div>
+      <div style={{ fontSize: 12, color: ds.textSecondary }}>{label}</div>
+      <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary, marginTop: 2 }}>{value}</div>
     </div>
   );
 }

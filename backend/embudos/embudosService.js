@@ -92,9 +92,29 @@ function addDaysYmd(ymd, delta) {
 
 /**
  * Periodo actual = los últimos `days` días contando hoy; periodo anterior = los `days` días previos.
+ * Con `custom` ({ since, until, prevSince, prevUntil }, YYYY-MM-DD) se usa ese rango y esa comparación.
  */
-function buildPeriods(days, tz, now = new Date()) {
+function buildPeriods(days, tz, now = new Date(), custom = null) {
   const today = ymdInTz(now, tz);
+  if (custom) {
+    const until = custom.until > today ? today : custom.until;
+    const dates = [];
+    for (let d = custom.since; d <= until; d = addDaysYmd(d, 1)) dates.push(d);
+    const endOf = (ymd) => new Date(startOfDayInTz(addDaysYmd(ymd, 1), tz).getTime() - 1);
+    return {
+      days: dates.length,
+      tz,
+      today,
+      cur: { since: custom.since, until, start: startOfDayInTz(custom.since, tz), end: until === today ? now : endOf(until) },
+      prev: {
+        since: custom.prevSince,
+        until: custom.prevUntil,
+        start: startOfDayInTz(custom.prevSince, tz),
+        end: startOfDayInTz(addDaysYmd(custom.prevUntil, 1), tz),
+      },
+      dates,
+    };
+  }
   const curSince = addDaysYmd(today, -(days - 1));
   const prevSince = addDaysYmd(curSince, -days);
   const prevUntil = addDaysYmd(curSince, -1);
@@ -136,7 +156,7 @@ function newFunnel(def, periods) {
     orderValue: { cur: 0, prev: 0 },
     post: { pedidos: 0, sinConfirmar: 0, porDespachar: 0, cancelados: 0, devueltos: 0, enCamino: 0, entregados: 0 },
     dailyMap: dayIndex,
-    daily: periods.dates.map((date) => ({ date, spend: 0, values: new Array(n).fill(null) })),
+    daily: periods.dates.map((date) => ({ date, spend: 0, revenue: 0, values: new Array(n).fill(null) })),
     heat: Array.from({ length: 7 }, () => new Array(24).fill(0)),
     campaigns: [],
     notes: [],
@@ -281,8 +301,8 @@ async function loadMeta(meta, periods) {
       const m = metaRowMetrics(row);
       c.days.set(date, addMetrics(c.days.get(date) || {}, m));
       addMetrics(c.total, m);
-      if (date >= periods.cur.since) addMetrics(c.cur, m);
-      else if (date >= periods.prev.since) addMetrics(c.prev, m);
+      if (date >= periods.cur.since && date <= periods.cur.until) addMetrics(c.cur, m);
+      else if (date >= periods.prev.since && date <= periods.prev.until) addMetrics(c.prev, m);
     }
     const ads = await fetchInsightsRowsForTimeRange(actId, meta.accessToken, {
       level: 'ad',
@@ -479,6 +499,11 @@ function addOrder(f, o, which, idx, tz, { createdAt, total }) {
   if (fl.del) bump(f, idx + 3, which, day);
   f.orderValue[which] += num(total);
   if (fl.del) f.revenue[which] += num(total);
+  if (which === 'cur' && fl.del) {
+    // Ventas (entregadas) por día, para el gráfico del tablero de marketing
+    const di = f.dailyMap.get(day);
+    if (di != null) f.daily[di].revenue += num(total);
+  }
   if (which === 'cur') {
     const p = f.post;
     p.pedidos += 1;
@@ -547,9 +572,9 @@ function addMetaToFunnel(f, campaignsList, metricIdx, periods, share = 1) {
  * @param {{ actIds: string[], accessToken: string, run: Function } | null} deps.meta
  * @param {(minIso: string, maxIso: string) => Promise<{ connected: boolean, ok: boolean, error?: string, currency?: string, orders: object[] }>} deps.loadShopifyOrders
  */
-async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadShopifyOrders }) {
+async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadShopifyOrders, custom = null }) {
   const tz = timezone || 'America/Bogota';
-  const periods = buildPeriods(days, tz);
+  const periods = buildPeriods(days, tz, new Date(), custom);
 
   const overridesQ = await pool.query(
     'SELECT campaign_id, funnel FROM embudo_campaign_overrides WHERE organization_id = $1',
@@ -796,7 +821,7 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
   const otherCampaigns = campaignList.filter((c) => c.funnel === 'otro' || c.funnel === 'ninguno');
 
   return {
-    range: { days, since: periods.cur.since, until: periods.cur.until, prevSince: periods.prev.since, prevUntil: periods.prev.until, timezone: tz },
+    range: { days: periods.days, since: periods.cur.since, until: periods.cur.until, prevSince: periods.prev.since, prevUntil: periods.prev.until, timezone: tz },
     currency: shopify.currency || (pancake.orders && pancake.orders[0] && pancake.orders[0].currency) || null,
     sources: {
       meta: { connected: metaRes.connected, ok: metaRes.ok, error: metaRes.error || null, campaigns: campaignList.length },
@@ -811,7 +836,8 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
 }
 
 async function buildEmbudosCached(args, { refresh = false } = {}) {
-  const key = `${args.organizationId}|${args.days}`;
+  const c = args.custom;
+  const key = `${args.organizationId}|${c ? `${c.since}_${c.until}_${c.prevSince}_${c.prevUntil}` : args.days}`;
   const hit = cache.get(key);
   if (!refresh && hit && hit.expiresAt > Date.now()) return hit.value;
   const value = await buildEmbudos(args);

@@ -12,11 +12,14 @@ export function ComparePicker({
   value,
   onChange,
   label = 'En comparación con',
+  modes = COMPARE_MODES,
 }: {
   range: { from: string; to: string };
   value: CompareMode;
   onChange: (v: CompareMode) => void;
   label?: string | null;
+  /** Opciones que se ofrecen (por defecto, todas). */
+  modes?: CompareMode[];
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -79,7 +82,7 @@ export function ComparePicker({
             fontFamily: ds.font,
           }}
         >
-          {COMPARE_MODES.map((m) => {
+          {modes.map((m) => {
             const active = m === value;
             const r = compareRange(range, m);
             return (

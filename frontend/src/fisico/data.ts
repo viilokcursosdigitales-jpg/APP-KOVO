@@ -213,6 +213,8 @@ export type Funnel = {
   spend: { cur: number; prev: number };
   revenue: { cur: number; prev: number };
   post: { pedidos: number; sinConfirmar: number; cancelados: number; devueltos: number; enCamino: number; entregados: number };
+  /** Por día del rango: inversión, ventas entregadas y valor de cada etapa. */
+  daily?: Array<{ date: string; spend: number; revenue?: number; values: Array<number | null> }>;
 };
 export type EmbudosData = {
   range: { days: number; since: string; until: string };
@@ -225,6 +227,20 @@ export type EmbudosData = {
   };
   funnels: Funnel[];
 };
+
+/** Embudos de un rango libre (YYYY-MM-DD), con su rango de comparación. */
+export async function loadEmbudosRange(r: { since: string; until: string; prevSince?: string; prevUntil?: string }, refresh = false): Promise<EmbudosData> {
+  const qs = new URLSearchParams({ since: r.since, until: r.until });
+  if (r.prevSince && r.prevUntil) {
+    qs.set('prevSince', r.prevSince);
+    qs.set('prevUntil', r.prevUntil);
+  }
+  if (refresh) qs.set('refresh', '1');
+  const res = await apiFetch(`/api/embudos?${qs.toString()}`);
+  const j = (await res.json().catch(() => ({}))) as EmbudosData & { error?: string };
+  if (!res.ok) throw new Error(j.error || 'No se pudieron leer los datos de marketing');
+  return j;
+}
 
 export async function loadEmbudos(days: number): Promise<EmbudosData> {
   const r = await apiFetch(`/api/embudos?days=${days}`);
