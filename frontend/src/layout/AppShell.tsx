@@ -48,9 +48,14 @@ type NavItem = {
   soon?: boolean;
   /** En productos físicos: variantes que lo ven. Sin valor: las dos. */
   variants?: readonly PhysicalVariantId[];
-  /** Solo lo ve el dueño de la herramienta (mismo correo que «KOVO admin»). */
+  /** Solo lo ve el dueño de la herramienta (cavimo25@gmail.com). */
   founderOnly?: boolean;
+  /** Administración de Kovo: solo el dueño de la herramienta, y solo dentro de la empresa Kovo. */
+  kovoOrgOnly?: boolean;
 };
+
+/** Empresa «Kovo» (id 14): ahí viven los usuarios registrados y el contenido del inicio de la plataforma. */
+const KOVO_ORG_ID = 14;
 type CollapsibleGroupId =
   | 'ventas'
   | 'marketing'
@@ -112,7 +117,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const branding = useOrgBranding(organization?.id);
   const location = useLocation();
   const canViewRegisteredUsers = String(user?.email || '').trim().toLowerCase() === 'cavimo25@gmail.com';
-  const canManageHomeContent = canViewRegisteredUsers;
+  const isKovoOrg = canViewRegisteredUsers && Number(organization?.id) === KOVO_ORG_ID;
   const [expanded, setExpanded] = useState<CollapseState>(() =>
     typeof localStorage !== 'undefined' ? readCollapseState() : { ...defaultExpandedState },
   );
@@ -140,6 +145,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('propuestas', <IconPencil />, ['servicio']),
     { to: '/cobros-proyectos', label: 'Cobros de proyectos', icon: <IconTrendingUp />, moduleId: null, models: ['servicio'] },
     { to: '/suscripciones', label: 'Suscripciones e ingresos', icon: <IconRefresh />, moduleId: null, models: ['plataforma'] },
+    { to: '/admin/users', label: 'Usuarios registrados', icon: <IconUsers />, moduleId: null, kovoOrgOnly: true },
     { to: '/ventas-cursos', label: 'Ventas de cursos', icon: <IconUsers />, moduleId: null, models: ['coaching'] },
     soonItem('llamadas-venta', <IconCalendar />, ['coaching']),
     { to: '/embudo-whatsapp', label: 'Ciclo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },
@@ -199,16 +205,14 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
     { to: '/settings', label: 'Empresa', icon: <IconSettings />, moduleId: null },
     { to: '/equipo-permisos', label: 'Equipo y permisos', icon: <IconUsers />, moduleId: null },
-  ];
-  const kovoItems: NavItem[] = [
-    { to: '/admin/users', label: 'Usuarios registrados', icon: <IconUsers />, moduleId: null },
-    { to: '/admin/dashboard-content', label: 'Contenido inicio', icon: <IconLayout />, moduleId: null },
+    { to: '/admin/dashboard-content', label: 'Contenido inicio', icon: <IconLayout />, moduleId: null, kovoOrgOnly: true },
   ];
 
   const visibleByAccess = (items: NavItem[]) =>
     items.filter(
       (it) =>
         (!it.founderOnly || canViewRegisteredUsers) &&
+        (!it.kovoOrgOnly || isKovoOrg) &&
         (!it.models || it.models.includes(businessModel)) &&
         (!it.variants || (businessModel === 'fisico' && it.variants.includes(physicalVariant))) &&
         (it.moduleId === null || canAccessModule(it.moduleId)),
@@ -500,12 +504,6 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         ) : null}
         {divider}
         {renderCollapsibleGroup('configuracion', 'Configuración', <IconSettings />, configuracionVisible)}
-        {canManageHomeContent ? (
-          <>
-            {divider}
-            {renderCollapsibleGroup('kovo', 'KOVO', <IconShield />, kovoItems, { adminBadge: true })}
-          </>
-        ) : null}
       </div>
     </aside>
   );
