@@ -68,13 +68,13 @@ function dailyTotals(funnels: Funnel[]) {
 }
 
 const CHANNELS: Array<{ id: string; title: string; icon: ReactNode; empty: string }> = [
-  { id: 'web', title: 'Sitio web', icon: <IconCart />, empty: 'Conecta Shopify y Meta Ads para ver anuncios y compras de tu tienda.' },
-  { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, empty: 'Conecta Meta Ads (anuncios a WhatsApp) y Pancake para medir mensajes y pedidos.' },
+  { id: 'web', title: 'Sitio web', icon: <IconCart />, empty: 'Conecta tu tienda y tu canal de marketing para ver este embudo.' },
+  { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, empty: 'Conecta tu tienda y tu canal de marketing para ver este embudo.' },
 ];
 
 const SHORTCUTS = [
   { to: '/embudos', title: 'Embudos de venta', text: 'Cada paso, de la visita a la entrega.', icon: <IconFunnel /> },
-  { to: '/meta-ads', title: 'Campañas Meta', text: 'Inversión y resultados por campaña.', icon: <IconMegaphone /> },
+  { to: '/meta-ads', title: 'Análisis de anuncios', text: 'Qué anuncio vende más y cuánto cuesta cada venta.', icon: <IconMegaphone /> },
   { to: '/analisis-producto', title: 'Análisis de productos', text: 'Qué producto deja más utilidad.', icon: <IconPackage /> },
   { to: '/gasto-publicitario', title: 'Gasto publicitario', text: 'Cuánto inviertes cada día.', icon: <IconTrendingUp /> },
 ];
@@ -149,8 +149,6 @@ export default function MarketingTableroPage() {
     return metricsOf(t)[metric];
   };
 
-  const src = data?.sources;
-  const missing = src ? [!src.meta.connected && 'Meta Ads', !src.shopify.connected && 'Shopify'].filter(Boolean) : [];
   const filterDefs: FilterDef[] = [
     { id: 'canal', label: 'Canal', options: CHANNELS.map((c) => ({ value: c.id, label: c.title })) },
     {
@@ -171,15 +169,6 @@ export default function MarketingTableroPage() {
         <ComparePicker range={range} value={compareMode} onChange={setCompareMode} modes={['previous', 'prev-month', 'none']} />
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <FilterMenu filters={filterDefs} value={filters} onChange={setFilters} />
-          {missing.length ? (
-            <Link
-              to="/integraciones"
-              title={`Falta conectar ${missing.join(' y ')}`}
-              style={{ ...toolbarBtn, background: ds.brand, borderColor: ds.brand, color: ds.textOnBrand, fontWeight: 600 }}
-            >
-              Conectar {missing.join(' y ')}
-            </Link>
-          ) : null}
           <button type="button" style={toolbarBtn} onClick={() => void load(true)} disabled={loading}>
             <IconRefresh />
             {loading ? 'Recargando…' : 'Recargar'}
@@ -296,7 +285,7 @@ export default function MarketingTableroPage() {
         </div>
 
         <div style={{ ...panel, flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Canales de venta</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Embudos de ventas</div>
           {CHANNELS.map((c) => {
             const list = (data?.funnels ?? []).filter((f) => f.channel === c.id && (!filters.tipo || f.kind === filters.tipo));
             const m = metricsOf(list.reduce((a, f) => add(a, funnelTotals(f, 'value')), ZERO));
@@ -323,7 +312,7 @@ export default function MarketingTableroPage() {
                 ) : (
                   <div style={{ ...small, lineHeight: 1.5 }}>{c.empty}</div>
                 )}
-                <div style={{ marginTop: 10, fontSize: 13, fontWeight: 600, color: ds.brand }}>{list.length ? 'Ver embudo →' : 'Ir a Integraciones →'}</div>
+                <div style={{ marginTop: 10, fontSize: 13, fontWeight: 600, color: ds.brand }}>{list.length ? 'Ver embudo →' : 'Conectar →'}</div>
               </Link>
             );
           })}
