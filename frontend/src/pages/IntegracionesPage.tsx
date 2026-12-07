@@ -63,7 +63,7 @@ const PROVIDERS: Provider[] = [
     id: 'whop',
     name: 'Whop',
     moduleId: '',
-    path: '/suscripciones',
+    path: '/conexion-whop',
     description: 'Las suscripciones y pagos de tu app o comunidad en Whop, en automático. Solo lectura.',
     bullets: ['Suscripciones y su estado', 'Ingreso mensual recurrente', 'Pagos fallidos y cancelaciones'],
     models: ['plataforma', 'coaching'],

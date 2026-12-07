@@ -161,7 +161,8 @@ async function loadSubscriptions(apiKey) {
 
   return {
     memberships,
-    payments: payments.slice(0, 50),
+    // Todos los pagos (sin nombre ni correo): el tablero calcula cobros y fallos por rango de fechas
+    payments: payments.map(({ name, email, ...p }) => p),
     summary: {
       total: memberships.length,
       active: count('active'),

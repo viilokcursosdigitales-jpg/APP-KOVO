@@ -33,6 +33,7 @@ const MarketingTableroPage = lazy(() => import('./pages/fisico/MarketingTableroP
 const LogisticaTableroPage = lazy(() => import('./pages/fisico/LogisticaTableroPage'));
 const LogisticaManualPage = lazy(() => import('./pages/fisico/LogisticaManualPage'));
 const SuscripcionesPage = lazy(() => import('./pages/plataforma/SuscripcionesPage'));
+const ConexionWhopPage = lazy(() => import('./pages/plataforma/ConexionWhopPage'));
 const LogisticaComplementarioPage = lazy(() => import('./pages/fisico/LogisticaComplementarioPage'));
 const PedidosPage = lazy(() => import('./pages/PedidosPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
@@ -171,6 +172,7 @@ export default function App() {
               <Route path="/logistica/tablero" element={<RouteErrorBoundary><LogisticaTableroPage /></RouteErrorBoundary>} />
               <Route path="/logistica/manual" element={<RouteErrorBoundary><LogisticaManualPage /></RouteErrorBoundary>} />
               <Route path="/suscripciones" element={<RouteErrorBoundary><SuscripcionesPage /></RouteErrorBoundary>} />
+              <Route path="/conexion-whop" element={<RouteErrorBoundary><ConexionWhopPage /></RouteErrorBoundary>} />
               <Route path="/logistica/complementario" element={<RouteErrorBoundary><LogisticaComplementarioPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/estado-resultados" element={<RouteErrorBoundary><EstadoResultadosPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/gastos-fijos" element={<RouteErrorBoundary><GastosFijosPage /></RouteErrorBoundary>} />
