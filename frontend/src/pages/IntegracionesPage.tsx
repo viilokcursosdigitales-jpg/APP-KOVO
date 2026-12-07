@@ -86,7 +86,7 @@ const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
   meta: { src: '/integraciones/meta-ads.jpg', alt: 'Meta Ads' },
   pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
   dropi: { src: '/integraciones/dropi.png', alt: 'Dropi' },
-  whop: { src: '/integraciones/whop.svg', alt: 'Whop' },
+  whop: { src: '/integraciones/whop.webp', alt: 'Whop' },
 };
 
 function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {

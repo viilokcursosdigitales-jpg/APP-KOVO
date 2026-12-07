@@ -84,7 +84,7 @@ export default function ConexionWhopPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 680 }}>
           {connected ? (
             <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-              <img src="/integraciones/whop.svg" alt="" width={44} height={44} style={{ borderRadius: 10 }} />
+              <img src="/integraciones/whop.webp" alt="" width={44} height={44} style={{ borderRadius: 10 }} />
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>{conn.account_title || 'Tu cuenta de Whop'}</div>
                 <div style={{ fontSize: 12, color: ds.textMuted, marginTop: 2 }}>
@@ -122,7 +122,7 @@ export default function ConexionWhopPage() {
           {needsKey ? (
             <div style={card}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                {!connected ? <img src="/integraciones/whop.svg" alt="" width={40} height={40} style={{ borderRadius: 9 }} /> : null}
+                {!connected ? <img src="/integraciones/whop.webp" alt="" width={40} height={40} style={{ borderRadius: 9 }} /> : null}
                 <div>
                   <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary }}>
                     {connected ? 'Pega la clave nueva' : 'Conecta tu cuenta de Whop'}
