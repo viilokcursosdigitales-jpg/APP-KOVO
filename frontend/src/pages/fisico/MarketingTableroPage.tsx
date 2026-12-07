@@ -69,7 +69,7 @@ function dailyTotals(funnels: Funnel[]) {
 
 const CHANNELS: Array<{ id: string; title: string; icon: ReactNode; empty: string }> = [
   { id: 'web', title: 'Sitio web', icon: <IconCart />, empty: 'Conecta tu tienda y tu canal de marketing para ver este embudo.' },
-  { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, empty: 'Conecta tu tienda y tu canal de marketing para ver este embudo.' },
+  { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, empty: 'Conecta tu WhatsApp API para medir los mensajes y pedidos de este embudo.' },
 ];
 
 const SHORTCUTS = [
