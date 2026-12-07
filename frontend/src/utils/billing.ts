@@ -35,7 +35,7 @@ export const PLAN_INCLUDES = [
   '1 plataforma logística',
   '1 BM de Facebook con cuentas publicitarias ilimitadas',
   'Usuarios ilimitados',
-  'Todos los módulos: pedidos, inventario, embudo, finanzas y publicidad',
+  'Todos los módulos: pedidos, inventario, ciclo de venta, finanzas y publicidad',
 ];
 
 /** Color de cada plazo (borde superior y selección, como en Pancake). */

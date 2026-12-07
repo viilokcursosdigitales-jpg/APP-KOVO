@@ -47,7 +47,7 @@ function metricsOf(t: Totals): Record<MetricId, number> {
   };
 }
 
-/** Totales por día (sumando los embudos), para el gráfico. */
+/** Totales por día (sumando los ciclos), para el gráfico. */
 function dailyTotals(funnels: Funnel[]) {
   const map = new Map<string, Totals>();
   for (const f of funnels) {
@@ -68,12 +68,12 @@ function dailyTotals(funnels: Funnel[]) {
 }
 
 const CHANNELS: Array<{ id: string; title: string; icon: ReactNode; empty: string }> = [
-  { id: 'web', title: 'Sitio web', icon: <IconCart />, empty: 'Conecta tu tienda y tu canal de marketing para ver este embudo.' },
-  { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, empty: 'Conecta tu WhatsApp API para medir los mensajes y pedidos de este embudo.' },
+  { id: 'web', title: 'Sitio web', icon: <IconCart />, empty: 'Conecta tu tienda y tu canal de marketing para ver este ciclo.' },
+  { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, empty: 'Conecta tu WhatsApp API para medir los mensajes y pedidos de este ciclo.' },
 ];
 
 const SHORTCUTS = [
-  { to: '/embudos', title: 'Embudos de venta', text: 'Cada paso, de la visita a la entrega.', icon: <IconFunnel /> },
+  { to: '/ciclo-venta', title: 'Ciclo de venta', text: 'Del anuncio a la entrega y la recompra.', icon: <IconFunnel /> },
   { to: '/meta-ads', title: 'Análisis de anuncios', text: 'Qué anuncio vende más y cuánto cuesta cada venta.', icon: <IconMegaphone /> },
   { to: '/analisis-producto', title: 'Análisis de productos', text: 'Qué producto deja más utilidad.', icon: <IconPackage /> },
   { to: '/gasto-publicitario', title: 'Gasto publicitario', text: 'Cuánto inviertes cada día.', icon: <IconTrendingUp /> },
@@ -226,7 +226,7 @@ export default function MarketingTableroPage() {
             onChange={setTab}
             tabs={[
               { id: 'resumen', label: 'Resumen' },
-              { id: 'canales', label: 'Embudos' },
+              { id: 'canales', label: 'Ciclos de venta' },
             ]}
           />
           {tab === 'resumen' ? (
@@ -239,7 +239,7 @@ export default function MarketingTableroPage() {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr>
-                    <th style={th}>Embudo</th>
+                    <th style={th}>Ciclo</th>
                     <th style={{ ...th, textAlign: 'right' }}>Inversión</th>
                     <th style={{ ...th, textAlign: 'right' }}>Pedidos</th>
                     <th style={{ ...th, textAlign: 'right' }}>Ventas</th>
@@ -255,7 +255,7 @@ export default function MarketingTableroPage() {
                         key={f.id}
                         onClick={() => navigate(`/embudos?embudo=${encodeURIComponent(f.id)}`)}
                         style={{ cursor: 'pointer' }}
-                        title="Abrir el embudo"
+                        title="Abrir el ciclo"
                       >
                         <td style={td}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -274,7 +274,7 @@ export default function MarketingTableroPage() {
                   {!funnels.length ? (
                     <tr>
                       <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={6}>
-                        {loading ? 'Cargando…' : 'Sin embudos con datos en este rango.'}
+                        {loading ? 'Cargando…' : 'Sin ciclos con datos en este rango.'}
                       </td>
                     </tr>
                   ) : null}
@@ -285,15 +285,14 @@ export default function MarketingTableroPage() {
         </div>
 
         <div style={{ ...panel, flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Embudos de ventas</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Ciclos de venta</div>
           {CHANNELS.map((c) => {
             const list = (data?.funnels ?? []).filter((f) => f.channel === c.id && (!filters.tipo || f.kind === filters.tipo));
             const m = metricsOf(list.reduce((a, f) => add(a, funnelTotals(f, 'value')), ZERO));
-            const first = list[0];
             return (
               <Link
                 key={c.id}
-                to={first ? `/embudos?embudo=${encodeURIComponent(first.id)}` : '/integraciones'}
+                to={`/ciclo-venta?canal=${c.id}`}
                 className="kv-hover-card"
                 style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 12, padding: '14px 16px', background: ds.bgCard }}
               >
@@ -312,7 +311,7 @@ export default function MarketingTableroPage() {
                 ) : (
                   <div style={{ ...small, lineHeight: 1.5 }}>{c.empty}</div>
                 )}
-                <div style={{ marginTop: 10, fontSize: 13, fontWeight: 600, color: ds.brand }}>{list.length ? 'Ver embudo →' : 'Conectar →'}</div>
+                <div style={{ marginTop: 10, fontSize: 13, fontWeight: 600, color: ds.brand }}>Ver ciclo de venta →</div>
               </Link>
             );
           })}

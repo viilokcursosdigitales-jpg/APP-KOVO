@@ -47,8 +47,8 @@ export const APP_MODULE_CATALOG: { id: AppModuleId; label: string; group: string
   { id: 'gasto_publicitario_por_mes', label: 'Gasto publicitario por mes', group: 'Marketing' },
   { id: 'gasto_publicitario_por_producto', label: 'Gasto publicitario por producto', group: 'Marketing' },
   { id: 'reporte_2_dropi', label: 'Reporte 2 Dropi', group: 'Logística' },
-  { id: 'embudo_whatsapp', label: 'Embudo WhatsApp (Pancake)', group: 'Marketing' },
-  { id: 'embudos_venta', label: 'Embudos de venta', group: 'Marketing' },
+  { id: 'embudo_whatsapp', label: 'Ciclo de venta WhatsApp (Pancake)', group: 'Marketing' },
+  { id: 'embudos_venta', label: 'Ciclos de venta', group: 'Marketing' },
 ];
 
 const PATH_TO_MODULE: Record<string, AppModuleId> = {
@@ -77,6 +77,7 @@ const PATH_TO_MODULE: Record<string, AppModuleId> = {
   '/embudo-whatsapp': 'embudo_whatsapp',
   '/conexion-pancake': 'embudo_whatsapp',
   '/embudos': 'embudos_venta',
+  '/ciclo-venta': 'embudos_venta',
   '/panel-ceo': 'dashboard',
   '/marketing/tablero': 'embudos_venta',
   '/logistica/tablero': 'reporte_2_dropi',

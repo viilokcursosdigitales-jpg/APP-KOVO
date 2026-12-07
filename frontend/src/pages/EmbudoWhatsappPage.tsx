@@ -202,12 +202,12 @@ export default function EmbudoWhatsappPage() {
   return (
     <>
       <PageHeader
-        title="Embudo WhatsApp"
+        title="Ciclo de venta WhatsApp"
         subtitle="De cada anuncio a la entrega: dónde se pierden los clientes (datos de Pancake)."
         right={periodSelect}
       />
 
-      {loading ? <div style={{ ...card, fontSize: 13, color: ds.textMuted }}>Cargando embudo…</div> : null}
+      {loading ? <div style={{ ...card, fontSize: 13, color: ds.textMuted }}>Cargando ciclo…</div> : null}
       {error ? <div style={{ ...card, color: ds.dangerText, fontSize: 13 }}>{error}</div> : null}
 
       {!loading && data && !data.connected ? (
@@ -220,7 +220,7 @@ export default function EmbudoWhatsappPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {!data.adsStatsOk ? (
             <div style={{ ...card, background: ds.warningBg, color: ds.warningText, fontSize: 12 }}>
-              No se pudieron leer las estadísticas de anuncios de Pancake ({data.adsStatsError}). El resto del embudo sí está actualizado.
+              No se pudieron leer las estadísticas de anuncios de Pancake ({data.adsStatsError}). El resto del ciclo sí está actualizado.
             </div>
           ) : null}
 
@@ -237,13 +237,13 @@ export default function EmbudoWhatsappPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
             <FunnelBars
-              title="Embudo completo"
+              title="Ciclo completo"
               subtitle="Todos los canales: anuncios → chats → pedidos (web y WhatsApp) → entrega."
               stages={data.funnel.stages}
               leak={data.funnel.leak}
             />
             <FunnelBars
-              title="Embudo WhatsApp desde anuncios"
+              title="Ciclo de venta WhatsApp desde anuncios"
               subtitle={`Conversaciones que llegaron de un anuncio y los pedidos ligados a ellas (por teléfono, ventana ${data.attributionDays} días).`}
               stages={data.whatsappFunnel.stages}
               leak={data.whatsappFunnel.leak}

@@ -140,13 +140,13 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/suscripciones', label: 'Suscripciones e ingresos', icon: <IconRefresh />, moduleId: null, models: ['plataforma'] },
     { to: '/ventas-cursos', label: 'Ventas de cursos', icon: <IconUsers />, moduleId: null, models: ['coaching'] },
     soonItem('llamadas-venta', <IconCalendar />, ['coaching']),
-    { to: '/embudo-whatsapp', label: 'Embudo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },
+    { to: '/embudo-whatsapp', label: 'Ciclo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },
   ];
-  // Productos físicos: un tablero por canal de venta; el detalle (campañas, embudos, productos) se abre desde ahí.
+  // Productos físicos: un tablero por canal de venta; el detalle (campañas, ciclos de venta, productos) se abre desde ahí.
   const marketing: NavItem[] = [
     { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: NO_FISICO },
-    { to: '/embudos', label: 'Embudos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: NO_FISICO },
+    { to: '/embudos', label: 'Ciclos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: NO_FISICO },
     soonItem('adquisicion', <IconTarget />, ['plataforma']),
     soonItem('lanzamientos', <IconTrendingUp />, ['coaching']),
   ];

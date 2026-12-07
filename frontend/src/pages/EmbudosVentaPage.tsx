@@ -43,7 +43,7 @@ type EmbudosResponse = {
 };
 type Group = { name: string; ids: string[] };
 
-/* ---------- Apariencia de cada embudo ---------- */
+/* ---------- Apariencia de cada ciclo ---------- */
 
 const LOOK: Record<string, { color: string; logo: string }> = {
   'meta-web': { color: '#0f9d8a', logo: 'M→S' },
@@ -112,7 +112,7 @@ function Delta({ cur, prev, inverse }: { cur: number | null; prev: number | null
   );
 }
 
-/* ---------- Totales comunes de un embudo ---------- */
+/* ---------- Totales comunes de un ciclo ---------- */
 
 function totals(f: Funnel) {
   const last = f.stages.length - 1;
@@ -149,7 +149,7 @@ export default function EmbudosVentaPage() {
       if (refresh) clearApiGetCache('/api/embudos');
       const r = await apiFetch(`/api/embudos?days=${days}${refresh ? '&refresh=1' : ''}`);
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'No se pudieron cargar los embudos');
+      if (!r.ok) throw new Error(j.error || 'No se pudieron cargar los ciclos de venta');
       setData(j as EmbudosResponse);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
@@ -204,7 +204,7 @@ export default function EmbudosVentaPage() {
   );
 
   let body: React.ReactNode;
-  if (!data && loading) body = <p className="note">Calculando los embudos con tus datos de Meta, Pancake y Shopify…</p>;
+  if (!data && loading) body = <p className="note">Calculando los ciclos con tus datos de Meta, Pancake y Shopify…</p>;
   else if (!data) body = <div className="panel">{error || 'Sin datos'}</div>;
   else if (funnelId) {
     const f = data.funnels.find((x) => x.id === funnelId);
@@ -212,7 +212,7 @@ export default function EmbudosVentaPage() {
       <FunnelView f={f} data={data} fmt={fmt} periodSel={periodSel} onBack={() => go({})} onSaved={reload} />
     ) : (
       <div className="panel">
-        Este embudo no tiene datos en el periodo. <button className="back" onClick={() => go({})}>← Volver</button>
+        Este ciclo no tiene datos en el periodo. <button className="back" onClick={() => go({})}>← Volver</button>
       </div>
     );
   } else if (compareIds) {
@@ -242,9 +242,9 @@ type Fmt = ReturnType<typeof useFormat>;
 function SourceWarnings({ data }: { data: EmbudosResponse }) {
   const s = data.sources;
   const msgs: string[] = [];
-  if (!s.meta.connected) msgs.push('Meta Ads no está conectado: los embudos de anuncios no tendrán impresiones, clics ni inversión.');
+  if (!s.meta.connected) msgs.push('Meta Ads no está conectado: los ciclos de anuncios no tendrán impresiones, clics ni inversión.');
   else if (!s.meta.ok) msgs.push(`Meta respondió con un error: ${s.meta.error || 'sin detalle'}.`);
-  if (!s.pancake.connected) msgs.push('Pancake no está conectado: no se ven los embudos de WhatsApp, Instagram y Messenger.');
+  if (!s.pancake.connected) msgs.push('Pancake no está conectado: no se ven los ciclos de WhatsApp, Instagram y Messenger.');
   if (!s.shopify.connected) msgs.push('Shopify no está conectado: no se ven las compras reales de la web.');
   else if (!s.shopify.ok) msgs.push(`Shopify respondió con un error: ${s.shopify.error || 'sin detalle'}.`);
   if (!msgs.length) return null;
@@ -347,9 +347,9 @@ function Board({
     <>
       <div className="top">
         <div>
-          <h1>Embudos de venta</h1>
+          <h1>Ciclos de venta</h1>
           <div className="note">
-            Elige un embudo para ver su tablero, o márcalo con el círculo para compararlo con otros. Del {fmt.date(data.range.since)} al {fmt.date(data.range.until)}.
+            Elige un ciclo para ver su tablero, o márcalo con el círculo para compararlo con otros. Del {fmt.date(data.range.since)} al {fmt.date(data.range.until)}.
             {data.sources.dropi?.connected
               ? ` Entregas completadas con Dropi: ${fmt.n(data.sources.dropi.matched)} pedidos ligados por teléfono.`
               : ' Conecta Dropi para saber qué pedidos se entregaron de verdad.'}
@@ -392,9 +392,9 @@ function Board({
       </div>
       {fs.length === 0 ? (
         <div className="panel">
-          <h2>Aún no hay embudos con datos en este periodo</h2>
+          <h2>Aún no hay ciclos con datos en este periodo</h2>
           <p className="note">
-            Los embudos se arman solos con lo que conectes: Meta Ads (anuncios), Pancake (WhatsApp, Instagram y Messenger) y Shopify (compras de la web).{' '}
+            Los ciclos se arman solos con lo que conectes: Meta Ads (anuncios), Pancake (WhatsApp, Instagram y Messenger) y Shopify (compras de la web).{' '}
             <Link to="/integraciones">Conectar en Integraciones</Link>
           </p>
         </div>
@@ -423,7 +423,7 @@ function Board({
       {sel.length > 0 && (
         <div className="bar">
           <span>
-            {sel.length} embudo{sel.length > 1 ? 's' : ''} seleccionado{sel.length > 1 ? 's' : ''}
+            {sel.length} ciclo{sel.length > 1 ? 's' : ''} seleccionado{sel.length > 1 ? 's' : ''}
           </span>
           <div className="row">
             <button className="btn" type="button" disabled={sel.length < 2} onClick={() => setDlg(true)}>
@@ -528,7 +528,7 @@ function CampaignFunnelSelect({ c, onSaved }: { c: { id: string; funnel: string;
   const value = c.funnel === c.auto ? 'auto' : c.funnel;
   return (
     <select
-      aria-label="Embudo de esta campaña"
+      aria-label="Ciclo de esta campaña"
       value={value}
       disabled={busy}
       onClick={(e) => e.stopPropagation()}
@@ -557,7 +557,7 @@ function UnassignedPanel({ data, fmt, onSaved }: { data: EmbudosResponse; fmt: F
   return (
     <div className="panel sec">
       <h2>
-        {list.length} campaña{list.length > 1 ? 's' : ''} de Meta no entra{list.length > 1 ? 'n' : ''} en ningún embudo
+        {list.length} campaña{list.length > 1 ? 's' : ''} de Meta no entra{list.length > 1 ? 'n' : ''} en ningún ciclo
       </h2>
       <div className="note" style={{ marginBottom: 8 }}>
         No miden conversaciones ni visitas (por ejemplo, alcance o reproducciones de video). Si alguna lleva a tu web o a WhatsApp, asígnala aquí.
@@ -568,7 +568,7 @@ function UnassignedPanel({ data, fmt, onSaved }: { data: EmbudosResponse; fmt: F
             <tr>
               <th>Campaña</th>
               <th>Inversión</th>
-              <th>Embudo</th>
+              <th>Ciclo</th>
             </tr>
           </thead>
           <tbody>
@@ -588,7 +588,7 @@ function UnassignedPanel({ data, fmt, onSaved }: { data: EmbudosResponse; fmt: F
   );
 }
 
-/* ---------- Un embudo ---------- */
+/* ---------- Un ciclo ---------- */
 
 function FunnelView({
   f,
@@ -654,7 +654,7 @@ function FunnelView({
   return (
     <>
       <button className="back" type="button" onClick={onBack}>
-        ← Embudos de venta
+        ← Ciclos de venta
       </button>
       <div className="top">
         <div>
@@ -677,7 +677,7 @@ function FunnelView({
       </div>
       <div className="two">
         <div className="panel">
-          <h2>Embudo completo</h2>
+          <h2>Ciclo completo</h2>
           <div className="note" style={{ marginBottom: 8 }}>
             Toca un paso para ver su evolución diaria. Ancho en escala logarítmica para que se vean todos los pasos.
           </div>
@@ -706,7 +706,7 @@ function FunnelView({
                 </div>
                 <div className="smeta">
                   {k === 0 ? (
-                    <span>Inicio del embudo</span>
+                    <span>Inicio del ciclo</span>
                   ) : (
                     <>
                       <span>{fmt.pct(s.value, prevV)} del paso anterior</span>
@@ -904,14 +904,14 @@ function CampaignTable({ f, fmt, onSaved }: { f: Funnel; fmt: Fmt; onSaved: () =
     ['ord', f.stages[f.orderIndex].label],
     ['del', f.stages[last].label],
     ['cpe', `Costo por ${f.stages[last].label.toLowerCase().replace(/s$/, '')}`],
-    ['', 'Embudo'],
+    ['', 'Ciclo'],
     ['', 'Va a'],
   ];
   return (
     <div className="panel sec">
       <h2>{best ? `${best.name} entrega más barato: ${fmt.money(best.cpe)} por pedido entregado` : 'Campañas de este embudo'}</h2>
       <div className="note" style={{ marginBottom: 8 }}>
-        Cada campaña con su embudo. Toca una columna para ordenar. Si una campaña está en el embudo equivocado, cámbiala en «Va a».
+        Cada campaña con su ciclo. Toca una columna para ordenar. Si una campaña está en el ciclo equivocado, cámbiala en «Va a».
       </div>
       <div className="scroll">
         <table>
@@ -998,7 +998,7 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
   if (fs.length < 2) {
     return (
       <div className="panel">
-        Elige al menos dos embudos con datos para comparar.{' '}
+        Elige al menos dos ciclos con datos para comparar.{' '}
         <button className="back" type="button" onClick={onBack}>
           ← Volver al tablero
         </button>
@@ -1048,7 +1048,7 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
   return (
     <>
       <button className="back" type="button" onClick={onBack}>
-        ← Embudos de venta
+        ← Ciclos de venta
       </button>
       <div className="top">
         <div>
@@ -1078,9 +1078,9 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
       </div>
       <div className="two">
         <div className="panel">
-          <h2>Embudo sumado del grupo</h2>
+          <h2>Ciclo sumado del grupo</h2>
           <div className="note" style={{ marginBottom: 8 }}>
-            Inicio = primera conversación, visita o compra de cada embudo.
+            Inicio = primera conversación, visita o compra de cada ciclo.
           </div>
           {stagesC.map(([nm, v], k) => (
             <div key={nm} className={`stage static ${k === 3 ? 'last' : ''}`}>
@@ -1097,7 +1097,7 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
           ))}
         </div>
         <div className="panel">
-          <h2>Conversión de cada paso por embudo</h2>
+          <h2>Conversión de cada paso por ciclo</h2>
           <div className="legend" style={{ margin: '6px 0 12px' }}>
             {T.map(({ f }) => (
               <span key={f.id}>
@@ -1131,12 +1131,12 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
         </div>
       </div>
       <div className="panel sec">
-        <h2>Detalle por embudo</h2>
+        <h2>Detalle por ciclo</h2>
         <div className="scroll">
           <table>
             <thead>
               <tr>
-                <th>Embudo</th>
+                <th>Ciclo</th>
                 <th>Inversión</th>
                 <th>Inicios</th>
                 <th>Pedidos</th>
@@ -1180,7 +1180,7 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
       </div>
       <div className="panel sec">
         <h2>Pedidos entregados por día</h2>
-        <div className="note">Una línea por embudo, con el mismo eje.</div>
+        <div className="note">Una línea por ciclo, con el mismo eje.</div>
         <div className="fig" ref={ref} style={{ minHeight: 280 }}>
           {W > 0 && H > 0 && (
             <svg>
@@ -1216,7 +1216,7 @@ function CompareView({ fs, fmt, periodSel, dates, onBack }: { fs: Funnel[]; fmt:
           Guardar este grupo
         </button>
         <button className="btn" type="button" onClick={onBack}>
-          Cambiar embudos
+          Cambiar ciclos
         </button>
       </div>
       <GroupDialog open={dlg} onClose={() => setDlg(false)} onSave={(name) => save([...groups, { name, ids: fs.map((f) => f.id) }])} />

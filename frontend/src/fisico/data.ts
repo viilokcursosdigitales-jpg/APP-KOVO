@@ -199,7 +199,7 @@ export async function loadLogisticsSummary(range: { since: string; until: string
   return j;
 }
 
-/* ---------- Embudos (Marketing) ---------- */
+/* ---------- Ciclos de venta (Marketing; la API sigue llamándose /api/embudos) ---------- */
 
 export type FunnelStage = { key: string; label: string; value: number | null; prev: number | null };
 export type Funnel = {
@@ -212,7 +212,18 @@ export type Funnel = {
   stages: FunnelStage[];
   spend: { cur: number; prev: number };
   revenue: { cur: number; prev: number };
-  post: { pedidos: number; sinConfirmar: number; cancelados: number; devueltos: number; enCamino: number; entregados: number };
+  post: {
+    pedidos: number;
+    sinConfirmar: number;
+    porDespachar?: number;
+    cancelados: number;
+    devueltos: number;
+    enCamino: number;
+    entregados: number;
+    /** Clientes distintos (por teléfono) y pedidos de clientes que ya habían comprado. */
+    clientes?: number;
+    recompras?: number;
+  };
   /** Por día del rango: inversión, ventas entregadas y valor de cada etapa. */
   daily?: Array<{ date: string; spend: number; revenue?: number; values: Array<number | null> }>;
 };
@@ -245,7 +256,7 @@ export async function loadEmbudosRange(r: { since: string; until: string; prevSi
 export async function loadEmbudos(days: number): Promise<EmbudosData> {
   const r = await apiFetch(`/api/embudos?days=${days}`);
   const j = (await r.json().catch(() => ({}))) as EmbudosData & { error?: string };
-  if (!r.ok) throw new Error(j.error || 'No se pudieron leer los embudos');
+  if (!r.ok) throw new Error(j.error || 'No se pudieron leer los ciclos de venta');
   return j;
 }
 

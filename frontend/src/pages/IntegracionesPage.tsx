@@ -48,8 +48,8 @@ const PROVIDERS: Provider[] = [
     name: 'Pancake',
     moduleId: 'embudo_whatsapp',
     path: '/conexion-pancake',
-    description: 'Chat de WhatsApp y Pancake POS para el embudo completo.',
-    bullets: ['Conversaciones desde anuncios', 'Pedidos y entregas', 'Embudo WhatsApp'],
+    description: 'Chat de WhatsApp y Pancake POS para el ciclo de venta completo.',
+    bullets: ['Conversaciones desde anuncios', 'Pedidos y entregas', 'Ciclo de venta WhatsApp'],
   },
   {
     id: 'dropi',

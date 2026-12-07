@@ -192,7 +192,7 @@ const INTEGRATIONS = [
 
 const MODULES = [
   { icon: <IconChartBar size={24} />, title: 'ROAS real por producto', desc: 'Cruza Meta con tus ventas por SKU y ve qué producto paga el anuncio y cuál solo gasta.' },
-  { icon: <IconFilter size={24} />, title: 'Embudo por red social', desc: 'Del anuncio a la conversación, al pedido y a la entrega, separado por WhatsApp, Instagram, Facebook y TikTok.' },
+  { icon: <IconFilter size={24} />, title: 'Ciclo de venta por red social', desc: 'Del anuncio a la conversación, al pedido, a la entrega y a la recompra, separado por WhatsApp, Instagram, Facebook y TikTok.' },
   { icon: <IconPackage size={24} />, title: 'Pedidos e inventario', desc: 'Todos tus pedidos y existencias en un solo lugar, sin saltar entre plataformas.' },
   { icon: <IconCoin size={24} />, title: 'Ganancia diaria', desc: '¿Hoy ganaste o perdiste? Ventas, gasto en anuncios y utilidad del día en segundos.' },
   { icon: <IconTruck size={24} />, title: 'Logística con Dropi', desc: 'Efectividad de entrega, devoluciones y estado de resultados sin hojas de cálculo.' },

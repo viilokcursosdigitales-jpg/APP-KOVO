@@ -154,7 +154,8 @@ function newFunnel(def, periods) {
     spend: { cur: 0, prev: 0 },
     revenue: { cur: 0, prev: 0 },
     orderValue: { cur: 0, prev: 0 },
-    post: { pedidos: 0, sinConfirmar: 0, porDespachar: 0, cancelados: 0, devueltos: 0, enCamino: 0, entregados: 0 },
+    post: { pedidos: 0, sinConfirmar: 0, porDespachar: 0, cancelados: 0, devueltos: 0, enCamino: 0, entregados: 0, clientes: 0, recompras: 0 },
+    customers: new Set(),
     dailyMap: dayIndex,
     daily: periods.dates.map((date) => ({ date, spend: 0, revenue: 0, values: new Array(n).fill(null) })),
     heat: Array.from({ length: 7 }, () => new Array(24).fill(0)),
@@ -489,6 +490,33 @@ function kovoFlags(estado) {
   };
 }
 
+/**
+ * Marca cada pedido con su cliente (teléfono) y si es una recompra: el mismo teléfono
+ * ya tenía un pedido al menos 2 días antes (Shopify, Pancake o Dropi, en el rango cargado).
+ * El margen de 2 días evita contar como recompra el mismo pedido copiado en dos fuentes.
+ */
+function markRepeatBuyers(shopifyOrders, pancakeOrders, dropiOrders) {
+  const first = new Map();
+  const seen = (phone, at) => {
+    const k = phoneKey(phone);
+    const t = new Date(at).getTime();
+    if (!k || !Number.isFinite(t)) return;
+    const f = first.get(k);
+    if (f == null || t < f) first.set(k, t);
+  };
+  for (const o of shopifyOrders) seen(o.phone, o.createdAt);
+  for (const o of pancakeOrders) seen(o.phone, o.created_at);
+  for (const d of dropiOrders || []) seen(d.customer_phone, d.order_created_at);
+  const mark = (o, phone, at) => {
+    const k = phoneKey(phone);
+    o._customer = k || null;
+    const f = k ? first.get(k) : null;
+    o._repeat = f != null && new Date(at).getTime() - f >= 2 * DAY_MS;
+  };
+  for (const o of shopifyOrders) mark(o, o.phone, o.createdAt);
+  for (const o of pancakeOrders) mark(o, o.phone, o.created_at);
+}
+
 /** Suma un pedido (con banderas ya resueltas en o._flags) a partir de la etapa `pedidos` (idx). */
 function addOrder(f, o, which, idx, tz, { createdAt, total }) {
   const fl = o._flags;
@@ -507,6 +535,13 @@ function addOrder(f, o, which, idx, tz, { createdAt, total }) {
   if (which === 'cur') {
     const p = f.post;
     p.pedidos += 1;
+    // Ciclo de venta: clientes distintos y pedidos de clientes que ya habían comprado antes
+    const ck = o._customer;
+    if (ck && !f.customers.has(ck)) {
+      f.customers.add(ck);
+      p.clientes += 1;
+    } else if (!ck) p.clientes += 1;
+    if (o._repeat) p.recompras += 1;
     if (fl.del) p.entregados += 1;
     else if (fl.ret) p.devueltos += 1;
     else if (fl.canc) p.cancelados += 1;
@@ -609,6 +644,7 @@ async function buildEmbudos({ pool, organizationId, days, timezone, meta, loadSh
   };
   for (const o of (shopify.orders || [])) resolveFlags(o, kovoFlags(o.estado), o.phone, o.createdAt);
   for (const o of (pancake.orders || [])) if (!o._flags) resolveFlags(o, pancakeFlags(o), o.phone, o.created_at);
+  markRepeatBuyers(shopify.orders || [], pancake.orders || [], dropi.orders);
 
   // Clasificación de campañas
   const campaignList = [...metaRes.campaigns.values()];
