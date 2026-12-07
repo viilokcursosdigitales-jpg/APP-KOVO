@@ -1277,6 +1277,12 @@ app.use(
   createDropiRouter({ pool, verifyToken, scopeToOrganization, requireRole }),
 );
 
+// Plataformas: Whop del cliente como fuente de suscripciones e ingresos.
+app.use(
+  '/api/whop-data',
+  require('./routes/whopData')({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
 app.use(
   '/api/fisico',

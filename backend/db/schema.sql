@@ -540,6 +540,20 @@ CREATE TABLE IF NOT EXISTS dropi_oauth_states (
   expires_at TIMESTAMPTZ NOT NULL
 );
 
+-- Whop como fuente de datos de la empresa (modelo Plataformas): su clave de API, cifrada
+CREATE TABLE IF NOT EXISTS whop_data_connections (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  api_key_enc TEXT NOT NULL,
+  account_id TEXT,
+  account_title TEXT,
+  connected_by INTEGER,
+  status VARCHAR(20) NOT NULL DEFAULT 'connected',
+  last_error TEXT,
+  last_sync_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS dropi_connections (
   organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
   client_id TEXT NOT NULL,

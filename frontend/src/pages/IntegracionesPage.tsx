@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../auth/api';
 import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
+import { normalizeBusinessModel, type BusinessModelId } from '../businessModels';
 import { IconPlus, IconRefresh } from '../design-system/icons';
 
 /**
@@ -11,7 +12,7 @@ import { IconPlus, IconRefresh } from '../design-system/icons';
  * se sigue creando y gestionando en su pantalla de siempre.
  */
 
-type ProviderId = 'shopify' | 'meta' | 'pancake' | 'dropi';
+type ProviderId = 'shopify' | 'meta' | 'pancake' | 'dropi' | 'whop';
 
 type Provider = {
   id: ProviderId;
@@ -21,6 +22,8 @@ type Provider = {
   path: string;
   description: string;
   bullets: string[];
+  /** Solo para estos modelos de negocio (vacío = todos). */
+  models?: BusinessModelId[];
 };
 
 const PROVIDERS: Provider[] = [
@@ -56,6 +59,15 @@ const PROVIDERS: Provider[] = [
     description: 'Tus pedidos de Dropi en el Reporte Dropi, sin exportar el Excel. Solo lectura.',
     bullets: ['Estados y efectividad', 'Transportadoras y ciudades', 'Ventas por producto'],
   },
+  {
+    id: 'whop',
+    name: 'Whop',
+    moduleId: '',
+    path: '/suscripciones',
+    description: 'Las suscripciones y pagos de tu app o comunidad en Whop, en automático. Solo lectura.',
+    bullets: ['Suscripciones y su estado', 'Ingreso mensual recurrente', 'Pagos fallidos y cancelaciones'],
+    models: ['plataforma', 'coaching'],
+  },
 ];
 
 type ConnectionCard = {
@@ -74,6 +86,7 @@ const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
   meta: { src: '/integraciones/meta-ads.jpg', alt: 'Meta Ads' },
   pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
   dropi: { src: '/integraciones/dropi.png', alt: 'Dropi' },
+  whop: { src: '/integraciones/whop.svg', alt: 'Whop' },
 };
 
 function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {
@@ -404,8 +417,29 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
     );
   }
 
+  if (allowed.has('whop')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/whop-data');
+        const r = await apiFetch('/api/whop-data/connection');
+        if (!r.ok) return;
+        const j = (await r.json()) as { connected?: boolean; status?: string; account_title?: string | null };
+        if (!j.connected) return;
+        const ok = j.status === 'connected';
+        out.push({
+          key: 'whop',
+          provider: 'whop',
+          title: j.account_title || 'Whop',
+          subtitle: 'Suscripciones e ingresos',
+          ok,
+          statusLabel: ok ? 'Conectado' : j.status === 'reauth' ? 'Volver a conectar' : 'Con error',
+        });
+      })().catch(() => undefined),
+    );
+  }
+
   await Promise.all(jobs);
-  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'dropi'];
+  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'dropi', 'whop'];
   out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
   return out;
 }
@@ -413,9 +447,16 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
 /* ---------- Página ---------- */
 
 export default function IntegracionesPage() {
-  const { canAccessModule } = useAuth();
+  const { canAccessModule, organization } = useAuth();
   const navigate = useNavigate();
-  const providers = useMemo(() => PROVIDERS.filter((p) => !p.moduleId || canAccessModule(p.moduleId)), [canAccessModule]);
+  const model = normalizeBusinessModel(organization?.business_model);
+  const providers = useMemo(
+    () =>
+      PROVIDERS.filter(
+        (p) => (!p.moduleId || canAccessModule(p.moduleId)) && (!p.models || p.models.includes(model)),
+      ),
+    [canAccessModule, model],
+  );
 
   const [cards, setCards] = useState<ConnectionCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -452,7 +493,7 @@ export default function IntegracionesPage() {
   };
 
   const counts = useMemo(() => {
-    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, dropi: 0 };
+    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, dropi: 0, whop: 0 };
     for (const card of cards) c[card.provider] += 1;
     return c;
   }, [cards]);
