@@ -134,7 +134,8 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const isDropshipping = businessModel === 'fisico' && physicalVariant === 'dropshipping';
 
   const group1: NavItem[] = [
-    { to: '/inicio', label: businessModel === 'fisico' ? 'Panel de resumen' : 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' },
+    // Productos físicos: sin pantalla de inicio; al abrir la app se entra al Tablero de marketing.
+    { to: '/inicio', label: 'Inicio', icon: <IconLayout />, moduleId: 'dashboard', models: NO_FISICO },
   ];
 
   const ventas: NavItem[] = [

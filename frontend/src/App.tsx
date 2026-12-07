@@ -2,6 +2,7 @@ import { Component, Suspense, lazy, type ErrorInfo, type ReactNode } from 'react
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminRoute } from './auth/AdminRoute';
 import { useAuth } from './auth/AuthContext';
+import { canAccessPath } from './appModules';
 import { normalizeBusinessModel } from './businessModels';
 import { ModuleGuard } from './auth/ModuleGuard';
 import { PrivateRoute } from './auth/PrivateRoute';
@@ -27,17 +28,13 @@ const EstadoResultadoMoticoPage = lazy(() => import('./pages/EstadoResultadoMoti
 const MetaAdsPage = lazy(() => import('./pages/MetaAdsPage'));
 const ConexionMetaPage = lazy(() => import('./pages/ConexionMetaPage'));
 const MoticoPage = lazy(() => import('./pages/MoticoPage'));
-const PanelCeoPage = lazy(() => import('./pages/fisico/PanelCeoPage'));
 
-/** Productos físicos: el inicio es el Panel de resumen (métricas del negocio). Otros modelos: la bienvenida. */
+/** Productos físicos: al abrir la app se entra al Tablero de marketing. Otros modelos: la bienvenida. */
 function InicioPorModelo() {
-  const { organization } = useAuth();
-  if (normalizeBusinessModel(organization?.business_model) === 'fisico') {
-    return (
-      <RouteErrorBoundary>
-        <PanelCeoPage />
-      </RouteErrorBoundary>
-    );
+  const { organization, moduleAccess } = useAuth();
+  // Sin acceso a Marketing se queda en la bienvenida (evita un bucle con el guardián de módulos).
+  if (normalizeBusinessModel(organization?.business_model) === 'fisico' && canAccessPath(moduleAccess, '/marketing/tablero')) {
+    return <Navigate to="/marketing/tablero" replace />;
   }
   return <InicioPage />;
 }
