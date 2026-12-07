@@ -145,7 +145,6 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('propuestas', <IconPencil />, ['servicio']),
     { to: '/cobros-proyectos', label: 'Cobros de proyectos', icon: <IconTrendingUp />, moduleId: null, models: ['servicio'] },
     { to: '/suscripciones', label: 'Suscripciones e ingresos', icon: <IconRefresh />, moduleId: null, models: ['plataforma'] },
-    { to: '/admin/users', label: 'Usuarios registrados', icon: <IconUsers />, moduleId: null, kovoOrgOnly: true },
     { to: '/ventas-cursos', label: 'Ventas de cursos', icon: <IconUsers />, moduleId: null, models: ['coaching'] },
     soonItem('llamadas-venta', <IconCalendar />, ['coaching']),
     { to: '/embudo-whatsapp', label: 'Ciclo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },

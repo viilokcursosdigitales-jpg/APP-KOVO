@@ -14,6 +14,8 @@ import {
 import { Doughnut, Line } from 'react-chartjs-2';
 import { Link } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../../auth/api';
+import { useAuth } from '../../auth/AuthContext';
+import { UsuariosActivosPanel } from './UsuariosActivosPanel';
 import { ComparePicker } from '../../components/ComparePicker';
 import { CurrencyPicker } from '../../components/CurrencyPicker';
 import { DateRangePicker } from '../../components/DateRangePicker';
@@ -307,6 +309,9 @@ const toolbarBtn: CSSProperties = {
 
 /** Suscripciones e ingresos (modelo Plataformas): tablero con lo que llega de Whop. En cero si aún no hay datos. */
 export default function SuscripcionesPage() {
+  const { user, organization } = useAuth();
+  const isKovoOrg =
+    String(user?.email || '').trim().toLowerCase() === 'cavimo25@gmail.com' && Number(organization?.id) === 14;
   const [conn, setConn] = useState<Connection | null>(null);
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -822,6 +827,8 @@ export default function SuscripcionesPage() {
           </table>
         </div>
       </div>
+
+      {isKovoOrg ? <UsuariosActivosPanel panel={panel} /> : null}
     </div>
   );
 }
