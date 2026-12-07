@@ -40,7 +40,7 @@ export function PublicPricing({ title = true }: { title?: boolean }) {
               letterSpacing: '-0.02em',
             }}
           >
-            Un precio por empresa. <span style={{ color: '#1d5bd8' }}>Sin sorpresas.</span>
+            Un precio por empresa. <span style={{ color: '#7322ec' }}>Sin sorpresas.</span>
           </h2>
           <p style={{ textAlign: 'center', margin: '0 auto 40px', fontSize: 16, color: '#5b6270', maxWidth: 600 }}>
             Elige cuánto tiempo quieres pagar por adelantado: entre más largo, más ahorras. El plan mensual empieza con 3
@@ -49,7 +49,7 @@ export function PublicPricing({ title = true }: { title?: boolean }) {
         </>
       ) : null}
 
-      <div style={{ background: '#fff', borderRadius: 22, padding: 'clamp(18px, 3vw, 30px)', boxShadow: '0 10px 40px rgba(29,91,216,0.08)' }}>
+      <div style={{ background: '#fff', borderRadius: 22, padding: 'clamp(18px, 3vw, 30px)', boxShadow: '0 10px 40px rgba(115,34,236,0.08)' }}>
         <PlanCards plans={DEFAULT_PLANS} selected={selected} onSelect={setSelected} showTrial />
 
         <div

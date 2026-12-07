@@ -13,8 +13,8 @@ import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } fr
 
 /** Marca Kovo en la web pública (igual que la página de inicio). */
 const K = {
-  blue: '#1d5bd8',
-  blueDark: '#0f3fa8',
+  blue: '#7322ec',
+  blueDark: '#5414b8',
   ink: '#1f2329',
   muted: '#5b6270',
   line: '#e3e8f2',
@@ -39,9 +39,9 @@ const CSS = `
     .ra-hero { grid-template-columns: 1fr; grid-template-areas: "head" "form" "extra"; }
   }
   @media (max-width: 600px) { .ra-bullets { display: none !important; } }
-  .ra-input:focus { outline: none; border-color: ${K.blue}; box-shadow: 0 0 0 3px rgba(29,91,216,0.15); }
+  .ra-input:focus { outline: none; border-color: ${K.blue}; box-shadow: 0 0 0 3px rgba(115,34,236,0.15); }
   .ra-cta { transition: transform .15s ease, box-shadow .15s ease; }
-  .ra-cta:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(29,91,216,0.35); }
+  .ra-cta:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(115,34,236,0.35); }
 `;
 
 function Spinner() {
@@ -85,7 +85,7 @@ const primaryCta: CSSProperties = {
   padding: '16px 18px',
   borderRadius: 14,
   border: 'none',
-  background: `linear-gradient(90deg, ${K.blue}, #3b7bff)`,
+  background: `linear-gradient(90deg, ${K.blue}, #a855f7)`,
   color: '#fff',
   fontWeight: 800,
   fontSize: 16,
@@ -94,7 +94,7 @@ const primaryCta: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   gap: 8,
-  boxShadow: '0 8px 20px rgba(29,91,216,0.28)',
+  boxShadow: '0 8px 20px rgba(115,34,236,0.28)',
   fontFamily: 'inherit',
 };
 const sectionTitle: CSSProperties = {
@@ -387,7 +387,7 @@ export default function AuthLandingPage() {
       {/* —— Hero + formulario —— */}
       <section
         style={{
-          background: 'linear-gradient(120deg, #e3fbf3 0%, #e8f2ff 55%, #f4f8ff 100%)',
+          background: 'linear-gradient(120deg, #e3fbf3 0%, #f1ebff 55%, #f8f5ff 100%)',
           padding: 'clamp(28px, 5vw, 64px) 20px clamp(40px, 6vw, 72px)',
         }}
       >
@@ -413,7 +413,7 @@ export default function AuthLandingPage() {
               {isRegister ? (
                 <>
                   Descubre qué anuncio{' '}
-                  <span style={{ background: 'linear-gradient(90deg, #12a150, #1d5bd8)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+                  <span style={{ background: 'linear-gradient(90deg, #12a150, #7322ec)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
                     te deja dinero
                   </span>{' '}
                   y cuál te lo quita
@@ -454,7 +454,7 @@ export default function AuthLandingPage() {
                 background: '#fff',
                 borderRadius: 24,
                 padding: 'clamp(22px, 3vw, 32px)',
-                boxShadow: '0 24px 60px rgba(29,91,216,0.16)',
+                boxShadow: '0 24px 60px rgba(115,34,236,0.16)',
                 border: '1px solid #eef0f3',
               }}
             >
@@ -578,7 +578,7 @@ export default function AuthLandingPage() {
                     {twoFactorChallenge ? 'Verificación en dos pasos' : 'Inicia sesión'}
                   </h2>
                   {registered && (
-                    <div style={alertBox('#e8f0fe', K.blueDark)}>
+                    <div style={alertBox('#f1e9ff', K.blueDark)}>
                       Cuenta creada. Entra con tu correo y contraseña y activa tus 3 días gratis (se pide tarjeta; no se cobra hasta el día 4).
                     </div>
                   )}
@@ -777,7 +777,7 @@ export default function AuthLandingPage() {
                 background: 'rgba(255,255,255,0.7)',
                 borderRadius: 22,
                 padding: '20px 14px 16px',
-                border: '1px solid rgba(29,91,216,0.1)',
+                border: '1px solid rgba(115,34,236,0.1)',
               }}
             >
               <div style={{ fontSize: 13, fontWeight: 800, color: K.blue, letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 14 }}>
@@ -809,7 +809,7 @@ export default function AuthLandingPage() {
           </section>
 
           {/* —— Cómo pagas —— */}
-          <section style={{ padding: 'clamp(56px, 8vw, 90px) 20px', background: '#f5f8ff' }}>
+          <section style={{ padding: 'clamp(56px, 8vw, 90px) 20px', background: '#f9f6ff' }}>
             <div style={{ maxWidth: 1100, margin: '0 auto' }}>
               <div style={eyebrow}>Sin letra pequeña</div>
               <h2 style={sectionTitle}>¿Cómo pagas?</h2>
@@ -819,7 +819,7 @@ export default function AuthLandingPage() {
           </section>
 
           {/* —— Precios —— */}
-          <section style={{ background: 'linear-gradient(180deg, #eef4ff 0%, #f7faff 100%)', padding: 'clamp(56px, 8vw, 90px) 20px' }}>
+          <section style={{ background: 'linear-gradient(180deg, #f4eeff 0%, #faf8ff 100%)', padding: 'clamp(56px, 8vw, 90px) 20px' }}>
             <div style={eyebrow}>Precios</div>
             <PublicPricing />
           </section>
@@ -833,7 +833,7 @@ export default function AuthLandingPage() {
                 textAlign: 'center',
                 padding: '32px 28px',
                 borderRadius: 24,
-                background: 'linear-gradient(135deg, #1d5bd8, #3b7bff)',
+                background: 'linear-gradient(135deg, #7322ec, #a855f7)',
                 color: '#fff',
               }}
             >

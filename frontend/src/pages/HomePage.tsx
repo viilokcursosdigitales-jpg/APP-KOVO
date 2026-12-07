@@ -4,7 +4,6 @@ import {
   IconArrowRight,
   IconBrandFacebook,
   IconBrandInstagram,
-  IconBrandTiktok,
   IconBrandWhatsapp,
   IconCalculator,
   IconChartBar,
@@ -17,7 +16,7 @@ import {
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicPricing } from '../components/PublicPricing';
 
-const BLUE = '#1d5bd8';
+const BLUE = '#7322ec';
 const INK = '#1f2329';
 const MUTED = '#5b6270';
 
@@ -58,8 +57,8 @@ const BRANDS: Brand[] = [
   { key: 'whatsapp', name: 'WhatsApp', node: <IconBrandWhatsapp size={34} color="#25d366" stroke={1.8} /> },
   { key: 'instagram', name: 'Instagram', node: <IconBrandInstagram size={34} color="#e1306c" stroke={1.8} /> },
   { key: 'facebook', name: 'Facebook', node: <IconBrandFacebook size={34} color="#1877f2" stroke={1.8} /> },
-  { key: 'tiktok', name: 'TikTok', node: <IconBrandTiktok size={34} color="#111" stroke={1.8} /> },
-  { key: 'dropi', name: 'Dropi', node: <IconTruck size={32} color="#f97316" stroke={1.8} /> },
+  { key: 'tiktok', name: 'TikTok', node: imgLogo('/integraciones/tiktok.png', 'TikTok') },
+  { key: 'dropi', name: 'Dropi', node: imgLogo('/integraciones/dropi.png', 'Dropi') },
 ];
 
 function Orbit() {
@@ -83,7 +82,7 @@ function Orbit() {
               height: `${r * 100}%`,
               transform: 'translate(-50%, -50%)',
               borderRadius: '50%',
-              border: '1.5px solid rgba(29,91,216,0.16)',
+              border: '1.5px solid rgba(115,34,236,0.16)',
               background: r === rings[0] ? 'rgba(255,255,255,0.7)' : 'transparent',
             }}
           />
@@ -98,7 +97,7 @@ function Orbit() {
             aspectRatio: '1 / 1',
             borderRadius: '50%',
             background: '#fff',
-            boxShadow: '0 12px 34px rgba(29,91,216,0.22)',
+            boxShadow: '0 12px 34px rgba(115,34,236,0.22)',
             display: 'grid',
             placeItems: 'center',
           }}
@@ -262,7 +261,7 @@ const ctaPrimary: CSSProperties = {
   fontWeight: 700,
   fontSize: 17,
   textDecoration: 'none',
-  boxShadow: '0 10px 26px rgba(29,91,216,0.32)',
+  boxShadow: '0 10px 26px rgba(115,34,236,0.32)',
 };
 const ctaArrow: CSSProperties = {
   width: 34,
@@ -297,7 +296,7 @@ export default function HomePage() {
       <section
         id="producto"
         style={{
-          background: 'linear-gradient(120deg, #e3fbf3 0%, #e8f2ff 55%, #f4f8ff 100%)',
+          background: 'linear-gradient(120deg, #e3fbf3 0%, #f1ebff 55%, #f8f5ff 100%)',
           padding: 'clamp(40px, 7vw, 84px) 24px clamp(48px, 7vw, 90px)',
           scrollMarginTop: 70,
         }}
@@ -330,7 +329,7 @@ export default function HomePage() {
                 letterSpacing: '-0.03em',
               }}
             >
-              <span style={{ background: 'linear-gradient(90deg, #1d5bd8, #3b8bff)', WebkitBackgroundClip: 'text', color: 'transparent' }}>
+              <span style={{ background: 'linear-gradient(90deg, #7322ec, #a855f7)', WebkitBackgroundClip: 'text', color: 'transparent' }}>
                 Del anuncio a la entrega,
               </span>
               <br />
@@ -381,7 +380,7 @@ export default function HomePage() {
       </section>
 
       {/* Integraciones */}
-      <section id="integraciones" style={{ ...section('#f5f8ff'), scrollMarginTop: 70 }}>
+      <section id="integraciones" style={{ ...section('#f9f6ff'), scrollMarginTop: 70 }}>
         <div style={wrap}>
           <div style={eyebrow}>Integraciones</div>
           <h2 style={h2}>Conecta las plataformas que ya usas</h2>
@@ -427,7 +426,7 @@ export default function HomePage() {
                     width: 48,
                     height: 48,
                     borderRadius: 14,
-                    background: '#e8f0fe',
+                    background: '#f1e9ff',
                     color: BLUE,
                     display: 'grid',
                     placeItems: 'center',
@@ -445,7 +444,7 @@ export default function HomePage() {
       </section>
 
       {/* Precios */}
-      <section id="precios" style={{ ...section('linear-gradient(180deg, #eef4ff 0%, #f7faff 100%)'), scrollMarginTop: 70 }}>
+      <section id="precios" style={{ ...section('linear-gradient(180deg, #f4eeff 0%, #faf8ff 100%)'), scrollMarginTop: 70 }}>
         <div style={eyebrow}>Precios</div>
         <PublicPricing />
       </section>

@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import {
   IconBrandFacebook,
   IconBrandInstagram,
-  IconBrandTiktok,
   IconBrandWhatsapp,
   IconCash,
   IconCreditCard,
@@ -16,7 +15,7 @@ import {
   IconChartPie,
 } from '@tabler/icons-react';
 
-const BLUE = '#1d5bd8';
+const BLUE = '#7322ec';
 const INK = '#1f2329';
 const MUTED = '#5b6270';
 
@@ -24,7 +23,7 @@ const CSS = `
   @keyframes kvMarquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
   @keyframes kvTravel { 0% { left: 0%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
   @keyframes kvPop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
-  @keyframes kvGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(29,91,216,.35); } 50% { box-shadow: 0 0 0 10px rgba(29,91,216,0); } }
+  @keyframes kvGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(115,34,236,.35); } 50% { box-shadow: 0 0 0 10px rgba(115,34,236,0); } }
   .kv-marquee-track { display: flex; gap: 18px; width: max-content; animation: kvMarquee 26s linear infinite; }
   .kv-marquee:hover .kv-marquee-track { animation-play-state: paused; }
   .kv-flow-step { animation: kvPop 4s ease-in-out infinite; }
@@ -58,8 +57,8 @@ const LOGOS: Logo[] = [
   { name: 'WhatsApp', node: <IconBrandWhatsapp size={30} color="#25d366" stroke={1.8} /> },
   { name: 'Instagram', node: <IconBrandInstagram size={30} color="#e1306c" stroke={1.8} /> },
   { name: 'Facebook', node: <IconBrandFacebook size={30} color="#1877f2" stroke={1.8} /> },
-  { name: 'TikTok', node: <IconBrandTiktok size={30} color="#111" stroke={1.8} /> },
-  { name: 'Dropi', node: <IconTruckDelivery size={30} color="#f97316" stroke={1.8} /> },
+  { name: 'TikTok', node: img('/integraciones/tiktok.png', 'TikTok') },
+  { name: 'Dropi', node: img('/integraciones/dropi.png', 'Dropi') },
 ];
 
 /** Cinta de logos que se mueve sola: las plataformas que Kovo conecta. */
@@ -156,7 +155,7 @@ const STEPS = [
     icon: <IconPlugConnected size={30} />,
     title: 'Conectas tus cuentas',
     text: 'Unes tu tienda Shopify, tus anuncios de Facebook e Instagram y tus chats de Pancake. Son unos clics y no tienes que saber de tecnología.',
-    color: '#1d5bd8',
+    color: '#7322ec',
   },
   {
     n: 2,
@@ -223,7 +222,7 @@ export function ExplainSimple() {
 
 const PAY = [
   { when: 'Hoy', amount: '0 USD', text: 'Creas tu cuenta y pones tu tarjeta. No se cobra nada.', color: '#12a150' },
-  { when: 'Días 1 a 3', amount: 'Gratis', text: 'Usas Kovo completo. Si no te sirve, cancelas y no pagas.', color: '#1d5bd8' },
+  { when: 'Días 1 a 3', amount: 'Gratis', text: 'Usas Kovo completo. Si no te sirve, cancelas y no pagas.', color: '#7322ec' },
   { when: 'Día 4', amount: '20 USD', text: 'Empieza tu plan mensual por empresa. Se renueva cada mes.', color: '#7c3aed' },
   { when: 'Cuando quieras', amount: 'Desde 15 USD/mes', text: 'Pasa a 3, 6 o 12 meses y ahorra hasta 3 meses.', color: '#f59e0b' },
 ];
