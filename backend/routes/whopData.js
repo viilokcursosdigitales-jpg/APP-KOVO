@@ -9,6 +9,7 @@
  *   POST   /api/whop-data/connection     → { api_key } guarda la clave (owner/admin) tras comprobarla
  *   DELETE /api/whop-data/connection     → desconecta (owner/admin)
  *   GET    /api/whop-data/subscriptions  → suscripciones, estado y resumen (?refresh=1 sin caché)
+ *   GET    /api/whop-data/fx?from=USD&to=COP → tasa de cambio del día (para ver el tablero en tu moneda)
  */
 
 const express = require('express');
@@ -184,6 +185,27 @@ async function loadSubscriptions(apiKey) {
 /**
  * @param {{ pool: import('pg').Pool, verifyToken: Function, scopeToOrganization: Function, requireRole: Function }} deps
  */
+/* ---------- Tasa de cambio (open.er-api.com, gratis y sin clave; se guarda 6 h) ---------- */
+
+const FX_TTL_MS = 6 * 60 * 60 * 1000;
+const fxCache = new Map(); // base -> { at, rates, updated }
+
+async function fxRates(base) {
+  const hit = fxCache.get(base);
+  if (hit && Date.now() - hit.at < FX_TTL_MS) return hit;
+  const r = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(base)}`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || j.result !== 'success' || !j.rates) {
+    if (hit) return hit; // mejor una tasa de unas horas que ninguna
+    throw new Error('No se pudo leer la tasa de cambio.');
+  }
+  const out = { at: Date.now(), rates: j.rates, updated: j.time_last_update_utc || null };
+  fxCache.set(base, out);
+  return out;
+}
+
 module.exports = function createWhopDataRouter({ pool, verifyToken, scopeToOrganization, requireRole }) {
   const router = express.Router();
   router.use(verifyToken, scopeToOrganization);
@@ -282,6 +304,21 @@ module.exports = function createWhopDataRouter({ pool, verifyToken, scopeToOrgan
     } catch (e) {
       console.error('[whop-data] subscriptions', e.message);
       res.status(500).json({ error: 'No se pudieron leer las suscripciones de Whop' });
+    }
+  });
+
+  router.get('/fx', async (req, res) => {
+    const from = String(req.query.from || 'USD').toUpperCase();
+    const to = String(req.query.to || 'USD').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return res.status(400).json({ error: 'Moneda no válida.' });
+    if (from === to) return res.json({ from, to, rate: 1, updated: null });
+    try {
+      const fx = await fxRates(from);
+      const rate = Number(fx.rates[to]);
+      if (!Number.isFinite(rate) || rate <= 0) return res.status(404).json({ error: `No hay tasa de ${from} a ${to}.` });
+      res.json({ from, to, rate, updated: fx.updated });
+    } catch (e) {
+      res.status(502).json({ error: e.message });
     }
   });
 

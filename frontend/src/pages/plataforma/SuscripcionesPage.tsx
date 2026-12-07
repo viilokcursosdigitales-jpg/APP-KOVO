@@ -15,13 +15,14 @@ import { Doughnut, Line } from 'react-chartjs-2';
 import { Link } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../../auth/api';
 import { ComparePicker } from '../../components/ComparePicker';
+import { CurrencyPicker } from '../../components/CurrencyPicker';
 import { DateRangePicker } from '../../components/DateRangePicker';
 import { FilterMenu, type FilterDef } from '../../components/FilterMenu';
 import { ds } from '../../design-system/ds';
 import { IconRefresh, IconTrendingUp, IconUsers } from '../../design-system/icons';
 import { inputSt, td, th } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
-import { getOrgLocale } from '../../utils/orgCurrency';
+import { CURRENCY_NAMES, getOrgCurrency, getOrgLocale } from '../../utils/orgCurrency';
 import {
   addDays,
   compareRange,
@@ -108,6 +109,9 @@ function periodLabel(days: number | null) {
 }
 
 const moneyFormats = new Map<string, Intl.NumberFormat>();
+/** Monedas que se leen sin centavos. */
+const NO_DECIMALS = ['COP', 'CLP', 'PYG', 'ARS', 'CRC', 'VES', 'JPY'];
+const CURRENCY_KEY = 'kovo-subs-currency';
 
 /** Importe con su moneda (los formatos se guardan para no crearlos en cada fila). */
 function money(v: number | null | undefined, currency = 'USD', compact = false) {
@@ -115,7 +119,11 @@ function money(v: number | null | undefined, currency = 'USD', compact = false) 
   const key = `${currency}|${compact}`;
   let f = moneyFormats.get(key);
   if (!f) {
-    const extra: Intl.NumberFormatOptions = compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 };
+    const extra: Intl.NumberFormatOptions = compact
+      ? { notation: 'compact', maximumFractionDigits: 1 }
+      : NO_DECIMALS.includes(currency)
+        ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
+        : { maximumFractionDigits: 2 };
     try {
       f = new Intl.NumberFormat(getOrgLocale(), { style: 'currency', currency, ...extra });
     } catch {
@@ -157,7 +165,7 @@ const METRICS: Array<{ id: MetricId; label: string; money?: boolean; inverse?: b
 ];
 
 function totals(memberships: Membership[], payments: Payment[], r: Range): Record<MetricId, number> & { fallidoImporte: number } {
-  const paid = payments.filter((x) => x.status === 'paid' && inRange(x.created_at, r));
+  const paid = payments.filter((x) => x.status === 'paid' && (x.amount || 0) > 0 && inRange(x.created_at, r));
   const failed = payments.filter((x) => x.status === 'failed' && inRange(x.created_at, r));
   const cobrado = round2(paid.reduce((s, x) => s + (x.amount || 0), 0));
   return {
@@ -344,6 +352,41 @@ export default function SuscripcionesPage() {
   const memberships = useMemo(() => data?.memberships ?? [], [data]);
   const payments = useMemo(() => data?.payments ?? [], [data]);
   const cur = data?.summary.currency || 'USD';
+
+  // Moneda en que se ven las cifras (Whop cobra en USD; se convierte con la tasa del día).
+  const [currency, setCurrencyState] = useState(() => localStorage.getItem(CURRENCY_KEY) || getOrgCurrency());
+  const setCurrency = (c: string) => {
+    localStorage.setItem(CURRENCY_KEY, c);
+    setCurrencyState(c);
+  };
+  const [fx, setFx] = useState<{ key: string; rate: number; updated: string | null } | null>(null);
+  const [fxError, setFxError] = useState<string | null>(null);
+  useEffect(() => {
+    if (currency === cur) return undefined;
+    let alive = true;
+    apiFetch(`/api/whop-data/fx?from=${cur}&to=${currency}`)
+      .then(async (r) => {
+        const j = (await r.json().catch(() => ({}))) as { rate?: number; updated?: string | null; error?: string };
+        if (!alive) return;
+        if (!r.ok || !j.rate) throw new Error(j.error || 'No se pudo leer la tasa de cambio.');
+        setFx({ key: `${cur}>${currency}`, rate: j.rate, updated: j.updated ?? null });
+        setFxError(null);
+      })
+      .catch((e: Error) => alive && setFxError(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [cur, currency]);
+  const rate = currency === cur ? 1 : fx?.key === `${cur}>${currency}` ? fx.rate : null;
+  // Si aún no hay tasa (o falló), se enseña en la moneda original.
+  const shownCur = rate == null ? cur : currency;
+  const k = rate ?? 1;
+  const cash = (v: number | null | undefined, compact = false) => money(v == null ? v : v * k, shownCur, compact);
+  const cashFrom = (v: number | null, from: string) => (from === cur ? cash(v) : money(v, from));
+  const currencyOptions = [...new Set([getOrgCurrency(), cur, 'USD'])].map((code) => ({
+    code,
+    label: CURRENCY_NAMES[code] || code,
+  }));
   const cmp = useMemo(() => compareRange(range, compareMode), [range, compareMode]);
   const comparing = cmp != null;
 
@@ -385,8 +428,8 @@ export default function SuscripcionesPage() {
       if (x.status !== 'paid' || dayOf(x.created_at) !== todayKey) continue;
       h[new Date(x.created_at as string).getHours()] += x.amount || 0;
     }
-    return h.map(round2);
-  }, [subsPayments, todayKey]);
+    return h.map((v) => round2(v * k));
+  }, [subsPayments, todayKey, k]);
 
   // Suscripciones vigentes en algún momento del rango (tabla y gráfico de estados)
   const inPeriod = useMemo(
@@ -413,7 +456,10 @@ export default function SuscripcionesPage() {
   const lineData: ChartData<'line'> = useMemo(() => {
     const cb = buckets(range);
     const pb = cmp ? buckets(cmp) : [];
-    const valueOf = (r: Range) => totals(subs, subsPayments, r)[metric];
+    const valueOf = (r: Range) => {
+      const v = totals(subs, subsPayments, r)[metric];
+      return METRICS.find((m) => m.id === metric)?.money ? round2(v * k) : v;
+    };
     const datasets: ChartData<'line'>['datasets'] = [
       {
         label: 'Rango elegido',
@@ -440,9 +486,9 @@ export default function SuscripcionesPage() {
       });
     }
     return { labels: cb.map((b) => b.label), datasets };
-  }, [range, cmp, subs, subsPayments, metric, brand, muted]);
+  }, [range, cmp, subs, subsPayments, metric, brand, muted, k]);
 
-  const axisFmt = (v: number | string) => (metricDef.money ? money(Number(v), cur, true) : Number(v).toLocaleString(getOrgLocale()));
+  const axisFmt = (v: number | string) => (metricDef.money ? money(Number(v), shownCur, true) : Number(v).toLocaleString(getOrgLocale()));
   const lineOptions: ChartOptions<'line'> = {
     responsive: true,
     maintainAspectRatio: false,
@@ -451,7 +497,7 @@ export default function SuscripcionesPage() {
       legend: { display: false },
       tooltip: {
         callbacks: {
-          label: (c) => `${c.dataset.label}: ${metricDef.money ? money(c.parsed.y, cur) : c.parsed.y}`,
+          label: (c) => `${c.dataset.label}: ${metricDef.money ? money(c.parsed.y, shownCur) : c.parsed.y}`,
         },
       },
     },
@@ -474,10 +520,10 @@ export default function SuscripcionesPage() {
   const hourOptions: ChartOptions<'line'> = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => money(c.parsed.y, cur) } } },
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => money(c.parsed.y, shownCur) } } },
     scales: {
       x: { grid: { display: false }, ticks: { color: muted, maxRotation: 0, callback: (_v, i) => (i % 2 === 0 ? `${i}h` : '') } },
-      y: { beginAtZero: true, suggestedMax: 10, grid: { color: grid }, ticks: { color: muted, maxTicksLimit: 4, callback: (v) => money(Number(v), cur, true) } },
+      y: { beginAtZero: true, suggestedMax: 10, grid: { color: grid }, ticks: { color: muted, maxTicksLimit: 4, callback: (v) => money(Number(v), shownCur, true) } },
     },
   };
 
@@ -519,6 +565,27 @@ export default function SuscripcionesPage() {
         <ComparePicker range={range} value={compareMode} onChange={setCompareMode} />
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <FilterMenu filters={filterDefs} value={filters} onChange={setFilters} />
+          <CurrencyPicker
+            value={currency}
+            options={currencyOptions}
+            onChange={setCurrency}
+            note={
+              currency === cur ? (
+                `Las cifras se ven tal cual las cobra Whop (${cur}).`
+              ) : fxError ? (
+                `${fxError} Se muestran en ${cur}.`
+              ) : rate ? (
+                <>
+                  1 {cur} = {rate.toLocaleString(getOrgLocale(), { maximumFractionDigits: 2 })} {currency}, tasa del día.{' '}
+                  <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer" style={{ color: ds.textMuted }}>
+                    Tasas de ExchangeRate-API
+                  </a>
+                </>
+              ) : (
+                'Leyendo la tasa de cambio…'
+              )
+            }
+          />
           {notConnected ? (
             <Link
               to="/conexion-whop"
@@ -552,7 +619,7 @@ export default function SuscripcionesPage() {
           }
           title="Total cobrado"
           cols={[
-            { label: 'Importe total', value: money(now.cobrado, cur), color: ds.successText, delta: <Delta cur={now.cobrado} prev={before?.cobrado} compare={comparing} /> },
+            { label: 'Importe total', value: cash(now.cobrado,), color: ds.successText, delta: <Delta cur={now.cobrado} prev={before?.cobrado} compare={comparing} /> },
             { label: 'Pagos', value: now.pagos, delta: <Delta cur={now.pagos} prev={before?.pagos} compare={comparing} /> },
           ]}
         />
@@ -560,7 +627,7 @@ export default function SuscripcionesPage() {
           icon={<IconDot bg="#f59e0b">!</IconDot>}
           title="Pagos fallidos"
           cols={[
-            { label: 'Importe total', value: money(now.fallidoImporte, cur), color: '#d97706', delta: <Delta cur={now.fallidoImporte} prev={before?.fallidoImporte} compare={comparing} inverse /> },
+            { label: 'Importe total', value: cash(now.fallidoImporte,), color: '#d97706', delta: <Delta cur={now.fallidoImporte} prev={before?.fallidoImporte} compare={comparing} inverse /> },
             { label: 'Cantidad', value: now.fallidos, delta: <Delta cur={now.fallidos} prev={before?.fallidos} compare={comparing} inverse /> },
           ]}
         />
@@ -573,7 +640,7 @@ export default function SuscripcionesPage() {
           title="Suscripciones activas"
           right={count('active')}
           cols={[
-            { label: 'Ingreso mensual recurrente', value: money(mrr, cur) },
+            { label: 'Ingreso mensual recurrente', value: cash(mrr,) },
             { label: 'En prueba · Pago fallido', value: `${count('trialing')} · ${count('past_due')}` },
           ]}
         />
@@ -616,7 +683,7 @@ export default function SuscripcionesPage() {
                     >
                       <div style={{ ...small, color: active ? ds.brand : ds.textSecondary, whiteSpace: 'nowrap' }}>{m.label}</div>
                       <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary, marginTop: 6 }}>
-                        {m.money ? money(now[m.id], cur) : now[m.id]}
+                        {m.money ? cash(now[m.id],) : now[m.id]}
                       </div>
                       <Delta cur={now[m.id]} prev={before?.[m.id]} inverse={m.inverse} compare={comparing} />
                     </button>
@@ -672,7 +739,7 @@ export default function SuscripcionesPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div style={soft}>
               <div style={small}>Cobrado</div>
-              <div style={{ fontSize: 17, fontWeight: 700, color: ds.textPrimary, marginTop: 6 }}>{money(hoy.cobrado, cur)}</div>
+              <div style={{ fontSize: 17, fontWeight: 700, color: ds.textPrimary, marginTop: 6 }}>{cash(hoy.cobrado,)}</div>
             </div>
             <div style={soft}>
               <div style={small}>Pagos</div>
@@ -732,7 +799,7 @@ export default function SuscripcionesPage() {
                     </td>
                     <td style={td}>{m.product || '—'}</td>
                     <td style={{ ...td, whiteSpace: 'nowrap' }}>
-                      {m.price != null ? `${money(m.price, m.currency)}${periodLabel(m.period_days)}` : '—'}
+                      {m.price != null ? `${cashFrom(m.price, m.currency)}${periodLabel(m.period_days)}` : '—'}
                     </td>
                     <td style={td}>
                       <Pill tone={st.tone}>{st.label}</Pill>
