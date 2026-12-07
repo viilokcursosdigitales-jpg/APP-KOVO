@@ -45,6 +45,16 @@ export default function ConexionWhopPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const k = key.trim();
+    // Whop solo enseña la clave completa al crearla; en el detalle sale abreviada (apik_xxxx....xxxx).
+    if (k.includes('...') || k.includes('…')) {
+      setError('Esa es la clave abreviada que Whop enseña en el detalle. Pega la clave completa: Whop solo la muestra al crearla.');
+      return;
+    }
+    if (k.length < 20) {
+      setError('La clave parece incompleta. Pega la clave de API completa de Whop (empieza por apik_).');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -154,7 +164,7 @@ export default function ConexionWhopPage() {
                     onChange={(e) => setKey(e.target.value)}
                     disabled={busy}
                   />
-                  <button type="submit" style={buttonSt(true)} disabled={busy || key.trim().length < 20}>
+                  <button type="submit" style={buttonSt(true)} disabled={busy || !key.trim()}>
                     {busy ? 'Comprobando…' : 'Conectar Whop'}
                   </button>
                   {replacing ? (

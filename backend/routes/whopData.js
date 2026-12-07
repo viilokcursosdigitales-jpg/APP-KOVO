@@ -39,7 +39,8 @@ function whopError(r) {
   const msg = (r.json && (r.json.error?.message || r.json.message || r.json.error)) || '';
   if (r.status === 401) return 'Whop rechazó la clave de API. Revisa que esté bien copiada y activa.';
   if (r.status === 403) {
-    return 'La clave de API no tiene permisos suficientes. Dale permiso de lectura de miembros y de pagos.';
+    // Whop suele decir qué permiso falta (p. ej. member:basic:read): se muestra tal cual para saber cuál marcar.
+    return `La clave de API no tiene permisos suficientes. Dale permiso de lectura de miembros y de pagos.${msg ? ` Whop dice: ${String(msg).slice(0, 200)}` : ''}`;
   }
   return `Whop respondió con un error (${r.status})${msg ? `: ${String(msg).slice(0, 160)}` : ''}.`;
 }
