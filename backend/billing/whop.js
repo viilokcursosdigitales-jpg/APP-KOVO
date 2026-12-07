@@ -275,7 +275,10 @@ async function supersedePreviousMembership(pool, orgId, newMembershipId) {
   const org = q.rows[0];
   const oldId = org && org.whop_membership_id ? String(org.whop_membership_id) : null;
   if (!oldId || oldId === String(newMembershipId)) return null;
-  const mode = String(org.whop_status || '').toLowerCase() === 'trialing' ? 'immediate' : 'at_period_end';
+  // En prueba o con un cobro fallido pendiente se cancela ya: si no, Whop seguiría reintentando el cobro
+  // de la membresía vieja y cobraría dos veces.
+  const oldStatus = String(org.whop_status || '').toLowerCase();
+  const mode = oldStatus === 'trialing' || oldStatus === 'past_due' ? 'immediate' : 'at_period_end';
   await pool.query('UPDATE organizations SET whop_previous_membership_id = $2 WHERE id = $1', [orgId, oldId]);
   try {
     const r = await cancelWhopMembership(oldId, mode);

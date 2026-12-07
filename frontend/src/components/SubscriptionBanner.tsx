@@ -165,9 +165,15 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
       onClose={() => setPickerOpen(false)}
       inTrial={subscription.status === 'trial'}
       trialDaysLeft={subscription.daysLeft}
-      currentPlan={subscription.currentPlan ?? null}
+      currentPlan={subscription.paymentIssue ? null : (subscription.currentPlan ?? null)}
       trialAvailable={Boolean(subscription.trialAvailable)}
-      initialPlan={subscription.extraOrganization && !subscription.canAccess ? 'monthly' : undefined}
+      initialPlan={
+        subscription.paymentIssue
+          ? (subscription.currentPlan ?? 'monthly')
+          : subscription.extraOrganization && !subscription.canAccess
+            ? 'monthly'
+            : undefined
+      }
     />
   ) : null;
   /** Cuenta nueva que aún no empezó la prueba en Whop. */

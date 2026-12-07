@@ -1197,7 +1197,11 @@ async function computeSubscriptionAccess(organizationId, userEmail = '') {
     subscriptionExpiresAt: subscriptionExpiresAt ? subscriptionExpiresAt.toISOString() : null,
     canAccess: hasActiveSubscription || hasActiveTrial,
     /** Plan pagado actual (monthly, quarterly…); null en prueba o sin plan. */
-    currentPlan: status === 'active' ? whopBilling.planKeyForPlanId(org.whop_plan_id) : null,
+    // Con un cobro fallido no hay plan vigente que cambiar: puede volver a pagar el mismo plan.
+    currentPlan:
+      status === 'active' && String(org.whop_status || '').toLowerCase() !== 'past_due'
+        ? whopBilling.planKeyForPlanId(org.whop_plan_id)
+        : null,
     /**
      * Nunca usó la prueba gratis (ni la de Kovo ni la de Whop) y es la primera empresa de su dueño:
      * el mensual empieza con 3 días gratis. De la segunda empresa en adelante se paga desde el inicio.
