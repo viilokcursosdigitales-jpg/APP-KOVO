@@ -6,6 +6,7 @@ import { ds } from '../../design-system/ds';
 import { buttonSt, card, inputSt } from '../../fisico/format';
 import { LinkButton, Notice, Pill } from '../../fisico/ui';
 import { getOrgLocale } from '../../utils/orgCurrency';
+import { whopTarget } from '../../whop/whopShared';
 
 type Connection = {
   connected: boolean;
@@ -21,7 +22,8 @@ const fmtDateTime = (s: string | null | undefined) =>
 
 /** Conexión de Whop (se abre desde Integraciones): pegar la clave de API, ver el estado y desconectar. */
 export default function ConexionWhopPage() {
-  const { roleTier } = useAuth();
+  const { roleTier, organization } = useAuth();
+  const target = whopTarget(organization?.business_model);
   const canManage = roleTier === 'owner' || roleTier === 'admin';
   const [conn, setConn] = useState<Connection | null>(null);
   const [key, setKey] = useState('');
@@ -72,7 +74,7 @@ export default function ConexionWhopPage() {
   };
 
   const disconnect = async () => {
-    if (!window.confirm('¿Desconectar Whop? Suscripciones e ingresos se quedará en cero hasta que lo vuelvas a conectar.')) return;
+    if (!window.confirm(`¿Desconectar Whop? ${target.label} se quedará en cero hasta que lo vuelvas a conectar.`)) return;
     await apiFetch('/api/whop-data/connection', { method: 'DELETE' });
     await load();
   };
@@ -84,7 +86,7 @@ export default function ConexionWhopPage() {
     <div>
       <PageHeader
         title="Conexión con Whop"
-        subtitle="Tus suscripciones y pagos de Whop llegan solos a Suscripciones e ingresos. Solo lectura: KOVO no cambia nada en Whop."
+        subtitle={`Tus ${target.what} de Whop llegan solos a ${target.label}. Solo lectura: KOVO no cambia nada en Whop.`}
         right={<LinkButton to="/integraciones">← Integraciones</LinkButton>}
       />
 
@@ -110,8 +112,8 @@ export default function ConexionWhopPage() {
                 {conn.status === 'connected' ? 'Conectado' : conn.status === 'reauth' ? 'Volver a conectar' : 'Con error'}
               </Pill>
               <div style={{ display: 'flex', gap: 8, width: '100%', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                <LinkButton to="/suscripciones" primary>
-                  Ver suscripciones →
+                <LinkButton to={target.to} primary>
+                  {target.cta} →
                 </LinkButton>
                 {canManage && !replacing ? (
                   <button type="button" style={buttonSt(false)} onClick={() => setReplacing(true)}>
@@ -138,7 +140,7 @@ export default function ConexionWhopPage() {
                     {connected ? 'Pega la clave nueva' : 'Conecta tu cuenta de Whop'}
                   </div>
                   <div style={{ fontSize: 13, color: ds.textSecondary }}>
-                    KOVO lee tus suscripciones y pagos en automático. Solo lectura: no cambia nada en Whop.
+                    KOVO lee tus {target.what} en automático. Solo lectura: no cambia nada en Whop.
                   </div>
                 </div>
               </div>

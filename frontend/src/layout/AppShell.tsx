@@ -136,8 +136,9 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/pedidos', label: 'Pedidos', icon: <IconCart />, moduleId: 'pedidos', models: FISICO },
     soonItem('agenda', <IconCalendar />, ['servicio']),
     soonItem('propuestas', <IconPencil />, ['servicio']),
+    { to: '/cobros-proyectos', label: 'Cobros de proyectos', icon: <IconTrendingUp />, moduleId: null, models: ['servicio'] },
     { to: '/suscripciones', label: 'Suscripciones e ingresos', icon: <IconRefresh />, moduleId: null, models: ['plataforma'] },
-    soonItem('inscripciones', <IconUsers />, ['coaching']),
+    { to: '/ventas-cursos', label: 'Ventas de cursos', icon: <IconUsers />, moduleId: null, models: ['coaching'] },
     soonItem('llamadas-venta', <IconCalendar />, ['coaching']),
     { to: '/embudo-whatsapp', label: 'Embudo WhatsApp', icon: <IconFunnel />, moduleId: 'embudo_whatsapp' },
   ];

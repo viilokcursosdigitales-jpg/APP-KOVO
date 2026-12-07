@@ -64,9 +64,9 @@ const PROVIDERS: Provider[] = [
     name: 'Whop',
     moduleId: '',
     path: '/conexion-whop',
-    description: 'Las suscripciones y pagos de tu app o comunidad en Whop, en automático. Solo lectura.',
-    bullets: ['Suscripciones y su estado', 'Ingreso mensual recurrente', 'Pagos fallidos y cancelaciones'],
-    models: ['plataforma', 'coaching'],
+    description: 'Los pagos de tus clientes en Whop, en automático: suscripciones, ventas de cursos o anticipos de proyectos. Solo lectura.',
+    bullets: ['Cobros y su estado', 'Ventas por producto o servicio', 'Pagos fallidos y reembolsos'],
+    models: ['servicio', 'plataforma', 'coaching'],
   },
 ];
 
@@ -430,7 +430,7 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
           key: 'whop',
           provider: 'whop',
           title: j.account_title || 'Whop',
-          subtitle: 'Suscripciones e ingresos',
+          subtitle: 'Pagos de Whop en automático',
           ok,
           statusLabel: ok ? 'Conectado' : j.status === 'reauth' ? 'Volver a conectar' : 'Con error',
         });

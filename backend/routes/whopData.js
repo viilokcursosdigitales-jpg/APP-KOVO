@@ -130,6 +130,13 @@ function mapPayment(p) {
     failure_message: p.failure_message || null,
     name: user.name || user.username || null,
     email: p.customer_email || user.email || null,
+    // Para agrupar ventas (cursos) y proyectos (servicios): producto, plan y cliente del pago.
+    product: (p.product && (p.product.title || p.product.name)) || (p.access_pass && (p.access_pass.title || p.access_pass.name)) || null,
+    plan_id: (p.plan && (p.plan.id || (typeof p.plan === 'string' ? p.plan : null))) || p.plan_id || null,
+    plan_title: (p.plan && typeof p.plan === 'object' && (p.plan.title || p.plan.name || p.plan.internal_notes)) || null,
+    user_id: user.id || p.user_id || null,
+    billing_reason: p.billing_reason || null,
+    refunded_amount: money(p.refunded_amount).amount,
   };
 }
 
@@ -163,8 +170,8 @@ async function loadSubscriptions(apiKey) {
 
   return {
     memberships,
-    // Todos los pagos (sin nombre ni correo): el tablero calcula cobros y fallos por rango de fechas
-    payments: payments.map(({ name, email, ...p }) => p),
+    // Todos los pagos: los tableros calculan cobros, fallos, ventas y proyectos por rango de fechas
+    payments,
     summary: {
       total: memberships.length,
       active: count('active'),
