@@ -2,6 +2,7 @@ import { Component, Suspense, lazy, type ErrorInfo, type ReactNode } from 'react
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminRoute } from './auth/AdminRoute';
 import { useAuth } from './auth/AuthContext';
+import { normalizeBusinessModel } from './businessModels';
 import { ModuleGuard } from './auth/ModuleGuard';
 import { PrivateRoute } from './auth/PrivateRoute';
 import { AppShell } from './layout/AppShell';
@@ -27,6 +28,19 @@ const MetaAdsPage = lazy(() => import('./pages/MetaAdsPage'));
 const ConexionMetaPage = lazy(() => import('./pages/ConexionMetaPage'));
 const MoticoPage = lazy(() => import('./pages/MoticoPage'));
 const PanelCeoPage = lazy(() => import('./pages/fisico/PanelCeoPage'));
+
+/** Productos físicos: el inicio es el Panel de resumen (métricas del negocio). Otros modelos: la bienvenida. */
+function InicioPorModelo() {
+  const { organization } = useAuth();
+  if (normalizeBusinessModel(organization?.business_model) === 'fisico') {
+    return (
+      <RouteErrorBoundary>
+        <PanelCeoPage />
+      </RouteErrorBoundary>
+    );
+  }
+  return <InicioPage />;
+}
 const EstadoResultadosPage = lazy(() => import('./pages/fisico/EstadoResultadosPage'));
 const GastosFijosPage = lazy(() => import('./pages/fisico/GastosFijosPage'));
 const MarketingTableroPage = lazy(() => import('./pages/fisico/MarketingTableroPage'));
@@ -128,8 +142,8 @@ export default function App() {
         <Route element={<PrivateRoute />}>
           <Route element={<AppShell />}>
             <Route element={<ModuleGuard />}>
-              <Route path="/inicio" element={<InicioPage />} />
-              <Route path="/dashboard" element={<InicioPage />} />
+              <Route path="/inicio" element={<InicioPorModelo />} />
+              <Route path="/dashboard" element={<InicioPorModelo />} />
               <Route path="/analisis-producto" element={<AnalisisProductoPage />} />
               <Route path="/analisis-producto/pedidos-por-variante" element={<PedidosPorVariantePage />} />
               <Route path="/pedidos" element={<PedidosPage />} />
@@ -175,7 +189,7 @@ export default function App() {
                 <Route path=":id" element={<DetallePlanPlaneacion />} />
               </Route>
               <Route path="/reporte-2-dropi" element={<Reporte2DropiPage />} />
-              <Route path="/panel-ceo" element={<RouteErrorBoundary><PanelCeoPage /></RouteErrorBoundary>} />
+              <Route path="/panel-ceo" element={<Navigate to="/inicio" replace />} />
               <Route path="/marketing/tablero" element={<RouteErrorBoundary><MarketingTableroPage /></RouteErrorBoundary>} />
               <Route path="/logistica/tablero" element={<RouteErrorBoundary><LogisticaTableroPage /></RouteErrorBoundary>} />
               <Route path="/logistica/manual" element={<RouteErrorBoundary><LogisticaManualPage /></RouteErrorBoundary>} />

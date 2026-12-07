@@ -102,7 +102,7 @@ export default function GastosFijosPage() {
 
   return (
     <div>
-      <PageHeader title="Gastos fijos" subtitle="Lo que pagas cada mes aunque no vendas. Se resta en el Estado de resultado y en el Panel CEO." />
+      <PageHeader title="Gastos fijos" subtitle="Lo que pagas cada mes aunque no vendas. Se resta en el Estado de resultado y en el Panel de resumen." />
       {error ? <Notice tone="bad">{error}</Notice> : null}
 
       <Grid min={220}>

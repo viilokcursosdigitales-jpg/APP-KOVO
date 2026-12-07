@@ -20,7 +20,6 @@ import {
   IconPencil,
   IconProduct,
   IconRefresh,
-  IconShield,
   IconSettings,
   IconShare,
   IconTruck,
@@ -135,8 +134,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const isDropshipping = businessModel === 'fisico' && physicalVariant === 'dropshipping';
 
   const group1: NavItem[] = [
-    { to: '/inicio', label: 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' },
-    { to: '/panel-ceo', label: 'Panel CEO', icon: <IconShield />, moduleId: 'dashboard', models: FISICO },
+    { to: '/inicio', label: businessModel === 'fisico' ? 'Panel de resumen' : 'Inicio', icon: <IconLayout />, moduleId: 'dashboard' },
   ];
 
   const ventas: NavItem[] = [

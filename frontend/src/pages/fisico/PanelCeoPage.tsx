@@ -20,7 +20,7 @@ import { Grid, Notice, PeriodSelect, SectionTitle, Stat } from '../../fisico/ui'
 type PeriodKey = '7d' | '30d' | 'mes' | 'mes-anterior';
 type Alert = { tone: 'bad' | 'warn' | 'info'; text: string; to?: string; cta?: string };
 
-/** Panel CEO: la única pantalla que el dueño necesita cada día. */
+/** Panel de resumen: las métricas principales del negocio (en cero si aún no hay datos). */
 export default function PanelCeoPage() {
   const periods = useMemo(() => quickPeriods(), []);
   const [key, setKey] = useState<PeriodKey>('30d');
@@ -55,26 +55,28 @@ export default function PanelCeoPage() {
   }, [cur, prev]);
 
   const fmt = useFmt(series && series.ok ? series.currency : null);
-  const tc = series && series.ok ? sumSeries(series.days, cur.since, cur.until) : null;
-  const tp = series && series.ok ? sumSeries(series.days, prev.since, prev.until) : null;
+  // Sin datos (o sin Shopify conectado) las cifras se muestran en cero.
+  const tc = sumSeries(series && series.ok ? series.days : [], cur.since, cur.until);
+  const tp = sumSeries(series && series.ok ? series.days : [], prev.since, prev.until);
   const fixedCur = expenses ? fixedExpensesInRange(expenses, cur.since, cur.until) : 0;
   const fixedPrev = expenses ? fixedExpensesInRange(expenses, prev.since, prev.until) : 0;
-  const netCur = tc ? tc.ganancia - fixedCur : null;
-  const netPrev = tp ? tp.ganancia - fixedPrev : null;
-  const margin = tc && tc.ventas ? ((netCur ?? 0) / tc.ventas) * 100 : null;
-  const roas = tc && tc.publicidad ? tc.ventas / tc.publicidad : null;
-  const roasPrev = tp && tp.publicidad ? tp.ventas / tp.publicidad : null;
-  const cpp = tc && tc.pedidos && tc.publicidad ? tc.publicidad / tc.pedidos : null;
-  const cppPrev = tp && tp.pedidos && tp.publicidad ? tp.publicidad / tp.pedidos : null;
+  const netCur = tc.ganancia - fixedCur;
+  const netPrev = tp.ganancia - fixedPrev;
+  const margin = tc.ventas ? (netCur / tc.ventas) * 100 : 0;
+  const roas = tc.publicidad ? tc.ventas / tc.publicidad : 0;
+  const roasPrev = tp.publicidad ? tp.ventas / tp.publicidad : 0;
+  const cpp = tc.pedidos && tc.publicidad ? tc.publicidad / tc.pedidos : 0;
+  const cppPrev = tp.pedidos && tp.publicidad ? tp.publicidad / tp.pedidos : 0;
 
   // Logística: Dropi si está conectado; si no, lo anotado a mano.
   const dropi = logistics && logistics.dropi.connected ? logistics.dropi : null;
   const manual = logistics && logistics.manual.registros > 0 ? logistics.manual : null;
-  const log = dropi
+  const log: { fuente: string | null; pedidos: number; entregados: number; devoluciones: number; transito: number | null; tasa: number | null } = dropi
     ? { fuente: 'Dropi', pedidos: dropi.pedidos, entregados: dropi.entregados, devoluciones: dropi.devoluciones, transito: dropi.en_transito, tasa: dropi.tasa_entrega }
     : manual
       ? { fuente: 'registro manual', pedidos: manual.despachados, entregados: manual.entregados, devoluciones: manual.devueltos, transito: null, tasa: manual.tasa_entrega }
-      : null;
+      : { fuente: null, pedidos: 0, entregados: 0, devoluciones: 0, transito: 0, tasa: 0 };
+  const hasLog = log.fuente != null;
 
   const alerts: Alert[] = [];
   if (series && !series.ok) {
@@ -84,22 +86,22 @@ export default function PanelCeoPage() {
         : { tone: 'bad', text: series.error },
     );
   }
-  if (netCur != null && netCur < 0) alerts.push({ tone: 'bad', text: `En este periodo pierdes ${fmt.money(Math.abs(netCur))} después de gastos fijos.`, to: '/finanzas/estado-resultados', cta: 'Ver estado de resultado' });
-  if (tc && tc.publicidad > 0 && tc.publicidad > tc.ventas - tc.costoProducto - tc.flete) {
+  if (netCur < 0) alerts.push({ tone: 'bad', text: `En este periodo pierdes ${fmt.money(Math.abs(netCur))} después de gastos fijos.`, to: '/finanzas/estado-resultados', cta: 'Ver estado de resultado' });
+  if (tc.publicidad > 0 && tc.publicidad > tc.ventas - tc.costoProducto - tc.flete) {
     alerts.push({ tone: 'bad', text: 'La publicidad cuesta más que lo que dejan las ventas después de producto y flete.', to: '/marketing/tablero', cta: 'Ver Marketing' });
   }
-  if (log && log.tasa != null && log.tasa < 70) alerts.push({ tone: 'warn', text: `Solo se entrega el ${fmt.pct(log.tasa)} de los pedidos cerrados (${log.fuente}).`, to: '/logistica/tablero', cta: 'Ver Logística' });
+  if (hasLog && log.tasa != null && log.tasa < 70) alerts.push({ tone: 'warn', text: `Solo se entrega el ${fmt.pct(log.tasa)} de los pedidos cerrados (${log.fuente}).`, to: '/logistica/tablero', cta: 'Ver Logística' });
   if (dropi && dropi.status !== 'connected') alerts.push({ tone: 'warn', text: dropi.last_error || 'La conexión con Dropi necesita atención.', to: '/integraciones', cta: 'Revisar conexión' });
   if (dropi && dropi.productos_sin_costo > 0) {
     alerts.push({ tone: 'warn', text: `${dropi.productos_sin_costo} productos de Dropi no tienen costo o flete: la utilidad de Dropi queda incompleta.`, to: '/logistica/complementario', cta: 'Completar costos' });
   }
   if (expenses && expenses.length === 0) alerts.push({ tone: 'info', text: 'Aún no registras gastos fijos: la utilidad neta es igual a la ganancia.', to: '/finanzas/gastos-fijos', cta: 'Añadir gastos fijos' });
-  if (tc && fixedCur > 0 && tc.ganancia > 0 && fixedCur > tc.ganancia) alerts.push({ tone: 'warn', text: 'Los gastos fijos son mayores que la ganancia del periodo.', to: '/finanzas/gastos-fijos', cta: 'Ver gastos fijos' });
+  if (fixedCur > 0 && tc.ganancia > 0 && fixedCur > tc.ganancia) alerts.push({ tone: 'warn', text: 'Los gastos fijos son mayores que la ganancia del periodo.', to: '/finanzas/gastos-fijos', cta: 'Ver gastos fijos' });
 
   return (
     <div>
       <PageHeader
-        title="Panel CEO"
+        title="Panel de resumen"
         subtitle={`${fmt.date(cur.since)} – ${fmt.date(cur.until)}. Comparado con los ${Math.round((Date.parse(cur.until) - Date.parse(cur.since)) / 86400000) + 1} días anteriores.`}
         right={
           <PeriodSelect<PeriodKey>
@@ -148,7 +150,7 @@ export default function PanelCeoPage() {
         </section>
       ) : null}
 
-      {!loading && tc ? (
+      {!loading ? (
         <>
           <SectionTitle>¿Estoy ganando dinero?</SectionTitle>
           <Grid>
@@ -166,7 +168,7 @@ export default function PanelCeoPage() {
               value={fmt.money(netCur)}
               cur={netCur}
               prev={netPrev}
-              tone={netCur == null ? null : netCur < 0 ? 'bad' : 'good'}
+              tone={netCur < 0 ? 'bad' : netCur > 0 ? 'good' : null}
               hint={`Margen neto ${fmt.pct(margin)}`}
             />
           </Grid>
@@ -190,25 +192,24 @@ export default function PanelCeoPage() {
       {!loading ? (
         <>
           <SectionTitle right={<Link to="/logistica/tablero" style={{ fontSize: 13, color: ds.brand }}>Ver tablero de Logística →</Link>}>
-            Logística{log ? ` · ${log.fuente}` : ''}
+            Logística{log.fuente ? ` · ${log.fuente}` : ''}
           </SectionTitle>
           {logError ? <Notice tone="bad">{logError}</Notice> : null}
-          {log ? (
-            <Grid>
+          <Grid>
               <Stat label="Pedidos" value={fmt.n(log.pedidos)} />
-              <Stat label="Entregados" value={fmt.n(log.entregados)} tone="good" />
+              <Stat label="Entregados" value={fmt.n(log.entregados)} tone={log.entregados > 0 ? 'good' : null} />
               <Stat label="Devoluciones" value={fmt.n(log.devoluciones)} tone={log.devoluciones > 0 ? 'bad' : null} />
               {log.transito != null ? <Stat label="En tránsito" value={fmt.n(log.transito)} /> : null}
-              <Stat label="Tasa de entrega" value={fmt.pct(log.tasa)} hint="Entregados ÷ (entregados + devoluciones)" tone={log.tasa != null && log.tasa < 70 ? 'bad' : null} />
-            </Grid>
-          ) : !logError ? (
-            <Notice tone="info">
+              <Stat label="Tasa de entrega" value={fmt.pct(log.tasa ?? 0)} hint="Entregados ÷ (entregados + devoluciones)" tone={hasLog && log.tasa != null && log.tasa < 70 ? 'bad' : null} />
+          </Grid>
+          {!hasLog && !logError ? (
+            <p style={{ fontSize: 12, color: ds.textMuted, marginTop: 8 }}>
               Sin datos de logística en el periodo. Conecta Dropi o anota tus envíos en{' '}
-              <Link to="/logistica/manual" style={{ color: 'inherit', fontWeight: 600 }}>
+              <Link to="/logistica/manual" style={{ color: ds.brand, fontWeight: 600 }}>
                 Logística manual
               </Link>
               .
-            </Notice>
+            </p>
           ) : null}
           <p style={{ fontSize: 12, color: ds.textMuted, marginTop: 16, lineHeight: 1.5 }}>
             Ventas, costos y publicidad salen de Ganancia diaria (Shopify + Meta, con los costos y fletes de Inventario). Las comisiones no se restan

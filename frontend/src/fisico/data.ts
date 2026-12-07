@@ -1,5 +1,5 @@
 /**
- * Datos de los tableros de productos físicos (Panel CEO, Marketing, Logística y Finanzas).
+ * Datos de los tableros de productos físicos (Panel de resumen, Marketing, Logística y Finanzas).
  * Todo sale de la API: Shopify + Meta (serie de ganancia diaria), Dropi, embudos y lo que el usuario anota.
  */
 import { apiFetch } from '../auth/api';
