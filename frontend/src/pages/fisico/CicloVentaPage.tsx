@@ -49,14 +49,6 @@ const IDX: Record<Channel, { lead: number; order: number; delivered: number }> =
   whatsapp: { lead: 2, order: 4, delivered: 6 },
 };
 
-const PHASE_COLOR: Record<Phase, string> = {
-  Anuncio: '#1d4ed8',
-  Interés: '#2563eb',
-  Venta: '#4f46e5',
-  Entrega: '#0f766e',
-  Fidelización: '#16a34a',
-};
-
 const CHANNELS: Array<{ id: Channel; title: string; icon: ReactNode; color: string; connect: string; empty: string }> = [
   { id: 'web', title: 'Sitio web', icon: <IconCart />, color: ds.brand, connect: 'Conectar tienda', empty: 'Conecta tu tienda y tu canal de marketing para llenar este ciclo.' },
   { id: 'whatsapp', title: 'WhatsApp', icon: <IconMegaphone />, color: '#25a244', connect: 'Conectar WhatsApp API', empty: 'Conecta tu WhatsApp API para llenar este ciclo.' },
@@ -145,72 +137,80 @@ function stageKpis(c: Cycle, ch: Channel, i: number, fmt: Fmt): Array<{ label: s
 
 function CycleFunnel({ cycle, channel, fmt, compare }: { cycle: Cycle; channel: Channel; fmt: Fmt; compare: boolean }) {
   const rows = cycle.rows;
-  const n = rows.length;
-  const TOP = 100;
-  const BOTTOM = 30;
-  const widthAt = (i: number) => TOP - ((TOP - BOTTOM) * i) / n;
+  // Barras alineadas a la izquierda, proporcionales al valor más alto del ciclo (mínimo visible del 3 %).
+  const max = Math.max(1, ...rows.map((r) => r.value || 0));
+  const widthOf = (v: number) => (v > 0 ? Math.max(3, (v / max) * 100) : 0);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
       {rows.map((r, i) => {
-        const w = widthAt(i);
-        const inset = ((w - widthAt(i + 1)) / 2 / w) * 100;
         const prev = i > 0 ? rows[i - 1].value : null;
         const step = i > 0 ? rate(r.value, prev || 0) : null;
-        const color = PHASE_COLOR[r.phase];
         const kpis = stageKpis(cycle, channel, i, fmt);
         const newPhase = i === 0 || rows[i - 1].phase !== r.phase;
+        const w = widthOf(r.value);
+        const delta = compare && r.prev != null && r.prev > 0 ? ((r.value - r.prev) / r.prev) * 100 : null;
         return (
-          <div key={r.key} className="kv-cycle-row" style={{ display: 'grid', gridTemplateColumns: '150px minmax(0, 1fr) 230px', alignItems: 'center', gap: 14 }}>
-            <div style={{ minWidth: 0 }}>
-              {newPhase ? <div style={{ fontSize: 11, fontWeight: 700, color, textTransform: 'uppercase', letterSpacing: 0.4 }}>{r.phase}</div> : null}
-              <div style={{ fontSize: 13, color: ds.textPrimary, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.label}</div>
-              {step != null ? (
-                <div style={{ fontSize: 12, color: ds.textMuted }}>{fmt.pct(step, step < 10 ? 2 : 1)} del paso anterior</div>
-              ) : null}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <div key={r.key}>
+            {newPhase ? (
               <div
-                className="kv-cycle-band"
                 style={{
-                  width: `${w}%`,
-                  height: 44,
-                  background: color,
-                  clipPath: `polygon(0 0, 100% 0, ${100 - inset}% 100%, ${inset}% 100%)`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  color: '#fff',
+                  fontSize: 10.5,
                   fontWeight: 700,
-                  fontSize: 15,
-                  transition: 'filter .15s ease, transform .15s ease',
+                  color: ds.textMuted,
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.6,
+                  padding: i === 0 ? '0 8px 4px' : '10px 8px 4px',
+                  borderTop: i === 0 ? 'none' : `1px solid ${ds.borderRow}`,
                 }}
-                title={`${r.label}: ${fmt.n(r.value)}`}
               >
-                {fmt.n(r.value)}
-                {compare && r.prev != null ? (
-                  <span style={{ fontSize: 11, fontWeight: 600, background: 'rgba(255,255,255,.18)', borderRadius: 999, padding: '1px 7px' }}>
-                    {r.prev > 0 ? `${r.value >= r.prev ? '↑' : '↓'} ${Math.abs(((r.value - r.prev) / r.prev) * 100).toFixed(1)} %` : '—'}
-                  </span>
+                {r.phase}
+              </div>
+            ) : null}
+            <div
+              className="kv-cycle-row"
+              style={{ display: 'grid', gridTemplateColumns: '170px minmax(0, 1fr) 96px 190px', alignItems: 'center', gap: 14, padding: '5px 8px', borderRadius: 8 }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13, color: ds.textPrimary, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.label}</div>
+                {step != null ? <div style={{ fontSize: 11.5, color: ds.textMuted }}>{fmt.pct(step, step < 10 ? 2 : 1)} del paso anterior</div> : null}
+              </div>
+              <div style={{ position: 'relative', height: 20, borderRadius: 5, background: ds.bgSubtle }} title={`${r.label}: ${fmt.n(r.value)}`}>
+                <div
+                  className="kv-cycle-band"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    width: `${w}%`,
+                    borderRadius: 5,
+                    background: r.key === 'recompra' ? ds.successText : ds.brand,
+                    opacity: r.phase === 'Anuncio' ? 0.55 : 1,
+                    transition: 'width .3s ease, filter .15s ease',
+                  }}
+                />
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{fmt.n(r.value)}</div>
+                {delta != null ? (
+                  <div style={{ fontSize: 11, fontWeight: 600, color: delta >= 0 ? ds.successText : ds.dangerText }}>
+                    {delta >= 0 ? '↑' : '↓'} {fmt.pct(Math.abs(delta), 1)}
+                  </div>
                 ) : null}
               </div>
-            </div>
-            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-              {kpis.map((k) => (
-                <div key={k.label}>
-                  <div style={{ fontSize: 11, color: ds.textMuted, whiteSpace: 'nowrap' }}>{k.label}</div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: ds.textPrimary, whiteSpace: 'nowrap' }}>{k.value}</div>
-                </div>
-              ))}
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                {kpis.map((k) => (
+                  <div key={k.label}>
+                    <div style={{ fontSize: 11, color: ds.textMuted, whiteSpace: 'nowrap' }}>{k.label}</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: ds.textPrimary, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{k.value}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         );
       })}
-      <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: PHASE_COLOR.Fidelización, background: '#dcfce7', borderRadius: 999, padding: '4px 12px' }}>
-          ↻ El cliente que recompra vuelve a empezar el ciclo
-        </span>
-      </div>
+      <div style={{ fontSize: 12, color: ds.textMuted, padding: '10px 8px 0' }}>↻ El cliente que recompra vuelve a empezar el ciclo.</div>
     </div>
   );
 }
@@ -355,7 +355,7 @@ export default function CicloVentaPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <style>{'.kv-cycle-row:hover .kv-cycle-band{filter:brightness(1.12);transform:scaleY(1.06)}'}</style>
+      <style>{'.kv-cycle-row:hover{background:rgba(15,23,42,.04)}.kv-cycle-row:hover .kv-cycle-band{filter:brightness(1.1)}'}</style>
       {/* Barra de filtros (como Pancake) */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
         <Link to="/marketing/tablero" style={{ ...toolbarBtn, textDecoration: 'none' }}>
