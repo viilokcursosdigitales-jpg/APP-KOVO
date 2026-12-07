@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import { IconCheck } from '@tabler/icons-react';
 import { ds } from '../design-system/ds';
 import {
   DEFAULT_PLANS,
   PLAN_ACCENTS,
-  PLAN_INCLUDES,
   fetchPlans,
   readPlanInterest,
   startCheckout,
@@ -201,21 +199,6 @@ export function PlanPickerModal({
         {error ? (
           <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 8, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>{error}</div>
         ) : null}
-
-        <div style={{ marginTop: 14, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: '16px 18px' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: ds.textPrimary, marginBottom: 10 }}>Cada empresa incluye</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '8px 18px' }}>
-            {PLAN_INCLUDES.map((item) => (
-              <div key={item} style={{ display: 'flex', gap: 8, fontSize: 13, color: ds.textSecondary, lineHeight: 1.4 }}>
-                <IconCheck size={16} stroke={2.6} style={{ color: ds.successText, flexShrink: 0, marginTop: 1 }} />
-                {item}
-              </div>
-            ))}
-          </div>
-          <div style={{ fontSize: 12, color: ds.textMuted, marginTop: 12 }}>
-            ¿Tienes otra tienda o marca? Cada empresa adicional cuesta lo mismo (20 USD/mes o su plazo con descuento) y se paga desde esa empresa.
-          </div>
-        </div>
       </div>
     </div>
   );
