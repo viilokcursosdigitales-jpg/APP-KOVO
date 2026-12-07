@@ -12,7 +12,7 @@ import { IconPlus, IconRefresh } from '../design-system/icons';
  * se sigue creando y gestionando en su pantalla de siempre.
  */
 
-type ProviderId = 'shopify' | 'meta' | 'pancake' | 'dropi' | 'whop';
+type ProviderId = 'shopify' | 'meta' | 'pancake' | 'dropi' | 'whop' | 'dominio';
 
 type Provider = {
   id: ProviderId;
@@ -24,7 +24,11 @@ type Provider = {
   bullets: string[];
   /** Solo para estos modelos de negocio (vacío = todos). */
   models?: BusinessModelId[];
+  /** Solo para el dueño de la herramienta (mismo correo que «KOVO admin»). */
+  founderOnly?: boolean;
 };
+
+const FOUNDER_EMAIL = 'cavimo25@gmail.com';
 
 const PROVIDERS: Provider[] = [
   {
@@ -68,6 +72,15 @@ const PROVIDERS: Provider[] = [
     bullets: ['Cobros y su estado', 'Ventas por producto o servicio', 'Pagos fallidos y reembolsos'],
     models: ['servicio', 'plataforma', 'coaching'],
   },
+  {
+    id: 'dominio',
+    name: 'Dominio propio',
+    moduleId: '',
+    path: '/conexion-dominio',
+    description: 'Tu dominio (por ejemplo presentaciones.raizko.com) para compartir tus presentaciones con tu marca.',
+    bullets: ['Enlaces con tu dominio', 'Certificado HTTPS automático', 'Configuración guiada en GoDaddy'],
+    founderOnly: true,
+  },
 ];
 
 type ConnectionCard = {
@@ -87,6 +100,7 @@ const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
   pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
   dropi: { src: '/integraciones/dropi.png', alt: 'Dropi' },
   whop: { src: '/integraciones/whop.webp', alt: 'Whop' },
+  dominio: { src: '/integraciones/dominio.svg', alt: 'Dominio propio' },
 };
 
 function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {
@@ -438,8 +452,29 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
     );
   }
 
+  if (allowed.has('dominio')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/dominio-propio');
+        const r = await apiFetch('/api/dominio-propio');
+        if (!r.ok) return;
+        const j = (await r.json()) as { domain?: { domain: string; status: string } | null };
+        if (!j.domain) return;
+        const ok = j.domain.status === 'active';
+        out.push({
+          key: `dominio-${j.domain.domain}`,
+          provider: 'dominio',
+          title: j.domain.domain,
+          subtitle: 'Enlaces de Presentaciones',
+          ok,
+          statusLabel: ok ? 'Funcionando' : 'Falta terminar la conexión',
+        });
+      })().catch(() => undefined),
+    );
+  }
+
   await Promise.all(jobs);
-  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'dropi', 'whop'];
+  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'dropi', 'whop', 'dominio'];
   out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
   return out;
 }
@@ -447,15 +482,19 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
 /* ---------- Página ---------- */
 
 export default function IntegracionesPage() {
-  const { canAccessModule, organization } = useAuth();
+  const { canAccessModule, organization, user } = useAuth();
+  const isFounder = String(user?.email || '').trim().toLowerCase() === FOUNDER_EMAIL;
   const navigate = useNavigate();
   const model = normalizeBusinessModel(organization?.business_model);
   const providers = useMemo(
     () =>
       PROVIDERS.filter(
-        (p) => (!p.moduleId || canAccessModule(p.moduleId)) && (!p.models || p.models.includes(model)),
+        (p) =>
+          (!p.founderOnly || isFounder) &&
+          (!p.moduleId || canAccessModule(p.moduleId)) &&
+          (!p.models || p.models.includes(model)),
       ),
-    [canAccessModule, model],
+    [canAccessModule, model, isFounder],
   );
 
   const [cards, setCards] = useState<ConnectionCard[]>([]);
@@ -493,7 +532,7 @@ export default function IntegracionesPage() {
   };
 
   const counts = useMemo(() => {
-    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, dropi: 0, whop: 0 };
+    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, dropi: 0, whop: 0, dominio: 0 };
     for (const card of cards) c[card.provider] += 1;
     return c;
   }, [cards]);

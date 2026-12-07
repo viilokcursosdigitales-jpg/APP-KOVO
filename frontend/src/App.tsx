@@ -51,6 +51,8 @@ const Reporte2DropiPage = lazy(() => import('./pages/Reporte2DropiPage'));
 const AdsFunnelPage = lazy(() => import('./pages/AdsFunnelPage'));
 const ConexionPancakePage = lazy(() => import('./pages/ConexionPancakePage'));
 const IntegracionesPage = lazy(() => import('./pages/IntegracionesPage'));
+const PresentacionesPage = lazy(() => import('./pages/PresentacionesPage'));
+const ConexionDominioPage = lazy(() => import('./pages/ConexionDominioPage'));
 const EmbudoWhatsappPage = lazy(() => import('./pages/EmbudoWhatsappPage'));
 const EmbudosVentaPage = lazy(() => import('./pages/EmbudosVentaPage'));
 const CicloVentaPage = lazy(() => import('./pages/fisico/CicloVentaPage'));
@@ -147,6 +149,8 @@ export default function App() {
               <Route path="/ads-funnel" element={<AdsFunnelPage />} />
               <Route path="/conexion-pancake" element={<ConexionPancakePage />} />
               <Route path="/integraciones" element={<IntegracionesPage />} />
+              <Route path="/presentaciones" element={<RouteErrorBoundary><PresentacionesPage /></RouteErrorBoundary>} />
+              <Route path="/conexion-dominio" element={<RouteErrorBoundary><ConexionDominioPage /></RouteErrorBoundary>} />
               <Route path="/embudo-whatsapp" element={<EmbudoWhatsappPage />} />
               <Route path="/embudos" element={<EmbudosVentaPage />} />
               <Route path="/ciclo-venta" element={<CicloVentaPage />} />

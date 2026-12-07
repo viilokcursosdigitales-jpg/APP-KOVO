@@ -48,6 +48,8 @@ type NavItem = {
   soon?: boolean;
   /** En productos físicos: variantes que lo ven. Sin valor: las dos. */
   variants?: readonly PhysicalVariantId[];
+  /** Solo lo ve el dueño de la herramienta (mismo correo que «KOVO admin»). */
+  founderOnly?: boolean;
 };
 type CollapsibleGroupId =
   | 'ventas'
@@ -63,7 +65,7 @@ type CollapsibleGroupId =
 type CollapseState = Record<CollapsibleGroupId, boolean>;
 const SIDEBAR_COLLAPSE_KEY = 'kovo_sidebar_collapsed_v1';
 /** Rutas que se marcan como «Integraciones» en el menú (tablero + pantallas de cada conexión). */
-const INTEGRATION_PATHS = ['/integraciones', '/canales', '/conexion-meta', '/conexion-pancake'];
+const INTEGRATION_PATHS = ['/integraciones', '/canales', '/conexion-meta', '/conexion-pancake', '/conexion-dominio'];
 const defaultExpandedState: CollapseState = {
   ventas: true,
   marketing: true,
@@ -186,6 +188,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('calculadora-precio', <IconCalculadora />, ['servicio']),
     soonItem('calculadora-ltv', <IconCalculadora />, ['plataforma']),
     soonItem('calculadora-lanzamiento', <IconCalculadora />, ['coaching']),
+    { to: '/presentaciones', label: 'Presentaciones', icon: <IconLayout />, moduleId: null, founderOnly: true },
   ];
   const integraciones: NavItem[] = [
     { to: '/canales?tab=shopify', label: 'Conexión Shopify', icon: <IconShare />, moduleId: 'canales' },
@@ -205,6 +208,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const visibleByAccess = (items: NavItem[]) =>
     items.filter(
       (it) =>
+        (!it.founderOnly || canViewRegisteredUsers) &&
         (!it.models || it.models.includes(businessModel)) &&
         (!it.variants || (businessModel === 'fisico' && it.variants.includes(physicalVariant))) &&
         (it.moduleId === null || canAccessModule(it.moduleId)),

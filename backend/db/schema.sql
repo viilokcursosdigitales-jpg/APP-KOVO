@@ -648,3 +648,41 @@ CREATE TABLE IF NOT EXISTS logistics_product_costs (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, source, product_key)
 );
+
+-- Presentaciones: páginas HTML propias (diagramas, propuestas) que se comparten con un enlace público.
+CREATE TABLE IF NOT EXISTS presentations (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  slug TEXT NOT NULL,
+  title TEXT NOT NULL,
+  public_id TEXT NOT NULL UNIQUE,
+  created_by INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_presentations_org ON presentations (organization_id, updated_at DESC);
+
+-- Archivos de cada presentación: index.html y sus imágenes.
+CREATE TABLE IF NOT EXISTS presentation_files (
+  id SERIAL PRIMARY KEY,
+  presentation_id INTEGER NOT NULL REFERENCES presentations (id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  data BYTEA NOT NULL,
+  UNIQUE (presentation_id, path)
+);
+
+-- Dominio propio de la empresa para compartir presentaciones (ej. presentaciones.raizko.com).
+CREATE TABLE IF NOT EXISTS org_custom_domains (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  domain TEXT NOT NULL UNIQUE,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  render_domain_id TEXT,
+  last_error TEXT,
+  verified_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_org_custom_domains_org ON org_custom_domains (organization_id);

@@ -380,6 +380,11 @@ app.use(
   }),
 );
 
+// Presentaciones públicas: por dominio propio (presentaciones.raizko.com/<slug>/) o por /p/<public_id>/.
+const presentacionesModule = require('./routes/presentaciones');
+const presentationDomainCache = presentacionesModule.createDomainCache(pool);
+app.use(presentacionesModule.createPresentationHostMiddleware({ pool, domainCache: presentationDomainCache }));
+
 const SHOPIFY_API_KEY = String(process.env.SHOPIFY_API_KEY || '').trim();
 const SHOPIFY_API_SECRET = String(process.env.SHOPIFY_API_SECRET || '').trim();
 const SHOPIFY_APP_URL = String(process.env.SHOPIFY_APP_URL || '').replace(/\/$/, '');
@@ -1281,6 +1286,22 @@ app.use(
 app.use(
   '/api/whop-data',
   require('./routes/whopData')({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
+// Presentaciones (HTML propios para compartir) y dominio propio para sus enlaces.
+app.use(
+  '/api/presentaciones',
+  presentacionesModule.createPresentacionesRouter({ pool, verifyToken, scopeToOrganization }),
+);
+app.use(
+  '/api/dominio-propio',
+  presentacionesModule.createDominioRouter({
+    pool,
+    verifyToken,
+    scopeToOrganization,
+    requireRole,
+    domainCache: presentationDomainCache,
+  }),
 );
 
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
@@ -12709,6 +12730,10 @@ async function start() {
     );
   }
 
+  // DISABLE_CRONS=1 sirve para arrancar en local contra la base real sin lanzar sincronizaciones ni borrados.
+  const cronsDisabled = ['1', 'true', 'yes', 'on'].includes(String(process.env.DISABLE_CRONS || '').trim().toLowerCase());
+  if (cronsDisabled) console.log('[cron] desactivados por DISABLE_CRONS');
+  else {
   // Empresas eliminadas (no archivadas): sus datos se borran del todo a los 30 días
   cron.schedule('30 3 * * *', () => {
     purgeDeletedOrganizations().catch((e) => console.error('[purge-orgs]', e));
@@ -12776,6 +12801,7 @@ async function start() {
     console.log('[meta-snapshot-backfill] programado al inicio (12s después del arranque)');
   } else {
     console.log('[meta-snapshot-backfill] desactivado por META_SNAPSHOT_BACKFILL_ON_START');
+  }
   }
 
   const mailInfo = getMailTransportInfo();
