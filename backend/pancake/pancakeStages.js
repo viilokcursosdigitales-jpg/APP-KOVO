@@ -1,16 +1,20 @@
 'use strict';
 
 /**
- * Embudo de WhatsApp por etapas, a partir de las etiquetas de Pancake.
+ * Embudo de WhatsApp por etapas.
  *
- * Cada empresa elige qué etiqueta(s) marcan cada etapa (las pone Botcake o el equipo en el chat).
+ * Cada etapa se mide de una de dos formas:
+ *  - Por etiqueta: si la empresa le asignó etiquetas de Pancake (las pone Botcake o el equipo).
+ *  - Automática: si no tiene etiqueta, con las señales detectadas leyendo los mensajes (pancakeSignals)
+ *    y, para «confirmó contra entrega», con los pedidos contra entrega confirmados en Pancake POS.
  * Se cuentan dos cosas en el rango:
- *  - pasaron: conversaciones que recibieron la etiqueta de la etapa dentro del rango (historial de Pancake).
- *  - ahora:   etapa actual de cada conversación del rango = la última etiqueta de etapa que tiene puesta.
+ *  - pasaron: conversaciones que llegaron a la etapa dentro del rango.
+ *  - ahora:   etapa actual de cada conversación del rango (la más avanzada a la que llegó).
  * Además: números nuevos (primer mensaje en el rango) y pedidos del POS por forma de pago.
  */
 
 const { platformOf } = require('./pancakePlatform');
+const { rulesFor, sanitizeStageRules, DEFAULT_RULES } = require('./pancakeSignals');
 
 const STAGES = [
   { key: 'inicio', label: 'Conversación inicial' },
@@ -41,21 +45,33 @@ function inRange(iso, range) {
   return t >= range.since.getTime() && t < range.until.getTime();
 }
 
+const isoOf = (v) => {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+const minIso = (...xs) => xs.map(isoOf).filter(Boolean).sort()[0] || null;
+
 /**
  * @param {import('pg').Pool} pool
  * @param {number} orgId
  * @param {{ since: Date, until: Date }} range
  */
 async function buildStages(pool, orgId, range) {
-  const connQ = await pool.query('SELECT stage_tags FROM pancake_connections WHERE organization_id = $1', [orgId]);
-  if (!connQ.rows[0]) return { connected: false, stages: STAGES, config: {}, tags: [] };
-  const config = sanitizeStageTags(connQ.rows[0].stage_tags || {});
+  const connQ = await pool.query('SELECT stage_tags, stage_rules, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
+  if (!connQ.rows[0]) {
+    return { connected: false, config: {}, tags: [], stages: STAGES.map((s) => ({ ...s, tags: [], source: 'auto', pasaron: 0, ahora: 0 })) };
+  }
+  const conn = connQ.rows[0];
+  const config = sanitizeStageTags(conn.stage_tags || {});
+  const hasPos = Boolean(conn.pos_shop_id);
 
   // Etiqueta (normalizada) → índice de etapa
   const tagStage = new Map();
   STAGES.forEach((s, i) => {
     for (const t of config[s.key] || []) tagStage.set(norm(t), i);
   });
+  const byTag = STAGES.map((s) => Boolean((config[s.key] || []).length));
 
   // Etiquetas existentes (para elegir en la configuración), solo de WhatsApp
   const tagsQ = await pool.query(
@@ -72,8 +88,29 @@ async function buildStages(pool, orgId, range) {
   }
   const tags = [...tagCounts.entries()].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count);
 
+  // Pedidos contra entrega confirmados del POS (etapa automática «confirmó contra entrega»)
+  const codByPhone = new Map();
+  const codByConv = new Map();
+  if (hasPos && !byTag[4]) {
+    const codQ = await pool.query(
+      `SELECT phone, conversation_id, confirmed_at
+         FROM pancake_orders
+        WHERE organization_id = $1 AND payment_type = 'cod' AND confirmed_at IS NOT NULL
+          AND (status IS NULL OR status NOT IN (6, 7)) AND created_at >= $2::timestamptz - interval '60 days'`,
+      [orgId, range.since],
+    );
+    const keep = (map, k, at) => {
+      if (k && at && (!map.has(k) || at < map.get(k))) map.set(k, at);
+    };
+    for (const o of codQ.rows) {
+      const at = isoOf(o.confirmed_at);
+      keep(codByPhone, o.phone, at);
+      keep(codByConv, o.conversation_id, at);
+    }
+  }
+
   const convQ = await pool.query(
-    `SELECT conversation_id, page_id, phone, first_at, tags, tag_history
+    `SELECT conversation_id, page_id, phone, first_at, tags, tag_history, stage_signals, signals_conv_updated
        FROM pancake_conversations
       WHERE organization_id = $1 AND (first_at >= $2 OR updated_at >= $2) AND first_at < $3`,
     [orgId, range.since, range.until],
@@ -83,44 +120,67 @@ async function buildStages(pool, orgId, range) {
   const passed = STAGES.map(() => new Set());
   const now = STAGES.map(() => 0);
   let sinEtapa = 0;
+  let analizadas = 0;
+  let pendientes = 0;
 
   for (const c of convQ.rows) {
     if (platformOf(c.page_id) !== 'whatsapp') continue;
     const isNew = inRange(c.first_at, range);
     if (isNew) nuevos.add(c.phone || c.conversation_id);
+    const firstAt = isoOf(c.first_at);
 
-    const history = Array.isArray(c.tag_history) ? c.tag_history : [];
+    // Fecha en que la conversación llegó a cada etapa (null = no llegó)
+    const reached = STAGES.map(() => null);
+
+    // 1) Etapas por etiqueta
     const current = (Array.isArray(c.tags) ? c.tags : []).map((t) => norm(t && t.text));
-    const lastAdd = new Map(); // etiqueta → última vez que se puso
-    let touchedInRange = false;
-    for (const h of history) {
+    let lastTag = null; // { i, at } última etiqueta de etapa puesta (y que sigue puesta)
+    for (const h of Array.isArray(c.tag_history) ? c.tag_history : []) {
       if (!h || h.action !== 'add') continue;
       const tag = norm(h.text);
       const i = tagStage.get(tag);
-      if (i == null) continue;
-      const prev = lastAdd.get(tag);
-      if (!prev || String(h.at) > prev) lastAdd.set(tag, String(h.at));
-      if (inRange(h.at, range)) {
-        passed[i].add(c.conversation_id);
-        touchedInRange = true;
-      }
+      const at = isoOf(h.at);
+      if (i == null || !at) continue;
+      if (!reached[i] || at < reached[i]) reached[i] = at;
+      if (current.includes(tag) && (!lastTag || at > lastTag.at)) lastTag = { i, at };
     }
-    // Etiqueta puesta sin historial (p. ej. antigua): cuenta si la conversación empezó en el rango
     for (const tag of current) {
       const i = tagStage.get(tag);
-      if (i != null && !lastAdd.has(tag) && isNew) passed[i].add(c.conversation_id);
+      if (i != null && !reached[i]) reached[i] = firstAt; // etiqueta puesta sin historial
     }
 
-    if (!isNew && !touchedInRange) continue;
-    // Etapa actual: la etiqueta de etapa que tiene puesta, la más reciente (o la más avanzada si no hay fecha)
-    let best = null;
-    for (const tag of current) {
-      const i = tagStage.get(tag);
-      if (i == null) continue;
-      const at = lastAdd.get(tag) || '';
-      if (!best || at > best.at || (at === best.at && i > best.i)) best = { i, at };
-    }
-    if (best) now[best.i] += 1;
+    // 2) Etapas automáticas (las que no tienen etiqueta)
+    const sig = c.stage_signals || {};
+    if (c.signals_conv_updated) analizadas += 1;
+    else if (isNew) pendientes += 1;
+    const codPos = codByConv.get(c.conversation_id) || (c.phone ? codByPhone.get(c.phone) : null);
+    const auto = [
+      firstAt,
+      minIso(sig.offer_at, sig.link_at, sig.capture_at),
+      minIso(sig.link_at),
+      minIso(sig.capture_at),
+      hasPos ? (codPos && firstAt && codPos >= firstAt ? codPos : null) : minIso(sig.cod_at),
+    ];
+    STAGES.forEach((_, i) => {
+      if (!byTag[i]) reached[i] = auto[i];
+    });
+
+    let touched = false;
+    reached.forEach((at, i) => {
+      if (at && inRange(at, range)) {
+        passed[i].add(c.conversation_id);
+        touched = true;
+      }
+    });
+
+    if (!isNew && !touched) continue;
+    // Etapa actual: la más avanzada a la que llegó; con etiquetas, la última etiqueta puesta si va más adelante
+    let best = -1;
+    reached.forEach((at, i) => {
+      if (at) best = i;
+    });
+    if (lastTag && lastTag.i > best) best = lastTag.i;
+    if (best >= 0) now[best] += 1;
     else if (isNew) sinEtapa += 1;
   }
 
@@ -139,14 +199,19 @@ async function buildStages(pool, orgId, range) {
     pedidos[k].total += r.total;
   }
 
+  const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
   return {
     connected: true,
-    configured: Object.keys(config).length > 0,
+    configured: true,
     config,
+    rules: rulesFor(conn.stage_rules),
+    customRules: sanitizeStageRules(conn.stage_rules || {}),
+    defaultRules: DEFAULT_RULES,
     tags,
     nuevos: nuevos.size,
     sinEtapa,
-    stages: STAGES.map((s, i) => ({ ...s, tags: config[s.key] || [], pasaron: passed[i].size, ahora: now[i] })),
+    analisis: { analizadas, pendientes },
+    stages: STAGES.map((s, i) => ({ ...s, tags: config[s.key] || [], source: sourceOf(s, i), pasaron: passed[i].size, ahora: now[i] })),
     pedidos,
   };
 }

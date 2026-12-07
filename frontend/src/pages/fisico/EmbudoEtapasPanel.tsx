@@ -11,7 +11,9 @@ import { panel, small, toolbarBtn } from '../../whop/whopShared';
 /* Embudo de conversación de WhatsApp por etapas (etiquetas de Pancake / Botcake). */
 
 type StageKey = 'inicio' | 'oferta' | 'link_pago' | 'captura_pago' | 'confirmado_ce';
-type Stage = { key: StageKey; label: string; tags: string[]; pasaron: number; ahora: number };
+type Stage = { key: StageKey; label: string; tags: string[]; source: 'etiqueta' | 'auto' | 'pos'; pasaron: number; ahora: number };
+type RuleKey = 'gateways' | 'offer_words' | 'cod_words' | 'capture_words';
+type Rules = Record<RuleKey, string[]>;
 type Money = { n: number; total: number };
 type EtapasData = {
   connected: boolean;
@@ -21,6 +23,10 @@ type EtapasData = {
   nuevos?: number;
   sinEtapa?: number;
   stages: Stage[];
+  rules?: Rules;
+  customRules?: Partial<Rules>;
+  defaultRules?: Rules;
+  analisis?: { analizadas: number; pendientes: number };
   pedidos?: { anticipado: Money; contraEntrega: Money; sinDato: Money };
 };
 type Mode = 'pasaron' | 'ahora';
@@ -33,12 +39,41 @@ const SUGGESTED: Record<StageKey, string> = {
   confirmado_ce: 'CONFIRMADO',
 };
 
+const RULE_LABELS: Record<RuleKey, { label: string; hint: string }> = {
+  gateways: { label: 'Pasarelas o links de pago', hint: 'Si la tienda envía un enlace con alguna de estas palabras, cuenta como «link de pago enviado».' },
+  offer_words: { label: 'Palabras de oferta', hint: 'Además de cualquier precio ($ o COP/USD), cuentan como oferta los mensajes de la tienda con estas palabras.' },
+  capture_words: { label: 'Palabras de pago del cliente', hint: 'El cliente envía una imagen después del link, o escribe alguna de estas frases.' },
+  cod_words: { label: 'Palabras de contra entrega', hint: 'Solo se usan si no hay POS conectado: se habla de contra entrega y el cliente responde.' },
+};
+
+function sourceHint(s: Stage): string {
+  if (s.source === 'etiqueta') return `Etiqueta: ${s.tags.join(', ')}`;
+  if (s.source === 'pos') return 'Pedidos confirmados en el POS';
+  if (s.key === 'inicio') return 'Automático: el cliente escribió';
+  return 'Automático: leído en el chat';
+}
+
+function ChipList({ values, onRemove }: { values: string[]; onRemove: (v: string) => void }) {
+  return (
+    <>
+      {values.map((t) => (
+        <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 8px', borderRadius: 999, background: ds.brandBg, color: ds.brand, fontSize: 12, fontWeight: 600 }}>
+          {t}
+          <button type="button" onClick={() => onRemove(t)} aria-label={`Quitar ${t}`} style={{ border: 0, background: 'none', cursor: 'pointer', color: ds.brand, padding: 0, fontSize: 14, lineHeight: 1 }}>
+            ×
+          </button>
+        </span>
+      ))}
+    </>
+  );
+}
+
 const pctOf = (v: number, base: number) => (base > 0 ? (v / base) * 100 : 0);
 
 function Row({ label, hint, value, base, max, color, fmt, strong }: { label: string; hint?: string; value: number; base: number; max: number; color: string; fmt: Fmt; strong?: boolean }) {
   const w = max > 0 ? Math.max(value > 0 ? 3 : 0, (value / max) * 100) : 0;
   return (
-    <div className="kv-cycle-row" style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr) 90px 70px', alignItems: 'center', gap: 12, padding: '7px 8px', borderRadius: 8 }}>
+    <div className="kv-cycle-row" style={{ display: 'grid', gridTemplateColumns: '220px minmax(0,1fr) 90px 70px', alignItems: 'center', gap: 12, padding: '7px 8px', borderRadius: 8 }}>
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: strong ? 700 : 600, color: ds.textPrimary }}>{label}</div>
         {hint ? <div style={{ fontSize: 11, color: ds.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hint}</div> : null}
@@ -59,6 +94,19 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
     return d;
   });
   const [input, setInput] = useState<Record<string, string>>({});
+  const [rules, setRules] = useState<Rules>(() => ({ gateways: [], offer_words: [], cod_words: [], capture_words: [], ...(data.rules || {}) }));
+  const [rulesTouched, setRulesTouched] = useState(false);
+  const addRule = (k: RuleKey) => {
+    const w = (input[`r_${k}`] || '').trim().toLowerCase();
+    if (!w) return;
+    setRules((r) => ({ ...r, [k]: r[k].includes(w) ? r[k] : [...r[k], w] }));
+    setRulesTouched(true);
+    setInput((i) => ({ ...i, [`r_${k}`]: '' }));
+  };
+  const removeRule = (k: RuleKey, w: string) => {
+    setRules((r) => ({ ...r, [k]: r[k].filter((x) => x !== w) }));
+    setRulesTouched(true);
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -74,7 +122,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
     setSaving(true);
     setError('');
     try {
-      await sendJson('/api/pancake/etapas', 'PUT', { stage_tags: draft });
+      await sendJson('/api/pancake/etapas', 'PUT', rulesTouched ? { stage_tags: draft, stage_rules: rules } : { stage_tags: draft });
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -87,9 +135,42 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
 
   return (
     <div style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 14, marginBottom: 14, background: ds.bgSubtle }}>
-      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Qué etiqueta marca cada etapa</div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Detección automática</div>
       <div style={{ ...small, marginBottom: 12 }}>
-        Elige la etiqueta de Pancake que pone Botcake (o tu equipo) cuando el cliente llega a cada paso. Puedes usar varias por etapa.
+        KOVO lee los mensajes de WhatsApp y detecta cada etapa solo. Ajusta aquí tus pasarelas y las palabras que usas en tus mensajes.
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 18 }}>
+        {(Object.keys(RULE_LABELS) as RuleKey[]).map((k) => (
+          <div key={k} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr)', gap: 12, alignItems: 'start' }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{RULE_LABELS[k].label}</div>
+              <div style={{ fontSize: 11, color: ds.textMuted }}>{RULE_LABELS[k].hint}</div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              <ChipList values={rules[k] || []} onRemove={(w) => removeRule(k, w)} />
+              <input
+                value={input[`r_${k}`] || ''}
+                placeholder="Agregar…"
+                onChange={(e) => setInput((i) => ({ ...i, [`r_${k}`]: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addRule(k);
+                  }
+                }}
+                style={{ flex: '0 1 160px', minWidth: 120, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+              />
+              <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => addRule(k)}>
+                Agregar
+              </button>
+            </div>
+          </div>
+        ))}
+        {rulesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Al guardar, las conversaciones de los últimos 60 días se vuelven a analizar en la próxima sincronización.</div> : null}
+      </div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Etiquetas (opcional)</div>
+      <div style={{ ...small, marginBottom: 12 }}>
+        Si tu equipo o Botcake ponen etiquetas en Pancake, puedes usarlas en lugar de la detección automática. Una etapa sin etiqueta se detecta sola.
       </div>
       <datalist id="kv-pancake-tags">
         {data.tags.map((t) => (
@@ -179,7 +260,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
       <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Embudo de conversación · WhatsApp</span>
       {data?.connected ? <Pill tone="good">Pancake</Pill> : null}
       <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-        {data?.connected && data.configured ? (
+        {data?.connected ? (
           <div style={{ marginBottom: -12 }}>
             <Tabs
               value={mode}
@@ -249,17 +330,17 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
           }}
         />
       ) : null}
-      {!data.configured && !editing ? (
+      {data.analisis && data.analisis.pendientes > 0 ? (
         <div style={{ marginBottom: 12 }}>
           <Notice tone="info">
-            Falta decir qué etiqueta de Pancake marca cada etapa (por ejemplo {Object.values(SUGGESTED).join(', ')}). Pulsa «Configurar etapas».
+            Analizando conversaciones: faltan {fmt.n(data.analisis.pendientes)} por leer. Se completan solas en las próximas sincronizaciones (cada 30 minutos).
           </Notice>
         </div>
       ) : null}
 
       <div style={{ overflowX: 'auto' }}>
         <div style={{ minWidth: 560 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr) 90px 70px', gap: 12, padding: '0 8px 6px', fontSize: 11, color: ds.textMuted, textTransform: 'uppercase', letterSpacing: '.04em' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '220px minmax(0,1fr) 90px 70px', gap: 12, padding: '0 8px 6px', fontSize: 11, color: ds.textMuted, textTransform: 'uppercase', letterSpacing: '.04em' }}>
             <span>Etapa</span>
             <span />
             <span style={{ textAlign: 'right' }}>Personas</span>
@@ -267,9 +348,9 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
           </div>
           <Row label="Números nuevos" hint="Primer mensaje en el rango" value={nuevos} base={nuevos} max={max} color={ds.brand} fmt={fmt} strong />
           {data.stages.map((s, i) => (
-            <Row key={s.key} label={s.label} hint={s.tags.length ? `Etiqueta: ${s.tags.join(', ')}` : 'Sin etiqueta asignada'} value={vals[i]} base={nuevos} max={max} color={s.key === 'confirmado_ce' ? '#2f8a12' : ds.brand} fmt={fmt} />
+            <Row key={s.key} label={s.label} hint={sourceHint(s)} value={vals[i]} base={nuevos} max={max} color={s.key === 'confirmado_ce' ? '#2f8a12' : ds.brand} fmt={fmt} />
           ))}
-          {mode === 'ahora' && data.configured ? (
+          {mode === 'ahora' && (data.sinEtapa || 0) > 0 ? (
             <Row label="Sin etapa" hint="Nuevos sin ninguna etiqueta de etapa" value={data.sinEtapa || 0} base={nuevos} max={max} color="#94a3b8" fmt={fmt} />
           ) : null}
           <div style={{ height: 1, background: ds.borderRow, margin: '8px 8px' }} />

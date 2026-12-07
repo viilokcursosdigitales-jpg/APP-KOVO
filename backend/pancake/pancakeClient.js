@@ -81,6 +81,21 @@ async function fetchConversationsPage({ pageId, token, since, until, lastConvers
   return Array.isArray(body.conversations) ? body.conversations : [];
 }
 
+/**
+ * Mensajes de una conversación: sin currentCount trae los más recientes; con currentCount, los anteriores.
+ * @returns {Promise<Array<object>>}
+ */
+async function fetchMessages({ pageId, conversationId, token, currentCount }) {
+  const url = buildUrl(CHAT_V1, `/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/messages`, {
+    page_access_token: token,
+    current_count: currentCount,
+  });
+  const body = await getJson(url, 'chat');
+  if (Array.isArray(body.messages)) return body.messages;
+  if (Array.isArray(body.data)) return body.data;
+  return [];
+}
+
 /** Estadísticas por anuncio en un rango (gasto, impresiones, clics, conversaciones iniciadas…). */
 async function fetchAdStats({ pageId, token, since, until }) {
   const url = buildUrl(CHAT_V1, `/pages/${encodeURIComponent(pageId)}/statistics/ads`, {
@@ -123,6 +138,7 @@ async function fetchPosOrdersPage({ shopId, apiKey, pageNumber = 1, pageSize = 1
 module.exports = {
   PancakeApiError,
   fetchConversationsPage,
+  fetchMessages,
   fetchAdStats,
   fetchPosShops,
   fetchPosOrdersPage,

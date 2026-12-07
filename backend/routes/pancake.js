@@ -6,6 +6,7 @@ const { fetchConversationsPage, fetchPosShops, fetchPosOrdersPage } = require('.
 const { syncOrganization } = require('../pancake/pancakeSync');
 const { buildFunnel } = require('../pancake/pancakeFunnel');
 const { buildStages, sanitizeStageTags } = require('../pancake/pancakeStages');
+const { sanitizeStageRules } = require('../pancake/pancakeSignals');
 const { platformOf, PLATFORM_LABELS } = require('../pancake/pancakePlatform');
 
 const DAY_MS = 86400000;
@@ -322,13 +323,25 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
 
   router.put('/etapas', requireRole('owner', 'admin'), async (req, res) => {
     try {
-      const stageTags = sanitizeStageTags((req.body || {}).stage_tags);
+      const body = req.body || {};
+      const stageTags = sanitizeStageTags(body.stage_tags);
+      const stageRules = body.stage_rules !== undefined ? sanitizeStageRules(body.stage_rules) : null;
       const r = await pool.query(
-        'UPDATE pancake_connections SET stage_tags = $2::jsonb WHERE organization_id = $1',
-        [req.organizationId, JSON.stringify(stageTags)],
+        `UPDATE pancake_connections
+            SET stage_tags = $2::jsonb, stage_rules = COALESCE($3::jsonb, stage_rules)
+          WHERE organization_id = $1`,
+        [req.organizationId, JSON.stringify(stageTags), stageRules ? JSON.stringify(stageRules) : null],
       );
       if (!r.rowCount) return res.status(404).json({ error: 'Primero conecta Pancake.' });
-      res.json({ ok: true, stage_tags: stageTags });
+      // Si cambiaron las reglas, las conversaciones se vuelven a analizar en la próxima sincronización
+      if (stageRules) {
+        await pool.query(
+          `UPDATE pancake_conversations SET signals_conv_updated = NULL, stage_signals = '{}'::jsonb
+            WHERE organization_id = $1 AND first_at >= now() - interval '60 days'`,
+          [req.organizationId],
+        );
+      }
+      res.json({ ok: true, stage_tags: stageTags, stage_rules: stageRules });
     } catch (e) {
       console.error('[pancake] guardar etapas', e);
       res.status(500).json({ error: 'No se pudo guardar la configuración' });

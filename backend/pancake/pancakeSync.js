@@ -8,6 +8,7 @@
 
 const { decryptShopifyToken } = require('../shopifyTokenCrypto');
 const { fetchConversationsPage, fetchPosOrdersPage } = require('./pancakeClient');
+const { analyzePendingConversations } = require('./pancakeSignals');
 
 const BACKFILL_DAYS = Number(process.env.PANCAKE_BACKFILL_DAYS || 120);
 const OVERLAP_SECONDS = 3600;
@@ -87,6 +88,7 @@ function mapConversation(c, pageId, cc) {
     .map((h) => ({ at: toIso(h.inserted_at), action: h.payload.action, tag_id: h.payload.tag.id, text: h.payload.tag.text }));
   return {
     conversation_id: String(c.id),
+    from_id: c.from && c.from.id ? String(c.from.id) : null,
     page_id: String(c.page_id || pageId),
     conv_type: c.type || null,
     phone,
@@ -169,8 +171,8 @@ async function upsertConversation(pool, orgId, r) {
   await pool.query(
     `INSERT INTO pancake_conversations
        (organization_id, conversation_id, page_id, conv_type, phone, alt_phones, customer_name, ad_id, ad_ids,
-        has_phone, message_count, tags, tag_history, first_at, updated_at, synced_at)
-     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9::jsonb,$10,$11,$12::jsonb,$13::jsonb,$14,$15,now())
+        has_phone, message_count, tags, tag_history, first_at, updated_at, from_id, synced_at)
+     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9::jsonb,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16,now())
      ON CONFLICT (organization_id, conversation_id) DO UPDATE SET
        page_id = EXCLUDED.page_id, conv_type = EXCLUDED.conv_type, phone = EXCLUDED.phone,
        alt_phones = EXCLUDED.alt_phones, customer_name = EXCLUDED.customer_name,
@@ -178,11 +180,11 @@ async function upsertConversation(pool, orgId, r) {
        ad_ids = EXCLUDED.ad_ids, has_phone = EXCLUDED.has_phone, message_count = EXCLUDED.message_count,
        tags = EXCLUDED.tags, tag_history = EXCLUDED.tag_history,
        first_at = COALESCE(pancake_conversations.first_at, EXCLUDED.first_at),
-       updated_at = EXCLUDED.updated_at, synced_at = now()`,
+       updated_at = EXCLUDED.updated_at, from_id = COALESCE(EXCLUDED.from_id, pancake_conversations.from_id), synced_at = now()`,
     [
       orgId, r.conversation_id, r.page_id, r.conv_type, r.phone, JSON.stringify(r.alt_phones), r.customer_name,
       r.ad_id, JSON.stringify(r.ad_ids), r.has_phone, r.message_count, JSON.stringify(r.tags),
-      JSON.stringify(r.tag_history), r.first_at, r.updated_at,
+      JSON.stringify(r.tag_history), r.first_at, r.updated_at, r.from_id,
     ],
   );
 }
@@ -335,13 +337,20 @@ async function syncOrganization(pool, organizationId, opts = {}) {
       );
       const extra = await syncExtraPages(pool, conn, opts);
       const orders = await syncOrders(pool, conn, creds, opts);
+      // Fases automáticas del embudo: lee los mensajes de las conversaciones nuevas o con actividad (no corta el sync si falla)
+      let analyzed = 0;
+      try {
+        analyzed = await analyzePendingConversations(pool, conn, creds.pageToken);
+      } catch (e) {
+        console.error(`[pancake-signals] org ${organizationId}:`, e.message);
+      }
       await pool.query(
         `UPDATE pancake_connections
            SET last_orders_sync_at = $2, last_sync_at = $2, status = 'connected', last_error = NULL, updated_at = now()
          WHERE organization_id = $1`,
         [organizationId, startedAt],
       );
-      return { conversations: conversations + extra, orders };
+      return { conversations: conversations + extra, orders, analyzed };
     } catch (e) {
       await pool.query(
         `UPDATE pancake_connections SET status = 'error', last_error = $2, updated_at = now() WHERE organization_id = $1`,

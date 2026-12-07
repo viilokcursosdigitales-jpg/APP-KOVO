@@ -694,3 +694,8 @@ ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS payment_type VARCHAR(12);
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS prepaid_amount DOUBLE PRECISION;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS cod_amount DOUBLE PRECISION;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS payment_raw JSONB;
+-- Fases automáticas del embudo de WhatsApp (sin etiquetas): señales detectadas leyendo los mensajes
+ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS from_id TEXT;
+ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS stage_signals JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS signals_conv_updated TIMESTAMPTZ;
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_rules JSONB NOT NULL DEFAULT '{}'::jsonb;
