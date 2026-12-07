@@ -537,7 +537,7 @@ function estadoOptionStyle(value: string): CSSProperties {
 function mensajeroSelectStyle(mensajero: string | null | undefined): CSSProperties {
   const v = String(mensajero || '').toLowerCase();
   if (v === 'motico') return { background: '#ede9fe', color: '#5b21b6', borderColor: '#c4b5fd' };
-  if (v === 'effix') return { background: '#e0f2fe', color: '#075985', borderColor: '#7dd3fc' };
+  if (v === 'effix') return { background: '#f3e8ff', color: '#6b21a8', borderColor: '#d8b4fe' };
   if (v === 'dropi') return { background: '#dcfce7', color: '#166534', borderColor: '#86efac' };
   return {};
 }
@@ -2258,7 +2258,7 @@ export default function PedidosPage() {
                           padding: '8px 6px',
                           textAlign: 'center',
                           fontWeight: 700,
-                          background: '#1d5bd8',
+                          background: '#7322ec',
                           color: '#fff',
                           borderBottom: '1px solid #4f29d6',
                           whiteSpace: 'nowrap',

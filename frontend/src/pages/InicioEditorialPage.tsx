@@ -25,7 +25,7 @@ function alertColors(color: ContentItem['color']) {
   if (color === 'green') return { bg: '#dcfce7', fg: '#166534', dot: '#16a34a' };
   if (color === 'yellow') return { bg: '#fef3c7', fg: '#92400e', dot: '#d97706' };
   if (color === 'red') return { bg: '#fee2e2', fg: '#991b1b', dot: '#dc2626' };
-  return { bg: '#dbeafe', fg: '#1e3a8a', dot: '#2563eb' };
+  return { bg: '#ede4ff', fg: '#4c1d95', dot: '#7322ec' };
 }
 
 function linkProps(url: string | null) {

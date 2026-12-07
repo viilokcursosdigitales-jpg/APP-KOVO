@@ -71,7 +71,7 @@ const cardBase: CSSProperties = {
   border: `1px solid ${ds.borderCard}`,
 };
 
-const PRODUCT_COLORS = ['#1d5bd8', '#4285F4', '#FE2C55', '#1D9E75', '#F59E0B', '#94A3B8'];
+const PRODUCT_COLORS = ['#7322ec', '#d946ef', '#FE2C55', '#1D9E75', '#F59E0B', '#94A3B8'];
 
 function toYmd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

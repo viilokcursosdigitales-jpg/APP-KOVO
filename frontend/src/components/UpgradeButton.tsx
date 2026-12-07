@@ -113,5 +113,5 @@ export function UpgradeButton() {
     );
   }
 
-  return <span style={badge('#e0e7ff', '#312e81', '#a5b4fc')}>Plan Enterprise ✓</span>;
+  return <span style={badge('#ede4ff', '#312e81', '#c4b5fd')}>Plan Enterprise ✓</span>;
 }

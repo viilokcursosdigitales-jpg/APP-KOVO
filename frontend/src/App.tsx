@@ -110,11 +110,11 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: 
           <button
             type="button"
             onClick={() => window.location.reload()}
-            style={{ color: '#2563eb', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+            style={{ color: '#7322ec', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
           >
             Recargar
           </button>
-          <a href="/inicio" style={{ color: '#2563eb', fontWeight: 600 }}>
+          <a href="/inicio" style={{ color: '#7322ec', fontWeight: 600 }}>
             Volver al inicio
           </a>
         </div>

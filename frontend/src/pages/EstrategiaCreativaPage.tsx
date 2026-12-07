@@ -127,8 +127,8 @@ function getBoardNodeSize(node: BoardNode): { width: number; height: number } {
   return node.size ?? getNodeSizeByKind(node.kind);
 }
 
-const HOOK_CARD_BORDER = '#7EB8E0';
-const HOOK_CARD_FILL = '#E8F4FC';
+const HOOK_CARD_BORDER = '#b9a3f0';
+const HOOK_CARD_FILL = '#f3edff';
 const MIN_NODE_WIDTH = 160;
 const MIN_NODE_HEIGHT = 88;
 
@@ -1589,7 +1589,7 @@ export default function EstrategiaCreativaPage() {
               const resizeHandleBase: CSSProperties = {
                 position: 'absolute',
                 zIndex: 6,
-                background: 'rgba(29, 91, 216, 0.22)',
+                background: 'rgba(115, 34, 236, 0.22)',
               };
 
               return (

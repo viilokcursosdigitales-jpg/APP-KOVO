@@ -18,9 +18,9 @@ const DEMO_TOP_PRODUCTS = [
 ];
 
 const CHART_COLORS = [
-  '#1d5bd8',
+  '#7322ec',
   '#22c55e',
-  '#3b82f6',
+  '#d946ef',
   '#f97316',
   '#a855f7',
   '#14b8a6',

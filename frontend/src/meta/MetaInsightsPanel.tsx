@@ -721,7 +721,7 @@ export function MetaDataSourceBadge({
             fontSize: 11,
             padding: '4px 10px',
             borderRadius: 999,
-            background: '#eef2ff',
+            background: '#f3eeff',
             color: '#4338ca',
             fontWeight: 500,
           }}

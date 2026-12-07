@@ -282,7 +282,7 @@ export function MetaFunnelPanel({
                   <g key={st.key}>
                     <polygon
                       points={pts}
-                      fill={dark ? '#1d5bd8' : '#d4e3fd'}
+                      fill={dark ? '#7322ec' : '#e4d4fd'}
                       stroke="#f0f0f0"
                       strokeWidth={1}
                     />

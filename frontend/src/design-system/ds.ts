@@ -43,12 +43,12 @@ export type KpiVariant = 'sales' | 'traffic' | 'spend' | 'conversion' | 'stock' 
 
 /** Opacidades sobre brand / success (evita concatenar hex + sufijos en template strings). */
 export const alpha = {
-  brand08: 'rgba(29, 91, 216, 0.08)',
-  brand12: 'rgba(29, 91, 216, 0.12)',
-  brand18: 'rgba(29, 91, 216, 0.15)',
-  brand35: 'rgba(29, 91, 216, 0.35)',
-  brand40: 'rgba(29, 91, 216, 0.4)',
-  brand45: 'rgba(29, 91, 216, 0.45)',
+  brand08: 'rgba(115, 34, 236, 0.08)',
+  brand12: 'rgba(115, 34, 236, 0.12)',
+  brand18: 'rgba(115, 34, 236, 0.15)',
+  brand35: 'rgba(115, 34, 236, 0.35)',
+  brand40: 'rgba(115, 34, 236, 0.4)',
+  brand45: 'rgba(115, 34, 236, 0.45)',
   success15: 'rgba(29, 158, 117, 0.15)',
 } as const;
 

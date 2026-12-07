@@ -47,7 +47,7 @@ type Group = { name: string; ids: string[] };
 
 const LOOK: Record<string, { color: string; logo: string }> = {
   'meta-web': { color: '#0f9d8a', logo: 'M→S' },
-  'meta-whatsapp': { color: '#1d5bd8', logo: 'M→W' },
+  'meta-whatsapp': { color: '#7322ec', logo: 'M→W' },
   'meta-instagram': { color: '#c13584', logo: 'M→IG' },
   'meta-facebook': { color: '#1877f2', logo: 'M→FB' },
   'meta-tiktok': { color: '#111111', logo: 'M→TT' },
