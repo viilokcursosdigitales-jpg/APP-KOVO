@@ -16,6 +16,19 @@ const { platformOf } = require('./pancakePlatform');
 const { tokensFor } = require('./pancakeSignals');
 
 const MAX_PHONES = 10;
+
+/**
+ * Número de prueba a dígitos con indicativo. Si viene con «+» (p. ej. +57 300…), se respeta tal cual; si no, se usa el
+ * indicativo de la empresa y se quita el 0 inicial del formato local (Ecuador 099… → 593 99…).
+ */
+function testPhoneDigits(raw, countryCode) {
+  const s = String(raw || '').trim();
+  const digits = s.replace(/\D/g, '');
+  if (!digits) return null;
+  if (s.startsWith('+') || s.startsWith('00')) return normalizePhone(s.startsWith('00') ? digits : digits, '');
+  const local = digits.replace(/^0+/, '');
+  return normalizePhone(local.length >= 11 ? local : `${String(countryCode || '57').replace(/\D/g, '')}${local}`, '');
+}
 const norm = (s) => String(s || '').trim().toUpperCase();
 
 /** Lista guardada: [{ phone, label, reset_at }]. Conserva reset_at de los que ya existían. */
@@ -23,7 +36,7 @@ function sanitizeTestPhones(input, prev, countryCode) {
   const before = new Map((Array.isArray(prev) ? prev : []).map((p) => [p.phone, p]));
   const out = [];
   for (const raw of Array.isArray(input) ? input : []) {
-    const phone = normalizePhone(raw && typeof raw === 'object' ? raw.phone : raw, countryCode || '57');
+    const phone = testPhoneDigits(raw && typeof raw === 'object' ? raw.phone : raw, countryCode);
     if (!phone || out.some((p) => p.phone === phone)) continue;
     const label = String((raw && raw.label) || (before.get(phone) || {}).label || '').trim().slice(0, 40);
     out.push({ phone, label, reset_at: (before.get(phone) || {}).reset_at || null });
@@ -46,7 +59,7 @@ function stageTagNames(conn) {
  */
 async function resetTestPhone(pool, conn, mainToken, rawPhone) {
   const orgId = conn.organization_id;
-  const phone = normalizePhone(rawPhone, conn.default_country_code || '57');
+  const phone = testPhoneDigits(rawPhone, conn.default_country_code);
   if (!phone) throw Object.assign(new Error('Número no válido'), { status: 400 });
   const now = new Date().toISOString();
 
@@ -112,4 +125,4 @@ async function resetTestPhone(pool, conn, mainToken, rawPhone) {
   return { phone, conversations: convQ.rows.length, tagsRemoved, ordersExcluded: ordQ.rowCount || 0, errors };
 }
 
-module.exports = { MAX_PHONES, sanitizeTestPhones, resetTestPhone };
+module.exports = { MAX_PHONES, testPhoneDigits, sanitizeTestPhones, resetTestPhone };

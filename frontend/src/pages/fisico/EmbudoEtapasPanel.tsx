@@ -16,6 +16,36 @@ type RuleKey = 'gateways' | 'offer_words' | 'cod_words' | 'capture_words';
 type Rules = Record<RuleKey, string[]>;
 type Money = { n: number; total: number };
 type TestPhone = { phone: string; label?: string; reset_at?: string | null };
+
+const PHONE_PREFIXES: Array<[string, string]> = [
+  ['57', 'Colombia'],
+  ['593', 'Ecuador'],
+  ['52', 'México'],
+  ['51', 'Perú'],
+  ['56', 'Chile'],
+  ['54', 'Argentina'],
+  ['58', 'Venezuela'],
+  ['507', 'Panamá'],
+  ['506', 'Costa Rica'],
+  ['502', 'Guatemala'],
+  ['503', 'El Salvador'],
+  ['504', 'Honduras'],
+  ['505', 'Nicaragua'],
+  ['591', 'Bolivia'],
+  ['595', 'Paraguay'],
+  ['598', 'Uruguay'],
+  ['1', 'EE. UU. / Puerto Rico / Rep. Dominicana'],
+  ['34', 'España'],
+];
+
+/** Número completo (solo dígitos, con indicativo). Con «+» se respeta lo escrito; si no, se usa el indicativo elegido. */
+function fullPhone(raw: string, prefix: string): string {
+  const t = raw.trim();
+  const digits = t.replace(/\D/g, '');
+  if (t.startsWith('+')) return digits;
+  if (t.startsWith('00')) return digits.slice(2);
+  return `${prefix}${digits.replace(/^0+/, '')}`;
+}
 type AutoTagStatus = { at: string; tagged: number; pending?: number; missing?: string[]; failed?: number; error?: string; pagesWithoutTags?: string[] };
 type AutoTag = { enabled: boolean; remove_prev: boolean; enabled_at?: string | null; tags: Partial<Record<StageKey, string>>; status?: AutoTagStatus | null };
 type EtapasData = {
@@ -33,6 +63,7 @@ type EtapasData = {
   autotag?: AutoTag;
   lastSyncAt?: string | null;
   testPhones?: TestPhone[];
+  countryCode?: string;
   pedidos?: { anticipado: Money; contraEntrega: Money; sinDato: Money };
 };
 
@@ -136,17 +167,18 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
     }
   };
   const [phones, setPhones] = useState<TestPhone[]>(() => [...(data.testPhones || [])]);
+  const [prefix, setPrefix] = useState(() => String(data.countryCode || '57').replace(/\D/g, '') || '57');
   const [phonesTouched, setPhonesTouched] = useState(false);
   const [clearing, setClearing] = useState('');
   const [phoneMsg, setPhoneMsg] = useState('');
   const addPhone = () => {
     const raw = (input.test_phone || '').trim();
-    const digits = raw.replace(/\D/g, '');
-    if (digits.length < 8) {
-      setPhoneMsg('Escribe el número completo, por ejemplo 3001234567 o +57 300 123 4567.');
+    const full = fullPhone(raw, prefix);
+    if (raw.replace(/\D/g, '').length < 7 || full.length < 10 || full.length > 15) {
+      setPhoneMsg('Escribe el número completo, por ejemplo 3001234567, o con indicativo: +57 300 123 4567.');
       return;
     }
-    if (!phones.some((p) => p.phone.endsWith(digits) || digits.endsWith(p.phone))) setPhones((l) => [...l, { phone: digits, reset_at: null }]);
+    if (!phones.some((p) => p.phone === full)) setPhones((l) => [...l, { phone: full, reset_at: null }]);
     setPhonesTouched(true);
     setPhoneMsg('');
     setInput((i) => ({ ...i, test_phone: '' }));
@@ -159,7 +191,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       const r = await sendJson<{ phone: string; conversations: number; tagsRemoved: number; ordersExcluded: number; errors?: string[] }>(
         '/api/pancake/etapas/prueba/limpiar',
         'POST',
-        { phone },
+        { phone: `+${phone}` },
       );
       const now = new Date().toISOString();
       setPhones((l) => {
@@ -211,7 +243,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       await sendJson('/api/pancake/etapas', 'PUT', {
         stage_tags: draft,
         ...(rulesTouched ? { stage_rules: rules } : {}),
-        ...(phonesTouched ? { test_phones: phones.map((p) => p.phone) } : {}),
+        ...(phonesTouched ? { test_phones: phones.map((p) => `+${p.phone}`) } : {}),
         ...(autoTouched ? { stage_autotag: { enabled: auto.enabled, remove_prev: auto.remove_prev, tags: auto.tags } } : {}),
       });
       onSaved();
@@ -335,7 +367,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
         {phones.map((p) => (
           <div key={p.phone} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '6px 10px', border: `1px solid ${ds.borderCard}`, borderRadius: 8, background: ds.bgCard }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{p.phone.length > 10 ? `+${p.phone}` : p.phone}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary, fontVariantNumeric: 'tabular-nums' }}>+{p.phone}</span>
             <span style={{ fontSize: 11.5, color: ds.textMuted }}>{p.reset_at ? `Limpiado el ${when(p.reset_at)}` : 'Sin limpiar'}</span>
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
               <button
@@ -364,6 +396,16 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
           </div>
         ))}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select
+            value={prefix}
+            onChange={(e) => setPrefix(e.target.value)}
+            aria-label="Indicativo del país"
+            style={{ padding: '5px 6px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+          >
+            {(PHONE_PREFIXES.some(([c]) => c === prefix) ? PHONE_PREFIXES : [[prefix, ''] as [string, string], ...PHONE_PREFIXES]).map(([code, name]) => (
+              <option key={code} value={code}>{`+${code} ${name}`}</option>
+            ))}
+          </select>
           <input
             value={input.test_phone || ''}
             placeholder="Número de WhatsApp, ej.: 3001234567"
