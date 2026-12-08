@@ -7,6 +7,7 @@
  */
 
 const { decryptShopifyToken } = require('../shopifyTokenCrypto');
+const { platformOf } = require('./pancakePlatform');
 const { fetchConversationsPage, fetchPosOrdersPage } = require('./pancakeClient');
 const { analyzePendingConversations } = require('./pancakeSignals');
 const { applyAutoTags } = require('./pancakeAutoTag');
@@ -227,7 +228,7 @@ function sinceFrom(lastSyncAt, { full } = {}) {
 }
 
 async function syncConversations(pool, conn, creds, opts = {}) {
-  const since = sinceFrom(conn.last_conversations_sync_at, opts);
+  const since = opts.sinceSec || sinceFrom(conn.last_conversations_sync_at, opts);
   const sinceIso = new Date(since * 1000).toISOString();
   const cc = conn.default_country_code || '57';
   let last = null;
@@ -387,6 +388,74 @@ async function syncOrganization(pool, organizationId, opts = {}) {
   }
 }
 
+const QUICK_OVERLAP_SECONDS = 120;
+const QUICK_FIRST_WINDOW_SECONDS = 15 * 60;
+
+/**
+ * Revisión rápida para el etiquetado automático: solo chats de WhatsApp actualizados desde la última revisión,
+ * su análisis de mensajes y las etiquetas. Sin POS ni otras redes. Se salta si hay una sincronización completa en curso.
+ */
+async function quickSyncOrganization(pool, organizationId) {
+  if (runningOrgs.has(organizationId)) return { skipped: true };
+  runningOrgs.add(organizationId);
+  try {
+    const q = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [organizationId]);
+    const conn = q.rows[0];
+    if (!conn || !(conn.stage_autotag && conn.stage_autotag.enabled)) return { skipped: true };
+    const startedAt = new Date().toISOString();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const lastSec = conn.last_quick_sync_at ? Math.floor(new Date(conn.last_quick_sync_at).getTime() / 1000) : 0;
+    const sinceSec = Math.max(lastSec - QUICK_OVERLAP_SECONDS, nowSec - QUICK_FIRST_WINDOW_SECONDS, 0);
+    const pageToken = decryptShopifyToken(conn.page_access_token_enc);
+
+    let conversations = 0;
+    const pages = [{ page_id: conn.page_id, token: pageToken }];
+    const extra = await pool.query('SELECT page_id, page_access_token_enc FROM pancake_pages WHERE organization_id = $1', [organizationId]);
+    for (const p of extra.rows) {
+      try {
+        pages.push({ page_id: p.page_id, token: decryptShopifyToken(p.page_access_token_enc) });
+      } catch {
+        /* token ilegible: esa página se salta */
+      }
+    }
+    for (const p of pages) {
+      if (platformOf(p.page_id) !== 'whatsapp') continue;
+      const pageConn = { organization_id: organizationId, page_id: p.page_id, default_country_code: conn.default_country_code };
+      conversations += await syncConversations(pool, pageConn, { pageToken: p.token }, { sinceSec });
+    }
+    const analyzed = conversations ? await analyzePendingConversations(pool, conn, pageToken) : 0;
+    const tagged = conversations ? (await applyAutoTags(pool, conn, pageToken)).tagged : 0;
+    await pool.query('UPDATE pancake_connections SET last_quick_sync_at = $2 WHERE organization_id = $1', [organizationId, startedAt]);
+    return { conversations, analyzed, tagged };
+  } finally {
+    runningOrgs.delete(organizationId);
+  }
+}
+
+let quickRunning = false;
+/** Revisión rápida de todas las empresas con el etiquetado automático activado (cron cada minuto). */
+async function quickSyncAllOrganizations(pool) {
+  if (quickRunning) return;
+  quickRunning = true;
+  try {
+    const q = await pool.query(
+      `SELECT pc.organization_id FROM pancake_connections pc
+       JOIN organizations o ON o.id = pc.organization_id
+       WHERE o.deleted_at IS NULL AND (pc.stage_autotag->>'enabled')::boolean IS TRUE`,
+    );
+    for (const row of q.rows) {
+      try {
+        const r = await quickSyncOrganization(pool, row.organization_id);
+        if (r.tagged) console.log(`[pancake-quick] org ${row.organization_id}: ${r.tagged} chats etiquetados`);
+      } catch (e) {
+        console.error(`[pancake-quick] org ${row.organization_id}:`, e.message);
+      }
+    }
+  } finally {
+    quickRunning = false;
+  }
+}
+
 async function syncAllOrganizations(pool) {
   const q = await pool.query(
     `SELECT pc.organization_id FROM pancake_connections pc
@@ -412,4 +481,6 @@ module.exports = {
   mapOrder,
   syncOrganization,
   syncAllOrganizations,
+  quickSyncOrganization,
+  quickSyncAllOrganizations,
 };

@@ -706,4 +706,6 @@ ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_autotag_status JS
 -- Números de prueba (pancakeTestPhones): «Limpiar chat» reinicia el chat como cliente nuevo y saca sus datos previos de las métricas
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS test_phones JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS reset_at TIMESTAMPTZ;
+-- Revisión rápida (cada minuto) de chats recientes de WhatsApp para el etiquetado automático
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS last_quick_sync_at TIMESTAMPTZ;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS test_excluded BOOLEAN NOT NULL DEFAULT false;

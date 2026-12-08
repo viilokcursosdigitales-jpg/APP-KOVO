@@ -267,7 +267,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
         </label>
       </div>
       <div style={{ ...small, marginBottom: 12 }}>
-        Cuando KOVO detecte que un chat llegó a una etapa, le pone en Pancake la etiqueta que elijas. Se aplica en cada sincronización, solo a chats con
+        Cuando KOVO detecte que un chat llegó a una etapa, le pone en Pancake la etiqueta que elijas, en menos de un minuto. Solo a chats con
         actividad desde que lo actives, y nunca hace retroceder un chat. Las etiquetas deben existir ya en Pancake.
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10, opacity: auto.enabled ? 1 : 0.55 }}>
@@ -301,7 +301,8 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       {data.autotag?.enabled ? (
         <div style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 8, padding: 10, background: ds.bgCard, fontSize: 12, color: ds.textSecondary, marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div>
-            KOVO sincroniza con Pancake cada 30 minutos. Última sincronización: <b>{when(data.lastSyncAt)}</b>.
+            KOVO revisa los chats de WhatsApp cada minuto y pone las etiquetas. Los pedidos del POS se actualizan cada 30 minutos (última sincronización
+            completa: <b>{when(data.lastSyncAt)}</b>).
           </div>
           {st ? (
             <div>

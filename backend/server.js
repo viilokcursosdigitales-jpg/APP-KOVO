@@ -105,7 +105,7 @@ const createPancakeRouter = require('./routes/pancake');
 const createDropiRouter = require('./routes/dropi');
 const createEmbudosRouter = require('./routes/embudos');
 const whopBilling = require('./billing/whop');
-const { syncAllOrganizations: syncAllPancakeOrganizations } = require('./pancake/pancakeSync');
+const { syncAllOrganizations: syncAllPancakeOrganizations, quickSyncAllOrganizations: quickSyncPancake } = require('./pancake/pancakeSync');
 const { syncAllOrganizations: syncAllDropiOrganizations } = require('./dropi/dropiSync');
 const { getActiveShopifyConnection } = require('./shopifyActiveConnection');
 const staticDir = process.env.STATIC_DIR || path.join(__dirname, '..', 'frontend', 'dist');
@@ -12779,6 +12779,16 @@ async function start() {
     { timezone: cronTz },
   );
   console.log('[pancake-sync-cron] sincronización de Pancake cada 30 min');
+
+  // Etiquetado automático casi en tiempo real: chats de WhatsApp recientes, cada minuto, solo empresas con la función activada
+  cron.schedule(
+    '* * * * *',
+    () => {
+      quickSyncPancake(pool).catch((e) => console.error('[pancake-quick-cron]', e));
+    },
+    { timezone: cronTz },
+  );
+  console.log('[pancake-quick-cron] revisión rápida de etiquetas cada minuto');
 
   cron.schedule(
     '15 * * * *',
