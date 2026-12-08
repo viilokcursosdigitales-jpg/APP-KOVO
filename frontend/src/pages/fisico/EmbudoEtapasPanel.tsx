@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../auth/api';
 import { ds } from '../../design-system/ds';
 import { sendJson } from '../../fisico/data';
 import type { Fmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
-import { Tabs } from '../../whop/WhopDashboardUi';
 import { panel, small, toolbarBtn } from '../../whop/whopShared';
 
 /* Embudo de conversación de WhatsApp por etapas (etiquetas de Pancake / Botcake). */
@@ -29,7 +28,6 @@ type EtapasData = {
   analisis?: { analizadas: number; pendientes: number };
   pedidos?: { anticipado: Money; contraEntrega: Money; sinDato: Money };
 };
-type Mode = 'pasaron' | 'ahora';
 
 const SUGGESTED: Record<StageKey, string> = {
   inicio: 'INICIO',
@@ -69,23 +67,6 @@ function ChipList({ values, onRemove }: { values: string[]; onRemove: (v: string
 }
 
 const pctOf = (v: number, base: number) => (base > 0 ? (v / base) * 100 : 0);
-
-function Row({ label, hint, value, base, max, color, fmt, strong }: { label: string; hint?: string; value: number; base: number; max: number; color: string; fmt: Fmt; strong?: boolean }) {
-  const w = max > 0 ? Math.max(value > 0 ? 3 : 0, (value / max) * 100) : 0;
-  return (
-    <div className="kv-cycle-row" style={{ display: 'grid', gridTemplateColumns: '220px minmax(0,1fr) 90px 70px', alignItems: 'center', gap: 12, padding: '7px 8px', borderRadius: 8 }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: strong ? 700 : 600, color: ds.textPrimary }}>{label}</div>
-        {hint ? <div style={{ fontSize: 11, color: ds.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hint}</div> : null}
-      </div>
-      <div style={{ height: 20, background: ds.bgSubtle, borderRadius: 5, overflow: 'hidden' }}>
-        <div className="kv-cycle-band" style={{ width: `${w}%`, height: '100%', background: color, borderRadius: 5, transition: 'width .3s' }} />
-      </div>
-      <div style={{ textAlign: 'right', fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>{fmt.n(value)}</div>
-      <div style={{ textAlign: 'right', fontSize: 12, color: ds.textMuted }}>{base > 0 ? fmt.pct(pctOf(value, base), 0) : '—'}</div>
-    </div>
-  );
-}
 
 function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: () => void; onClose: () => void }) {
   const [draft, setDraft] = useState<Record<StageKey, string[]>>(() => {
@@ -228,11 +209,114 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
   );
 }
 
+/* ---------- Gráficos ---------- */
+
+const STAGE_SHADES = ['#e4d4fd', '#c4a5f9', '#9d6cf3', '#7322ec', '#4c13a3'];
+const PAY_COLORS = { anticipado: '#7322ec', contraEntrega: '#d97706', sinDato: '#94a3b8' };
+
+const box: CSSProperties = { border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: '12px 14px', minWidth: 0 };
+const boxTitle: CSSProperties = { fontSize: 13, fontWeight: 700, color: ds.textPrimary, marginBottom: 10 };
+
+function FunnelRow({ label, hint, value, base, max, color, fmt, strong }: { label: string; hint?: string; value: number; base: number; max: number; color: string; fmt: Fmt; strong?: boolean }) {
+  const w = max > 0 ? Math.max(value > 0 ? 2 : 0, (value / max) * 100) : 0;
+  return (
+    <div
+      className="kv-cycle-row"
+      title={`${label}: ${fmt.n(value)}${base > 0 ? ` · ${fmt.pct(pctOf(value, base), 0)} de los nuevos` : ''}`}
+      style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr) 48px 42px', alignItems: 'center', gap: 10, padding: '4px 6px', borderRadius: 6 }}
+    >
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 12.5, fontWeight: strong ? 700 : 600, color: ds.textPrimary, lineHeight: 1.25 }}>{label}</div>
+        {hint ? <div style={{ fontSize: 10.5, color: ds.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hint}</div> : null}
+      </div>
+      <div style={{ height: 14, background: ds.bgSubtle, borderRadius: 4 }}>
+        <div className="kv-cycle-band" style={{ width: `${w}%`, height: '100%', background: color, borderRadius: '0 4px 4px 0', transition: 'width .3s' }} />
+      </div>
+      <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 700, color: ds.textPrimary }}>{fmt.n(value)}</div>
+      <div style={{ textAlign: 'right', fontSize: 11.5, color: ds.textMuted }}>{base > 0 ? fmt.pct(pctOf(value, base), 0) : '—'}</div>
+    </div>
+  );
+}
+
+type Seg = { label: string; value: number; color: string; extra?: string };
+
+function Donut({ segs, center, sub, fmt }: { segs: Seg[]; center: string; sub: string; fmt: Fmt }) {
+  const total = segs.reduce((a, s) => a + s.value, 0);
+  const R = 46;
+  const C = 2 * Math.PI * R;
+  const gap = total > 0 && segs.filter((s) => s.value > 0).length > 1 ? 2.5 : 0;
+  let acc = 0;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      <svg width={116} height={116} viewBox="0 0 116 116" role="img" aria-label={segs.map((s) => `${s.label}: ${s.value}`).join(', ')} style={{ flex: '0 0 auto' }}>
+        <circle cx={58} cy={58} r={R} fill="none" stroke={ds.bgSubtle} strokeWidth={14} />
+        {total > 0
+          ? segs.map((s) => {
+              if (s.value <= 0) return null;
+              const len = (s.value / total) * C;
+              const dash = Math.max(0.5, len - gap);
+              const el = (
+                <circle key={s.label} cx={58} cy={58} r={R} fill="none" stroke={s.color} strokeWidth={14} strokeDasharray={`${dash} ${C - dash}`} strokeDashoffset={-acc} transform="rotate(-90 58 58)">
+                  <title>{`${s.label}: ${fmt.n(s.value)} · ${fmt.pct((s.value / total) * 100, 0)}`}</title>
+                </circle>
+              );
+              acc += len;
+              return el;
+            })
+          : null}
+        <text x={58} y={56} textAnchor="middle" style={{ fontSize: 20, fontWeight: 800, fill: 'var(--color-text-primary)' }}>
+          {center}
+        </text>
+        <text x={58} y={73} textAnchor="middle" style={{ fontSize: 10, fill: 'var(--color-text-muted)' }}>
+          {sub}
+        </text>
+      </svg>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 140px', minWidth: 0 }}>
+        {segs.map((s) => (
+          <div key={s.label} style={{ display: 'grid', gridTemplateColumns: '10px minmax(0,1fr) auto', gap: 7, alignItems: 'center', fontSize: 12 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 3, background: s.color }} />
+            <span style={{ color: ds.textSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={s.extra ? `${s.label} · ${s.extra}` : s.label}>
+              {s.label}
+            </span>
+            <span style={{ color: ds.textPrimary, fontWeight: 700 }}>
+              {fmt.n(s.value)} <span style={{ color: ds.textMuted, fontWeight: 400 }}>{total > 0 ? fmt.pct((s.value / total) * 100, 0) : ''}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RateRing({ label, num, den, fmt }: { label: string; num: number; den: number; fmt: Fmt }) {
+  const pct = den > 0 ? Math.min(100, (num / den) * 100) : 0;
+  const R = 22;
+  const C = 2 * Math.PI * R;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }} title={`${label}: ${fmt.n(num)} de ${fmt.n(den)}`}>
+      <svg width={56} height={56} viewBox="0 0 56 56" style={{ flex: '0 0 auto' }} aria-hidden>
+        <circle cx={28} cy={28} r={R} fill="none" stroke={ds.bgSubtle} strokeWidth={6} />
+        {pct > 0 ? (
+          <circle cx={28} cy={28} r={R} fill="none" stroke={ds.brand} strokeWidth={6} strokeLinecap="round" strokeDasharray={`${(pct / 100) * C} ${C}`} transform="rotate(-90 28 28)" />
+        ) : null}
+        <text x={28} y={32} textAnchor="middle" style={{ fontSize: 11.5, fontWeight: 800, fill: 'var(--color-text-primary)' }}>
+          {den > 0 ? `${Math.round(pct)}%` : '—'}
+        </text>
+      </svg>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: ds.textPrimary, lineHeight: 1.25 }}>{label}</div>
+        <div style={{ fontSize: 11, color: ds.textMuted }}>
+          {fmt.n(num)} de {fmt.n(den)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: string; until: string; reloadKey: number; fmt: Fmt }) {
   const [data, setData] = useState<EtapasData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<Mode>('pasaron');
   const [editing, setEditing] = useState(false);
 
   const load = useCallback(async () => {
@@ -259,63 +343,63 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
       <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Embudo de conversación · WhatsApp</span>
       {data?.connected ? <Pill tone="good">Pancake</Pill> : null}
-      <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-        {data?.connected ? (
-          <div style={{ marginBottom: -12 }}>
-            <Tabs
-              value={mode}
-              onChange={setMode}
-              tabs={[
-                { id: 'pasaron', label: 'Pasaron por la etapa' },
-                { id: 'ahora', label: 'Están ahora' },
-              ]}
-            />
-          </div>
-        ) : null}
-        {data?.connected ? (
-          <button type="button" style={toolbarBtn} onClick={() => setEditing((v) => !v)}>
-            Configurar etapas
-          </button>
-        ) : null}
-      </div>
+      {data?.connected ? (
+        <button type="button" style={{ ...toolbarBtn, marginLeft: 'auto' }} onClick={() => setEditing((v) => !v)}>
+          Configurar etapas
+        </button>
+      ) : null}
     </div>
   );
 
-  if (error) {
+  if (error || !data || !data.connected) {
     return (
       <div style={panel}>
         {header}
-        <Notice tone="bad">{error}</Notice>
-      </div>
-    );
-  }
-  if (!data) {
-    return (
-      <div style={panel}>
-        {header}
-        <div style={small}>{loading ? 'Cargando…' : ''}</div>
-      </div>
-    );
-  }
-  if (!data.connected) {
-    return (
-      <div style={panel}>
-        {header}
-        <div style={small}>
-          Conecta Pancake para ver cuántos números nuevos llegan y en qué etapa de la conversación están.{' '}
-          <Link to="/integraciones" style={{ color: ds.brand, fontWeight: 600 }}>
-            Conectar Pancake
-          </Link>
-        </div>
+        {error ? <Notice tone="bad">{error}</Notice> : null}
+        {!error && !data ? <div style={small}>{loading ? 'Cargando…' : ''}</div> : null}
+        {data && !data.connected ? (
+          <div style={small}>
+            Conecta Pancake para ver cuántos números nuevos llegan y en qué etapa de la conversación están.{' '}
+            <Link to="/integraciones" style={{ color: ds.brand, fontWeight: 600 }}>
+              Conectar Pancake
+            </Link>
+          </div>
+        ) : null}
       </div>
     );
   }
 
   const nuevos = data.nuevos || 0;
-  const vals = data.stages.map((s) => (mode === 'pasaron' ? s.pasaron : s.ahora));
+  const st = data.stages;
+  const val = (k: StageKey) => st.find((s) => s.key === k)?.pasaron || 0;
   const ped = data.pedidos || { anticipado: { n: 0, total: 0 }, contraEntrega: { n: 0, total: 0 }, sinDato: { n: 0, total: 0 } };
-  const max = Math.max(nuevos, ...vals, ped.anticipado.n, 1);
+  const max = Math.max(nuevos, ...st.map((s) => s.pasaron), ped.anticipado.n, ped.contraEntrega.n, 1);
   const noPayment = ped.anticipado.n + ped.contraEntrega.n === 0 && ped.sinDato.n > 0;
+  const pedidosTot = ped.anticipado.n + ped.contraEntrega.n + ped.sinDato.n;
+
+  const ahoraSegs: Seg[] = st.map((s, i) => ({ label: s.label, value: s.ahora, color: STAGE_SHADES[i] || ds.brand }));
+  if ((data.sinEtapa || 0) > 0) ahoraSegs.push({ label: 'Sin etapa', value: data.sinEtapa || 0, color: '#94a3b8' });
+  const ahoraTot = ahoraSegs.reduce((a, s) => a + s.value, 0);
+
+  const paySegs: Seg[] = [
+    { label: 'Anticipado', value: ped.anticipado.n, color: PAY_COLORS.anticipado, extra: fmt.money(ped.anticipado.total) },
+    { label: 'Contra entrega', value: ped.contraEntrega.n, color: PAY_COLORS.contraEntrega, extra: fmt.money(ped.contraEntrega.total) },
+    ...(ped.sinDato.n ? [{ label: 'Sin forma de pago', value: ped.sinDato.n, color: PAY_COLORS.sinDato }] : []),
+  ];
+
+  const pairs: Array<[StageKey, StageKey]> = [
+    ['inicio', 'oferta'],
+    ['oferta', 'link_pago'],
+    ['link_pago', 'captura_pago'],
+  ];
+  const label = (k: StageKey) => st.find((s) => s.key === k)?.label || k;
+  const losses = pairs
+    .map(([a, b]) => {
+      const prev = val(a);
+      const lost = Math.max(0, prev - val(b));
+      return { key: `${a}-${b}`, label: `${label(a)} → ${label(b)}`, lost, pct: prev > 0 ? (lost / prev) * 100 : 0 };
+    })
+    .sort((x, y) => y.pct - x.pct);
 
   return (
     <div style={panel}>
@@ -338,31 +422,63 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
         </div>
       ) : null}
 
-      <div style={{ overflowX: 'auto' }}>
-        <div style={{ minWidth: 560 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '220px minmax(0,1fr) 90px 70px', gap: 12, padding: '0 8px 6px', fontSize: 11, color: ds.textMuted, textTransform: 'uppercase', letterSpacing: '.04em' }}>
-            <span>Etapa</span>
-            <span />
-            <span style={{ textAlign: 'right' }}>Personas</span>
-            <span style={{ textAlign: 'right' }}>% nuevos</span>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch' }}>
+        {/* Embudo */}
+        <div style={{ ...box, flex: '1.6 1 460px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
+            <span style={{ ...boxTitle, marginBottom: 0 }}>Por dónde pasaron</span>
+            <span style={{ fontSize: 11, color: ds.textMuted, marginLeft: 'auto' }}>personas · % de los nuevos</span>
           </div>
-          <Row label="Números nuevos" hint="Primer mensaje en el rango" value={nuevos} base={nuevos} max={max} color={ds.brand} fmt={fmt} strong />
-          {data.stages.map((s, i) => (
-            <Row key={s.key} label={s.label} hint={sourceHint(s)} value={vals[i]} base={nuevos} max={max} color={s.key === 'confirmado_ce' ? '#2f8a12' : ds.brand} fmt={fmt} />
+          <FunnelRow label="Números nuevos" hint="Primer mensaje en el rango" value={nuevos} base={nuevos} max={max} color={ds.brand} fmt={fmt} strong />
+          {st.map((s) => (
+            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={nuevos} max={max} color={s.key === 'confirmado_ce' ? PAY_COLORS.contraEntrega : ds.brand} fmt={fmt} />
           ))}
-          {mode === 'ahora' && (data.sinEtapa || 0) > 0 ? (
-            <Row label="Sin etapa" hint="Nuevos sin ninguna etiqueta de etapa" value={data.sinEtapa || 0} base={nuevos} max={max} color="#94a3b8" fmt={fmt} />
-          ) : null}
-          <div style={{ height: 1, background: ds.borderRow, margin: '8px 8px' }} />
-          <Row label="Compraron anticipado" hint={`Pedidos pagados · ${fmt.money(ped.anticipado.total)}`} value={ped.anticipado.n} base={nuevos} max={max} color="#16a34a" fmt={fmt} strong />
-          <Row label="Pedidos contra entrega" hint={`Pedidos del POS · ${fmt.money(ped.contraEntrega.total)}`} value={ped.contraEntrega.n} base={nuevos} max={max} color="#d97706" fmt={fmt} />
+          <div style={{ height: 1, background: ds.borderRow, margin: '6px 6px' }} />
+          <FunnelRow label="Compraron anticipado" hint={`Pagados · ${fmt.money(ped.anticipado.total)}`} value={ped.anticipado.n} base={nuevos} max={max} color={PAY_COLORS.anticipado} fmt={fmt} strong />
+          <FunnelRow label="Pedidos contra entrega" hint={`POS · ${fmt.money(ped.contraEntrega.total)}`} value={ped.contraEntrega.n} base={nuevos} max={max} color={PAY_COLORS.contraEntrega} fmt={fmt} />
+        </div>
+
+        {/* Tasas de paso */}
+        <div style={{ ...box, flex: '1 1 260px', display: 'flex', flexDirection: 'column' }}>
+          <div style={boxTitle}>Tasa de paso entre etapas</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 14, alignContent: 'start' }}>
+            <RateRing label="Nuevos → oferta" num={val('oferta')} den={nuevos} fmt={fmt} />
+            <RateRing label="Oferta → link de pago" num={val('link_pago')} den={val('oferta')} fmt={fmt} />
+            <RateRing label="Link → captura" num={val('captura_pago')} den={val('link_pago')} fmt={fmt} />
+            <RateRing label="Nuevos → pedido" num={ped.anticipado.n + ped.contraEntrega.n} den={nuevos} fmt={fmt} />
+          </div>
         </div>
       </div>
-      {noPayment ? (
-        <div style={{ ...small, marginTop: 10 }}>
-          Hay {fmt.n(ped.sinDato.n)} pedidos sin forma de pago registrada. Se completa al recargar el histórico de Pancake en Integraciones.
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch', marginTop: 12 }}>
+        <div style={{ ...box, flex: '1 1 280px' }}>
+          <div style={boxTitle}>Dónde están ahora</div>
+          <Donut segs={ahoraSegs} center={fmt.n(ahoraTot)} sub="chats" fmt={fmt} />
         </div>
-      ) : null}
+        <div style={{ ...box, flex: '1 1 280px' }}>
+          <div style={boxTitle}>Forma de pago de los pedidos</div>
+          <Donut segs={paySegs} center={fmt.n(pedidosTot)} sub="pedidos" fmt={fmt} />
+          {noPayment ? <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 8 }}>Sin forma de pago aún: recarga el histórico de Pancake en Integraciones.</div> : null}
+        </div>
+        <div style={{ ...box, flex: '1 1 280px' }}>
+          <div style={boxTitle}>Dónde se pierden más</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {losses.map((l) => (
+              <div key={l.key} title={`${l.label}: ${fmt.n(l.lost)} no siguieron`}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginBottom: 4 }}>
+                  <span style={{ color: ds.textSecondary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
+                  <span style={{ color: ds.textPrimary, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                    {fmt.pct(l.pct, 0)} <span style={{ color: ds.textMuted, fontWeight: 400 }}>· {fmt.n(l.lost)}</span>
+                  </span>
+                </div>
+                <div style={{ height: 8, background: ds.bgSubtle, borderRadius: 4 }}>
+                  <div style={{ width: `${l.pct}%`, height: '100%', background: '#dc2626', borderRadius: '0 4px 4px 0', opacity: 0.85 }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
