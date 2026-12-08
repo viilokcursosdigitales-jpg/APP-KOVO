@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { Eraser } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../auth/api';
 import { ds } from '../../design-system/ds';
@@ -14,6 +15,7 @@ type Stage = { key: StageKey; label: string; tags: string[]; source: 'etiqueta' 
 type RuleKey = 'gateways' | 'offer_words' | 'cod_words' | 'capture_words';
 type Rules = Record<RuleKey, string[]>;
 type Money = { n: number; total: number };
+type TestPhone = { phone: string; label?: string; reset_at?: string | null };
 type AutoTagStatus = { at: string; tagged: number; pending?: number; missing?: string[]; failed?: number; error?: string; pagesWithoutTags?: string[] };
 type AutoTag = { enabled: boolean; remove_prev: boolean; enabled_at?: string | null; tags: Partial<Record<StageKey, string>>; status?: AutoTagStatus | null };
 type EtapasData = {
@@ -30,6 +32,7 @@ type EtapasData = {
   analisis?: { analizadas: number; pendientes: number };
   autotag?: AutoTag;
   lastSyncAt?: string | null;
+  testPhones?: TestPhone[];
   pedidos?: { anticipado: Money; contraEntrega: Money; sinDato: Money };
 };
 
@@ -132,6 +135,50 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       setSyncing(false);
     }
   };
+  const [phones, setPhones] = useState<TestPhone[]>(() => [...(data.testPhones || [])]);
+  const [phonesTouched, setPhonesTouched] = useState(false);
+  const [clearing, setClearing] = useState('');
+  const [phoneMsg, setPhoneMsg] = useState('');
+  const addPhone = () => {
+    const raw = (input.test_phone || '').trim();
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length < 8) {
+      setPhoneMsg('Escribe el número completo, por ejemplo 3001234567 o +57 300 123 4567.');
+      return;
+    }
+    if (!phones.some((p) => p.phone.endsWith(digits) || digits.endsWith(p.phone))) setPhones((l) => [...l, { phone: digits, reset_at: null }]);
+    setPhonesTouched(true);
+    setPhoneMsg('');
+    setInput((i) => ({ ...i, test_phone: '' }));
+  };
+  const clearChat = async (phone: string) => {
+    if (!window.confirm(`¿Limpiar el chat de ${phone}?\n\nSe le quitan las etiquetas de etapa en Pancake y sus datos anteriores salen de las métricas. El próximo mensaje cuenta como un cliente nuevo. Los mensajes no se borran del chat.`)) return;
+    setClearing(phone);
+    setPhoneMsg('');
+    try {
+      const r = await sendJson<{ phone: string; conversations: number; tagsRemoved: number; ordersExcluded: number; errors?: string[] }>(
+        '/api/pancake/etapas/prueba/limpiar',
+        'POST',
+        { phone },
+      );
+      const now = new Date().toISOString();
+      setPhones((l) => {
+        const i = l.findIndex((p) => p.phone === phone || p.phone === r.phone);
+        if (i < 0) return [...l, { phone: r.phone, reset_at: now }];
+        return l.map((p, j) => (j === i ? { ...p, phone: r.phone, reset_at: now } : p));
+      });
+      const extra = r.errors && r.errors.length ? ` Avisos: ${r.errors.join(' · ')}` : '';
+      setPhoneMsg(
+        r.conversations
+          ? `Chat limpio: ${r.conversations} conversación(es), ${r.tagsRemoved} etiqueta(s) quitadas en Pancake y ${r.ordersExcluded} pedido(s) fuera de las métricas.${extra}`
+          : `No hay conversaciones guardadas con ese número todavía. Cuando escriba, contará como cliente nuevo.${extra}`,
+      );
+    } catch (e) {
+      setPhoneMsg((e as Error).message);
+    } finally {
+      setClearing('');
+    }
+  };
   const st = data.autotag?.status;
   const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }) : '—');
   const patchAuto = (p: Partial<AutoTag>) => {
@@ -164,6 +211,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       await sendJson('/api/pancake/etapas', 'PUT', {
         stage_tags: draft,
         ...(rulesTouched ? { stage_rules: rules } : {}),
+        ...(phonesTouched ? { test_phones: phones.map((p) => p.phone) } : {}),
         ...(autoTouched ? { stage_autotag: { enabled: auto.enabled, remove_prev: auto.remove_prev, tags: auto.tags } } : {}),
       });
       onSaved();
@@ -277,6 +325,65 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 18 }}>
         Si usas estas etiquetas para activar flujos de Botcake, pruébalo primero con un chat tuyo.
       </div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Números de prueba</div>
+      <div style={{ ...small, marginBottom: 10 }}>
+        Los números con los que pruebas el bot. Cuentan en las métricas como cualquier cliente. Con «Limpiar chat» vuelven a empezar como cliente nuevo: se les
+        quitan las etiquetas de etapa en Pancake y sus datos anteriores salen del embudo y de los pedidos. Los mensajes siguen en el chat y Botcake conserva su
+        propia memoria.
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+        {phones.map((p) => (
+          <div key={p.phone} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '6px 10px', border: `1px solid ${ds.borderCard}`, borderRadius: 8, background: ds.bgCard }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{p.phone.length > 10 ? `+${p.phone}` : p.phone}</span>
+            <span style={{ fontSize: 11.5, color: ds.textMuted }}>{p.reset_at ? `Limpiado el ${when(p.reset_at)}` : 'Sin limpiar'}</span>
+            <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={() => void clearChat(p.phone)}
+                disabled={Boolean(clearing)}
+                title="Quita sus etiquetas de etapa y sus datos anteriores de las métricas"
+                style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Eraser size={14} aria-hidden />
+                {clearing === p.phone ? 'Limpiando…' : 'Limpiar chat'}
+              </button>
+              <button
+                type="button"
+                aria-label={`Quitar ${p.phone} de los números de prueba`}
+                title="Quitar de la lista (no borra nada)"
+                onClick={() => {
+                  setPhones((l) => l.filter((x) => x.phone !== p.phone));
+                  setPhonesTouched(true);
+                }}
+                style={{ ...toolbarBtn, padding: '4px 8px', fontSize: 12 }}
+              >
+                ×
+              </button>
+            </span>
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input
+            value={input.test_phone || ''}
+            placeholder="Número de WhatsApp, ej.: 3001234567"
+            inputMode="tel"
+            onChange={(e) => setInput((i) => ({ ...i, test_phone: e.target.value }))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addPhone();
+              }
+            }}
+            style={{ flex: '0 1 240px', minWidth: 160, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+          />
+          <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={addPhone}>
+            Agregar número
+          </button>
+        </div>
+        {phonesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Pulsa «Guardar etapas» para guardar la lista.</div> : null}
+        {phoneMsg ? <div style={{ fontSize: 12, color: ds.textSecondary }}>{phoneMsg}</div> : null}
+      </div>
+      <div style={{ height: 10 }} />
       <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Contar etapas por etiqueta (opcional)</div>
       <div style={{ ...small, marginBottom: 12 }}>
         Si tu equipo o Botcake ponen etiquetas en Pancake, puedes usarlas en lugar de la detección automática. Una etapa sin etiqueta se detecta sola.

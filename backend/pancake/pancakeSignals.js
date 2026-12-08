@@ -102,12 +102,13 @@ const anyWord = (text, words) => words.some((w) => text.includes(w));
  * Analiza una lista de mensajes de una conversación.
  * @returns {{ offer_at?: string, link_at?: string, capture_at?: string, cod_at?: string, customer_msgs: number, page_msgs: number }}
  */
-function analyzeMessages(messages, { pageId, customerId, rules }) {
+function analyzeMessages(messages, { pageId, customerId, rules, after }) {
   const msgs = (messages || [])
     .map((m) => ({ m, at: toIso(m.inserted_at || m.created_at) }))
-    .filter((x) => x.at)
+    .filter((x) => x.at && (!after || x.at > after))
     .sort((a, b) => a.at.localeCompare(b.at));
   const sig = { customer_msgs: 0, page_msgs: 0 };
+  if (msgs.length) sig.first_msg_at = msgs[0].at; // primer mensaje leído (tras «Limpiar chat», el primero después)
   let codMention = null;
   for (const { m, at } of msgs) {
     const fromId = m.from && m.from.id != null ? String(m.from.id) : '';
@@ -132,7 +133,7 @@ function analyzeMessages(messages, { pageId, customerId, rules }) {
   return sig;
 }
 
-const SIGNAL_KEYS = ['offer_at', 'link_at', 'capture_at', 'cod_at'];
+const SIGNAL_KEYS = ['offer_at', 'link_at', 'capture_at', 'cod_at', 'first_msg_at'];
 function mergeSignals(prev, next) {
   const out = { ...(prev || {}) };
   for (const k of SIGNAL_KEYS) {
@@ -159,7 +160,8 @@ async function tokensFor(pool, conn, mainToken) {
 }
 
 async function analyzeOne(pool, orgId, row, token, rules) {
-  const ctx = { pageId: row.page_id, customerId: row.from_id, rules };
+  const after = row.reset_at ? new Date(row.reset_at).toISOString() : null;
+  const ctx = { pageId: row.page_id, customerId: row.from_id, rules, after };
   let messages = await fetchMessages({ pageId: row.page_id, conversationId: row.conversation_id, token });
   // Conversación larga sin oferta detectada en los últimos mensajes: una página más hacia atrás
   if (messages.length && (row.message_count || 0) > messages.length && !(row.stage_signals || {}).offer_at) {
@@ -171,9 +173,10 @@ async function analyzeOne(pool, orgId, row, token, rules) {
   }
   const sig = mergeSignals(row.stage_signals, analyzeMessages(messages, ctx));
   await pool.query(
-    `UPDATE pancake_conversations SET stage_signals = $3::jsonb, signals_conv_updated = $4
+    `UPDATE pancake_conversations SET stage_signals = $3::jsonb, signals_conv_updated = $4,
+            first_at = CASE WHEN reset_at IS NOT NULL AND first_at IS NULL THEN $5::timestamptz ELSE first_at END
       WHERE organization_id = $1 AND conversation_id = $2`,
-    [orgId, row.conversation_id, JSON.stringify(sig), row.updated_at || new Date().toISOString()],
+    [orgId, row.conversation_id, JSON.stringify(sig), row.updated_at || new Date().toISOString(), (after && sig.first_msg_at) || null],
   );
 }
 
@@ -187,7 +190,7 @@ async function analyzePendingConversations(pool, conn, mainToken, { limit = MAX_
   const rules = rulesFor(conn.stage_rules);
   const tokens = await tokensFor(pool, conn, mainToken);
   const q = await pool.query(
-    `SELECT conversation_id, page_id, from_id, updated_at, stage_signals, message_count
+    `SELECT conversation_id, page_id, from_id, updated_at, stage_signals, message_count, reset_at
        FROM pancake_conversations
       WHERE organization_id = $1 AND updated_at >= now() - ($2 || ' days')::interval
         AND (page_id ILIKE 'waba\\_%' OR page_id ILIKE 'wa\\_%')

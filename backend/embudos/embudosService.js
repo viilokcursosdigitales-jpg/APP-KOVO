@@ -359,7 +359,7 @@ async function loadPancake(pool, organizationId, periods) {
       `SELECT order_id, phone, conversation_id, ad_id, total_price, currency,
               confirmed_at, shipped_at, delivered_at, returned_at, canceled_at, created_at
          FROM pancake_orders
-        WHERE organization_id = $1 AND created_at >= $2 AND created_at <= $3`,
+        WHERE organization_id = $1 AND created_at >= $2 AND created_at <= $3 AND NOT test_excluded`,
       [organizationId, periods.prev.start.toISOString(), periods.cur.end.toISOString()],
     ),
   ]);

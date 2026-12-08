@@ -82,7 +82,7 @@ function autoReached(c, { hasPos, codPos }) {
  * @param {{ since: Date, until: Date }} range
  */
 async function buildStages(pool, orgId, range) {
-  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_autotag, stage_autotag_status, last_sync_at, last_conversations_sync_at, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
+  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_autotag, stage_autotag_status, last_sync_at, last_conversations_sync_at, test_phones, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
   if (!connQ.rows[0]) {
     return { connected: false, config: {}, tags: [], stages: STAGES.map((s) => ({ ...s, tags: [], source: 'auto', pasaron: 0, ahora: 0 })) };
   }
@@ -119,7 +119,7 @@ async function buildStages(pool, orgId, range) {
     const codQ = await pool.query(
       `SELECT phone, conversation_id, confirmed_at
          FROM pancake_orders
-        WHERE organization_id = $1 AND payment_type = 'cod' AND confirmed_at IS NOT NULL
+        WHERE organization_id = $1 AND payment_type = 'cod' AND confirmed_at IS NOT NULL AND NOT test_excluded
           AND (status IS NULL OR status NOT IN (6, 7)) AND created_at >= $2::timestamptz - interval '60 days'`,
       [orgId, range.since],
     );
@@ -134,7 +134,7 @@ async function buildStages(pool, orgId, range) {
   }
 
   const convQ = await pool.query(
-    `SELECT conversation_id, page_id, phone, first_at, tags, tag_history, stage_signals, signals_conv_updated
+    `SELECT conversation_id, page_id, phone, first_at, tags, tag_history, stage_signals, signals_conv_updated, reset_at
        FROM pancake_conversations
       WHERE organization_id = $1 AND (first_at >= $2 OR updated_at >= $2) AND first_at < $3`,
     [orgId, range.since, range.until],
@@ -159,8 +159,10 @@ async function buildStages(pool, orgId, range) {
     // 1) Etapas por etiqueta
     const current = (Array.isArray(c.tags) ? c.tags : []).map((t) => norm(t && t.text));
     let lastTag = null; // { i, at } última etiqueta de etapa puesta (y que sigue puesta)
+    const resetIso = c.reset_at ? new Date(c.reset_at).toISOString() : null;
     for (const h of Array.isArray(c.tag_history) ? c.tag_history : []) {
       if (!h || h.action !== 'add') continue;
+      if (resetIso && (!isoOf(h.at) || isoOf(h.at) <= resetIso)) continue; // etiquetas de antes de «Limpiar chat»
       const tag = norm(h.text);
       const i = tagStage.get(tag);
       const at = isoOf(h.at);
@@ -205,7 +207,7 @@ async function buildStages(pool, orgId, range) {
     `SELECT COALESCE(payment_type, 'sin_dato') AS tipo, count(*)::int AS n, COALESCE(sum(total_price), 0)::float AS total
        FROM pancake_orders
       WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3
-        AND (status IS NULL OR status NOT IN (6, 7))
+        AND (status IS NULL OR status NOT IN (6, 7)) AND NOT test_excluded
       GROUP BY 1`,
     [orgId, range.since, range.until],
   );
@@ -226,6 +228,7 @@ async function buildStages(pool, orgId, range) {
     defaultRules: DEFAULT_RULES,
     autotag: { ...autotagOf(conn.stage_autotag), status: conn.stage_autotag_status || null },
     lastSyncAt: conn.last_conversations_sync_at || conn.last_sync_at || null,
+    testPhones: Array.isArray(conn.test_phones) ? conn.test_phones : [],
     tags,
     nuevos: nuevos.size,
     sinEtapa,

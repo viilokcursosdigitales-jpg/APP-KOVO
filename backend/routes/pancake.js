@@ -8,6 +8,7 @@ const { buildFunnel } = require('../pancake/pancakeFunnel');
 const { buildStages, sanitizeStageTags } = require('../pancake/pancakeStages');
 const { sanitizeStageRules } = require('../pancake/pancakeSignals');
 const { sanitizeAutoTag, listWhatsappTags } = require('../pancake/pancakeAutoTag');
+const { sanitizeTestPhones, resetTestPhone } = require('../pancake/pancakeTestPhones');
 const { platformOf, PLATFORM_LABELS } = require('../pancake/pancakePlatform');
 
 const DAY_MS = 86400000;
@@ -335,25 +336,50 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     }
   });
 
+  /** «Limpiar chat» de un número de prueba: vuelve a empezar como cliente nuevo y sale de las métricas lo anterior. */
+  router.post('/etapas/prueba/limpiar', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const q = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+      const conn = q.rows[0];
+      if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      const r = await resetTestPhone(pool, conn, decryptShopifyToken(conn.page_access_token_enc), (req.body || {}).phone);
+      res.json({ ok: true, ...r });
+    } catch (e) {
+      if (e.status === 400) return res.status(400).json({ error: e.message });
+      console.error('[pancake] limpiar chat de prueba', e);
+      res.status(500).json({ error: 'No se pudo limpiar el chat' });
+    }
+  });
+
   router.put('/etapas', requireRole('owner', 'admin'), async (req, res) => {
     try {
       const body = req.body || {};
       const stageTags = sanitizeStageTags(body.stage_tags);
       const stageRules = body.stage_rules !== undefined ? sanitizeStageRules(body.stage_rules) : null;
+      const prevQ = await pool.query('SELECT stage_autotag, test_phones, default_country_code FROM pancake_connections WHERE organization_id = $1', [
+        req.organizationId,
+      ]);
+      const prevRow = prevQ.rows[0] || {};
+      const testPhones = body.test_phones !== undefined ? sanitizeTestPhones(body.test_phones, prevRow.test_phones, prevRow.default_country_code) : null;
       let autotag = null;
       if (body.stage_autotag !== undefined) {
         autotag = sanitizeAutoTag(body.stage_autotag);
-        const prevQ = await pool.query('SELECT stage_autotag FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
-        const prev = (prevQ.rows[0] && prevQ.rows[0].stage_autotag) || {};
+        const prev = prevRow.stage_autotag || {};
         // Al activarlo se marca la fecha: solo se etiquetan conversaciones con actividad desde ese momento
         autotag.enabled_at = autotag.enabled ? (prev.enabled && prev.enabled_at) || new Date().toISOString() : null;
       }
       const r = await pool.query(
         `UPDATE pancake_connections
             SET stage_tags = $2::jsonb, stage_rules = COALESCE($3::jsonb, stage_rules),
-                stage_autotag = COALESCE($4::jsonb, stage_autotag)
+                stage_autotag = COALESCE($4::jsonb, stage_autotag), test_phones = COALESCE($5::jsonb, test_phones)
           WHERE organization_id = $1`,
-        [req.organizationId, JSON.stringify(stageTags), stageRules ? JSON.stringify(stageRules) : null, autotag ? JSON.stringify(autotag) : null],
+        [
+          req.organizationId,
+          JSON.stringify(stageTags),
+          stageRules ? JSON.stringify(stageRules) : null,
+          autotag ? JSON.stringify(autotag) : null,
+          testPhones ? JSON.stringify(testPhones) : null,
+        ],
       );
       if (!r.rowCount) return res.status(404).json({ error: 'Primero conecta Pancake.' });
       // Si cambiaron las reglas, las conversaciones se vuelven a analizar en la próxima sincronización

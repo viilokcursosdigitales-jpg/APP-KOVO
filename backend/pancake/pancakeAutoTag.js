@@ -79,7 +79,7 @@ async function codConfirmed(pool, orgId) {
   const q = await pool.query(
     `SELECT phone, conversation_id, confirmed_at FROM pancake_orders
       WHERE organization_id = $1 AND payment_type = 'cod' AND confirmed_at IS NOT NULL
-        AND (status IS NULL OR status NOT IN (6, 7)) AND created_at >= now() - interval '${LOOKBACK_DAYS + 30} days'`,
+        AND (status IS NULL OR status NOT IN (6, 7)) AND NOT test_excluded AND created_at >= now() - interval '${LOOKBACK_DAYS + 30} days'`,
     [orgId],
   );
   const keep = (map, k, at) => {

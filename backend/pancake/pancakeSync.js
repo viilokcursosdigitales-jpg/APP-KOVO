@@ -180,7 +180,8 @@ async function upsertConversation(pool, orgId, r) {
        ad_id = COALESCE(EXCLUDED.ad_id, pancake_conversations.ad_id),
        ad_ids = EXCLUDED.ad_ids, has_phone = EXCLUDED.has_phone, message_count = EXCLUDED.message_count,
        tags = EXCLUDED.tags, tag_history = EXCLUDED.tag_history,
-       first_at = COALESCE(pancake_conversations.first_at, EXCLUDED.first_at),
+       first_at = CASE WHEN pancake_conversations.reset_at IS NOT NULL THEN pancake_conversations.first_at
+                       ELSE COALESCE(pancake_conversations.first_at, EXCLUDED.first_at) END,
        updated_at = EXCLUDED.updated_at, from_id = COALESCE(EXCLUDED.from_id, pancake_conversations.from_id), synced_at = now()`,
     [
       orgId, r.conversation_id, r.page_id, r.conv_type, r.phone, JSON.stringify(r.alt_phones), r.customer_name,

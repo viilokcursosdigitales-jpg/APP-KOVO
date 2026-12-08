@@ -703,3 +703,7 @@ ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_rules JSONB NOT N
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_autotag JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_stage SMALLINT;
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_autotag_status JSONB;
+-- Números de prueba (pancakeTestPhones): «Limpiar chat» reinicia el chat como cliente nuevo y saca sus datos previos de las métricas
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS test_phones JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS reset_at TIMESTAMPTZ;
+ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS test_excluded BOOLEAN NOT NULL DEFAULT false;
