@@ -82,7 +82,7 @@ function autoReached(c, { hasPos, codPos }) {
  * @param {{ since: Date, until: Date }} range
  */
 async function buildStages(pool, orgId, range) {
-  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_autotag, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
+  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_autotag, stage_autotag_status, last_sync_at, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
   if (!connQ.rows[0]) {
     return { connected: false, config: {}, tags: [], stages: STAGES.map((s) => ({ ...s, tags: [], source: 'auto', pasaron: 0, ahora: 0 })) };
   }
@@ -224,7 +224,8 @@ async function buildStages(pool, orgId, range) {
     rules: rulesFor(conn.stage_rules),
     customRules: sanitizeStageRules(conn.stage_rules || {}),
     defaultRules: DEFAULT_RULES,
-    autotag: autotagOf(conn.stage_autotag),
+    autotag: { ...autotagOf(conn.stage_autotag), status: conn.stage_autotag_status || null },
+    lastSyncAt: conn.last_sync_at || null,
     tags,
     nuevos: nuevos.size,
     sinEtapa,

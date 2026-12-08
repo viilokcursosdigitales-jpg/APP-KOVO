@@ -702,3 +702,4 @@ ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_rules JSONB NOT N
 -- Etiquetado automático por etapa (pancakeAutoTag): configuración y etapa más alta ya etiquetada
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_autotag JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_stage SMALLINT;
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_autotag_status JSONB;

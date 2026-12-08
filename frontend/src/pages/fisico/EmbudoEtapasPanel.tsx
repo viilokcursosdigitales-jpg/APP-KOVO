@@ -14,7 +14,8 @@ type Stage = { key: StageKey; label: string; tags: string[]; source: 'etiqueta' 
 type RuleKey = 'gateways' | 'offer_words' | 'cod_words' | 'capture_words';
 type Rules = Record<RuleKey, string[]>;
 type Money = { n: number; total: number };
-type AutoTag = { enabled: boolean; remove_prev: boolean; enabled_at?: string | null; tags: Partial<Record<StageKey, string>> };
+type AutoTagStatus = { at: string; tagged: number; pending?: number; missing?: string[]; failed?: number; error?: string; pagesWithoutTags?: string[] };
+type AutoTag = { enabled: boolean; remove_prev: boolean; enabled_at?: string | null; tags: Partial<Record<StageKey, string>>; status?: AutoTagStatus | null };
 type EtapasData = {
   connected: boolean;
   configured?: boolean;
@@ -28,6 +29,7 @@ type EtapasData = {
   defaultRules?: Rules;
   analisis?: { analizadas: number; pendientes: number };
   autotag?: AutoTag;
+  lastSyncAt?: string | null;
   pedidos?: { anticipado: Money; contraEntrega: Money; sinDato: Money };
 };
 
@@ -115,6 +117,22 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       alive = false;
     };
   }, [data.tags]);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
+  const syncNow = async () => {
+    setSyncing(true);
+    setSyncMsg('');
+    try {
+      const r = await sendJson<{ autoTagged?: number; analyzed?: number }>('/api/pancake/sync', 'POST');
+      setSyncMsg(`Listo: ${r.analyzed ?? 0} chats leídos y ${r.autoTagged ?? 0} etiquetados. Guarda o cierra para ver el embudo actualizado.`);
+    } catch (e) {
+      setSyncMsg((e as Error).message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+  const st = data.autotag?.status;
+  const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }) : '—');
   const patchAuto = (p: Partial<AutoTag>) => {
     setAuto((a) => ({ ...a, ...p }));
     setAutoTouched(true);
@@ -214,7 +232,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
               style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
             >
               <option value="">{pancakeTags == null ? 'Cargando etiquetas…' : 'No etiquetar'}</option>
-              {auto.tags[s.key] && pancakeTags && !pancakeTags.some((t) => t.toUpperCase() === (auto.tags[s.key] || '').toUpperCase()) ? (
+              {auto.tags[s.key] && pancakeTags && !pancakeTags.some((t) => t.trim().toUpperCase() === (auto.tags[s.key] || '').trim().toUpperCase()) ? (
                 <option value={auto.tags[s.key]}>{`${auto.tags[s.key]} (no está en Pancake)`}</option>
               ) : null}
               {(pancakeTags || []).map((t) => (
@@ -231,6 +249,30 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
         </label>
         {tagsError ? <div style={{ fontSize: 12, color: ds.warningText }}>{`${tagsError}. Se muestran las etiquetas vistas en tus chats.`}</div> : null}
       </div>
+      {data.autotag?.enabled ? (
+        <div style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 8, padding: 10, background: ds.bgCard, fontSize: 12, color: ds.textSecondary, marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div>
+            KOVO sincroniza con Pancake cada 30 minutos. Última sincronización: <b>{when(data.lastSyncAt)}</b>.
+          </div>
+          {st ? (
+            <div>
+              Último etiquetado ({when(st.at)}): <b>{st.tagged}</b> chats etiquetados de {st.pending ?? 0} pendientes
+              {st.failed ? ` · ${st.failed} fallos` : ''}.
+            </div>
+          ) : (
+            <div>Todavía no se ha aplicado ninguna etiqueta.</div>
+          )}
+          {st?.missing?.length ? <div style={{ color: ds.warningText }}>{`Estas etiquetas no existen en la página de WhatsApp del chat: ${st.missing.join(', ')}. Créalas en esa página de Pancake.`}</div> : null}
+          {st?.pagesWithoutTags?.length ? <div style={{ color: ds.warningText }}>{`No se pudieron leer las etiquetas de ${st.pagesWithoutTags.length} página(s) de WhatsApp. Revisa su token en Integraciones → Pancake.`}</div> : null}
+          {st?.error ? <div style={{ color: ds.warningText }}>{`Error: ${st.error}`}</div> : null}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+            <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => void syncNow()} disabled={syncing}>
+              {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
+            </button>
+            {syncMsg ? <span>{syncMsg}</span> : null}
+          </div>
+        </div>
+      ) : null}
       <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 18 }}>
         Si usas estas etiquetas para activar flujos de Botcake, pruébalo primero con un chat tuyo.
       </div>

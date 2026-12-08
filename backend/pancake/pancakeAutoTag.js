@@ -94,20 +94,36 @@ async function codConfirmed(pool, orgId) {
 }
 
 /**
- * Pone las etiquetas de etapa pendientes. Se llama al final de cada sincronización.
+ * Pone las etiquetas de etapa pendientes y guarda el resultado en stage_autotag_status (se ve en la configuración).
  * @returns {Promise<{ tagged: number, missing: string[] }>}
  */
-async function applyAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) {
+async function applyAutoTags(pool, conn, mainToken, opts = {}) {
+  let r;
+  try {
+    r = await runAutoTags(pool, conn, mainToken, opts);
+  } catch (e) {
+    r = { tagged: 0, pending: 0, missing: [], failed: 0, error: String(e.message || e).slice(0, 300) };
+  }
+  if (r.skipped) return r;
+  await pool.query('UPDATE pancake_connections SET stage_autotag_status = $2::jsonb WHERE organization_id = $1', [
+    conn.organization_id,
+    JSON.stringify({ at: new Date().toISOString(), ...r }),
+  ]);
+  if (r.error) throw new Error(r.error);
+  return r;
+}
+
+async function runAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) {
   const cfg = sanitizeAutoTag(conn.stage_autotag);
   const enabledAt = conn.stage_autotag && conn.stage_autotag.enabled_at;
-  if (!cfg.enabled || !enabledAt || !Object.keys(cfg.tags).length) return { tagged: 0, missing: [] };
+  if (!cfg.enabled || !enabledAt || !Object.keys(cfg.tags).length) return { skipped: true, tagged: 0, missing: [] };
   const orgId = conn.organization_id;
   const hasPos = Boolean(conn.pos_shop_id);
 
   const q = await pool.query(
     `SELECT conversation_id, page_id, phone, first_at, tags, stage_signals, autotag_stage
        FROM pancake_conversations
-      WHERE organization_id = $1 AND first_at >= now() - ($2 || ' days')::interval
+      WHERE organization_id = $1 AND updated_at >= now() - ($2 || ' days')::interval
         AND updated_at >= $3 AND signals_conv_updated IS NOT NULL
         AND (page_id ILIKE 'waba\\_%' OR page_id ILIKE 'wa\\_%')
       ORDER BY updated_at DESC NULLS LAST`,
@@ -124,11 +140,12 @@ async function applyAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}
     if (target > done) todo.push({ c, target });
     if (todo.length >= limit) break;
   }
-  if (!todo.length) return { tagged: 0, missing: [] };
+  if (!todo.length) return { tagged: 0, pending: 0, missing: [], failed: 0 };
 
   const tokens = await tokensFor(pool, conn, mainToken);
   const pageTags = await loadPageTags(tokens);
   const missing = new Set();
+  const noPage = new Set();
   let tagged = 0;
   let failures = 0;
   let idx = 0;
@@ -137,7 +154,10 @@ async function applyAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}
     const pageId = String(c.page_id);
     const token = tokens.get(pageId);
     const tags = pageTags.get(pageId);
-    if (!token || !tags) return;
+    if (!token || !tags) {
+      noPage.add(pageId);
+      return;
+    }
     const wanted = cfg.tags[STAGE_KEYS[target]];
     const tag = tags.get(norm(wanted));
     if (!tag) {
@@ -182,7 +202,7 @@ async function applyAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, todo.length) }, worker));
   if (missing.size) console.warn(`[pancake-autotag] org ${orgId}: etiquetas que no existen en Pancake: ${[...missing].join(', ')}`);
-  return { tagged, missing: [...missing] };
+  return { tagged, pending: todo.length, missing: [...missing], failed: failures, pagesWithoutTags: [...noPage] };
 }
 
 module.exports = { sanitizeAutoTag, targetStage, listWhatsappTags, applyAutoTags };

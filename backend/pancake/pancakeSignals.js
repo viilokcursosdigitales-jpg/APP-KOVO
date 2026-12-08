@@ -22,7 +22,7 @@ const DEFAULT_RULES = {
   gateways: [
     'mercadopago', 'mpago.la', 'mpago.li', 'wompi', 'bold.co', 'payu', 'stripe', 'paypal', 'epayco', 'addi',
     'sistecredito', 'kushki', 'placetopay', 'conekta', 'openpay', 'clip.mx', 'izipay', 'culqi', 'flow.cl',
-    'webpay', 'checkout', 'link de pago', 'linkdepago',
+    'webpay', 'checkout', 'pke.gg', 'whop.com', 'link de pago', 'linkdepago',
   ],
   offer_words: ['precio', 'promoción', 'promocion', 'oferta', 'descuento', 'envío gratis', 'envio gratis'],
   cod_words: ['contra entrega', 'contraentrega', 'contra-entrega', 'pago contra', 'pagar al recibir', 'pago al recibir', 'pagas al recibir', 'paga al recibir', 'pago en casa'],
@@ -49,6 +49,8 @@ function rulesFor(stored) {
   const r = sanitizeStageRules(stored || {});
   const out = {};
   for (const k of RULE_KEYS) out[k] = r[k] && r[k].length ? r[k] : DEFAULT_RULES[k];
+  // Los links de pago del propio Pancake (pke.gg) cuentan siempre, aunque la empresa tenga su propia lista
+  if (!out.gateways.includes('pke.gg')) out.gateways = [...out.gateways, 'pke.gg'];
   return out;
 }
 
@@ -187,7 +189,7 @@ async function analyzePendingConversations(pool, conn, mainToken, { limit = MAX_
   const q = await pool.query(
     `SELECT conversation_id, page_id, from_id, updated_at, stage_signals, message_count
        FROM pancake_conversations
-      WHERE organization_id = $1 AND first_at >= now() - ($2 || ' days')::interval
+      WHERE organization_id = $1 AND updated_at >= now() - ($2 || ' days')::interval
         AND (page_id ILIKE 'waba\\_%' OR page_id ILIKE 'wa\\_%')
         AND (signals_conv_updated IS NULL OR updated_at > signals_conv_updated)
       ORDER BY updated_at DESC NULLS LAST

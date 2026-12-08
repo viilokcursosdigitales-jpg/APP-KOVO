@@ -360,7 +360,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       if (stageRules) {
         await pool.query(
           `UPDATE pancake_conversations SET signals_conv_updated = NULL, stage_signals = '{}'::jsonb
-            WHERE organization_id = $1 AND first_at >= now() - interval '60 days'`,
+            WHERE organization_id = $1 AND updated_at >= now() - interval '60 days'`,
           [req.organizationId],
         );
       }
