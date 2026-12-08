@@ -345,13 +345,27 @@ async function syncOrganization(pool, organizationId, opts = {}) {
       } catch (e) {
         console.error(`[pancake-signals] org ${organizationId}:`, e.message);
       }
-      const orders = await syncOrders(pool, conn, creds, opts);
+      // Un fallo del POS (p. ej. api_key vencida) no frena el etiquetado: se guarda el error y se avisa al final
+      let orders = 0;
+      let posError = null;
+      try {
+        orders = await syncOrders(pool, conn, creds, opts);
+      } catch (e) {
+        posError = e;
+      }
       // Etiquetas de etapa en Pancake (después del POS, que da «confirmó contra entrega»). Su fallo no corta el sync.
       let autoTagged = 0;
       try {
         autoTagged = (await applyAutoTags(pool, conn, creds.pageToken)).tagged;
       } catch (e) {
         console.error(`[pancake-autotag] org ${organizationId}:`, e.message);
+      }
+      if (posError) {
+        await pool.query(
+          `UPDATE pancake_connections SET status = 'error', last_error = $2, updated_at = now() WHERE organization_id = $1`,
+          [organizationId, String(posError.message || posError).slice(0, 500)],
+        );
+        return { conversations: conversations + extra, orders, analyzed, autoTagged, posError: String(posError.message || posError) };
       }
       await pool.query(
         `UPDATE pancake_connections

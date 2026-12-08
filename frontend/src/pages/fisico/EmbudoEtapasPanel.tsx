@@ -123,8 +123,9 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
     setSyncing(true);
     setSyncMsg('');
     try {
-      const r = await sendJson<{ autoTagged?: number; analyzed?: number }>('/api/pancake/sync', 'POST');
-      setSyncMsg(`Listo: ${r.analyzed ?? 0} chats leídos y ${r.autoTagged ?? 0} etiquetados. Guarda o cierra para ver el embudo actualizado.`);
+      const r = await sendJson<{ autoTagged?: number; analyzed?: number; posError?: string }>('/api/pancake/sync', 'POST');
+      const pos = r.posError ? ` Los pedidos del POS no se actualizaron (${r.posError}): revisa la API key del POS en Integraciones → Pancake.` : '';
+      setSyncMsg(`Listo: ${r.analyzed ?? 0} chats leídos y ${r.autoTagged ?? 0} etiquetados.${pos}`);
     } catch (e) {
       setSyncMsg((e as Error).message);
     } finally {
