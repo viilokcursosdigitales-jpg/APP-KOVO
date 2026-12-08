@@ -16,7 +16,7 @@ import {
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicPricing } from '../components/PublicPricing';
 
-const BLUE = '#7322ec';
+const BLUE = '#1d5bd8';
 const INK = '#1f2329';
 const MUTED = '#5b6270';
 
@@ -102,7 +102,7 @@ function Orbit() {
             placeItems: 'center',
           }}
         >
-          <img src="/brand/kovo-icon-512.png?v=3" alt="Kovo" style={{ width: '62%' }} />
+          <img src="/brand/kovo-icon-512.png?v=4" alt="Kovo" style={{ width: '62%' }} />
         </div>
         {BRANDS.map((b, i) => {
           const [deg, ring] = spots[i];
@@ -296,7 +296,7 @@ export default function HomePage() {
       <section
         id="producto"
         style={{
-          background: 'linear-gradient(120deg, #e3fbf3 0%, #f1ebff 55%, #f8f5ff 100%)',
+          background: 'linear-gradient(120deg, #e3fbf3 0%, #e8f2ff 55%, #f4f8ff 100%)',
           padding: 'clamp(40px, 7vw, 84px) 24px clamp(48px, 7vw, 90px)',
           scrollMarginTop: 70,
         }}
@@ -329,7 +329,7 @@ export default function HomePage() {
                 letterSpacing: '-0.03em',
               }}
             >
-              <span style={{ background: 'linear-gradient(90deg, #7322ec, #a855f7)', WebkitBackgroundClip: 'text', color: 'transparent' }}>
+              <span style={{ background: 'linear-gradient(90deg, #1d5bd8, #3b8bff)', WebkitBackgroundClip: 'text', color: 'transparent' }}>
                 Del anuncio a la entrega,
               </span>
               <br />
@@ -380,7 +380,7 @@ export default function HomePage() {
       </section>
 
       {/* Integraciones */}
-      <section id="integraciones" style={{ ...section('#f9f6ff'), scrollMarginTop: 70 }}>
+      <section id="integraciones" style={{ ...section('#f5f8ff'), scrollMarginTop: 70 }}>
         <div style={wrap}>
           <div style={eyebrow}>Integraciones</div>
           <h2 style={h2}>Conecta las plataformas que ya usas</h2>
@@ -426,7 +426,7 @@ export default function HomePage() {
                     width: 48,
                     height: 48,
                     borderRadius: 14,
-                    background: '#f1e9ff',
+                    background: '#e8f0fe',
                     color: BLUE,
                     display: 'grid',
                     placeItems: 'center',
@@ -444,7 +444,7 @@ export default function HomePage() {
       </section>
 
       {/* Precios */}
-      <section id="precios" style={{ ...section('linear-gradient(180deg, #f4eeff 0%, #faf8ff 100%)'), scrollMarginTop: 70 }}>
+      <section id="precios" style={{ ...section('linear-gradient(180deg, #eef4ff 0%, #f7faff 100%)'), scrollMarginTop: 70 }}>
         <div style={eyebrow}>Precios</div>
         <PublicPricing />
       </section>

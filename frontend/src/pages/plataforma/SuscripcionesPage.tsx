@@ -73,14 +73,14 @@ type Range = { from: string; to: string };
 /** Estados de Whop en español, con su color. */
 const STATUS: Record<string, { label: string; tone: 'good' | 'warn' | 'bad' | 'info' | 'neutral'; color: string }> = {
   active: { label: 'Activa', tone: 'good', color: '#2f8a12' },
-  trialing: { label: 'En prueba', tone: 'info', color: '#7322ec' },
+  trialing: { label: 'En prueba', tone: 'info', color: '#1d5bd8' },
   past_due: { label: 'Pago fallido', tone: 'bad', color: '#d93838' },
   canceling: { label: 'Se cancela', tone: 'warn', color: '#f59e0b' },
   canceled: { label: 'Cancelada', tone: 'neutral', color: '#9ca3af' },
   expired: { label: 'Vencida', tone: 'neutral', color: '#cbd5e1' },
   completed: { label: 'Terminada', tone: 'neutral', color: '#64748b' },
   unresolved: { label: 'En disputa', tone: 'bad', color: '#b91c1c' },
-  scheduled: { label: 'Programada', tone: 'info', color: '#a78bfa' },
+  scheduled: { label: 'Programada', tone: 'info', color: '#60a5fa' },
   paused: { label: 'Pausada', tone: 'warn', color: '#fbbf24' },
 };
 const statusOf = (s: string) => STATUS[s] || { label: s || '—', tone: 'neutral' as const, color: '#9ca3af' };
@@ -454,7 +454,7 @@ export default function SuscripcionesPage() {
   }, [inPeriod, query]);
 
   // Gráfico principal
-  const brand = cssColor('--color-brand', '#7322ec');
+  const brand = cssColor('--color-brand', '#1d5bd8');
   const muted = cssColor('--color-text-muted', '#6b7280');
   const grid = cssColor('--color-border-row', '#f0f1f3');
   const metricDef = METRICS.find((m) => m.id === metric) || METRICS[0];
@@ -470,7 +470,7 @@ export default function SuscripcionesPage() {
         label: 'Rango elegido',
         data: cb.map(valueOf),
         borderColor: brand,
-        backgroundColor: 'rgba(115, 34, 236, 0.08)',
+        backgroundColor: 'rgba(29, 91, 216, 0.08)',
         fill: true,
         cubicInterpolationMode: 'monotone',
         pointRadius: cb.length > 31 ? 0 : 3,
@@ -520,7 +520,7 @@ export default function SuscripcionesPage() {
 
   const hourData: ChartData<'line'> = {
     labels: hourly.map((_, i) => `${i}h`),
-    datasets: [{ label: 'Cobrado', data: hourly, borderColor: brand, backgroundColor: 'rgba(115, 34, 236, 0.08)', fill: true, cubicInterpolationMode: 'monotone', pointRadius: 0, borderWidth: 2 }],
+    datasets: [{ label: 'Cobrado', data: hourly, borderColor: brand, backgroundColor: 'rgba(29, 91, 216, 0.08)', fill: true, cubicInterpolationMode: 'monotone', pointRadius: 0, borderWidth: 2 }],
   };
   const hourOptions: ChartOptions<'line'> = {
     responsive: true,

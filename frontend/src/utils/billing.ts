@@ -42,7 +42,7 @@ export const PLAN_INCLUDES = [
 export const PLAN_ACCENTS: Record<PlanKey, string> = {
   monthly: '#e8478b',
   quarterly: '#12a150',
-  semiannual: '#7322ec',
+  semiannual: '#1d5bd8',
   annual: '#f59e0b',
 };
 

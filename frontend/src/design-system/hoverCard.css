@@ -11,7 +11,7 @@
 .kv-hover-card:focus-within {
   transform: translateY(-3px);
   border-color: var(--color-brand) !important;
-  box-shadow: 0 10px 28px rgba(115, 34, 236, 0.14);
+  box-shadow: 0 10px 28px rgba(29, 91, 216, 0.14);
 }
 
 /* Tarjeta que es un enlace: el texto no se subraya. */

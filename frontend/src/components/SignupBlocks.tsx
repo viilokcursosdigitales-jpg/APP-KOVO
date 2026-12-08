@@ -15,7 +15,7 @@ import {
   IconChartPie,
 } from '@tabler/icons-react';
 
-const BLUE = '#7322ec';
+const BLUE = '#1d5bd8';
 const INK = '#1f2329';
 const MUTED = '#5b6270';
 
@@ -155,7 +155,7 @@ const STEPS = [
     icon: <IconPlugConnected size={30} />,
     title: 'Conectas tus cuentas',
     text: 'Unes tu tienda Shopify, tus anuncios de Facebook e Instagram y tus chats de Pancake. Son unos clics y no tienes que saber de tecnología.',
-    color: '#7322ec',
+    color: '#1d5bd8',
   },
   {
     n: 2,
@@ -222,7 +222,7 @@ export function ExplainSimple() {
 
 const PAY = [
   { when: 'Hoy', amount: '0 USD', text: 'Creas tu cuenta y pones tu tarjeta. No se cobra nada.', color: '#12a150' },
-  { when: 'Días 1 a 3', amount: 'Gratis', text: 'Usas Kovo completo. Si no te sirve, cancelas y no pagas.', color: '#7322ec' },
+  { when: 'Días 1 a 3', amount: 'Gratis', text: 'Usas Kovo completo. Si no te sirve, cancelas y no pagas.', color: '#1d5bd8' },
   { when: 'Día 4', amount: '20 USD', text: 'Empieza tu plan mensual por empresa. Se renueva cada mes.', color: '#7c3aed' },
   { when: 'Cuando quieras', amount: 'Desde 15 USD/mes', text: 'Pasa a 3, 6 o 12 meses y ahorra hasta 3 meses.', color: '#f59e0b' },
 ];

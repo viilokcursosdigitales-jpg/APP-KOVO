@@ -260,10 +260,10 @@ function buildBatchPrintDocument(
       font-weight: 600;
       font-size: 14px;
       cursor: pointer;
-      background: #8b5cf6;
+      background: #3b82f6;
       color: #fff;
     }
-    .motico-preview-toolbar .motico-preview-print:hover { background: #7322ec; }
+    .motico-preview-toolbar .motico-preview-print:hover { background: #2563eb; }
     @media print {
       .motico-preview-toolbar { display: none !important; }
     }
@@ -374,7 +374,7 @@ function buildBatchPrintDocument(
       align-self: stretch;
       min-height: 0;
       border-right: 1px solid #000;
-      background: #f3edff;
+      background: #e8f4fc;
       display: flex;
       align-items: center;
       justify-content: center;

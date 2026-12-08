@@ -40,7 +40,7 @@ export function PublicPricing({ title = true }: { title?: boolean }) {
               letterSpacing: '-0.02em',
             }}
           >
-            Un precio por empresa. <span style={{ color: '#7322ec' }}>Sin sorpresas.</span>
+            Un precio por empresa. <span style={{ color: '#1d5bd8' }}>Sin sorpresas.</span>
           </h2>
           <p style={{ textAlign: 'center', margin: '0 auto 40px', fontSize: 16, color: '#5b6270', maxWidth: 600 }}>
             Elige cuánto tiempo quieres pagar por adelantado: entre más largo, más ahorras. El plan mensual empieza con 3

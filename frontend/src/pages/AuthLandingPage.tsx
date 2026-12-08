@@ -13,8 +13,8 @@ import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } fr
 
 /** Marca Kovo en la web pública (igual que la página de inicio). */
 const K = {
-  blue: '#7322ec',
-  blueDark: '#5414b8',
+  blue: '#1d5bd8',
+  blueDark: '#0f3fa8',
   ink: '#1f2329',
   muted: '#5b6270',
   line: '#e3e8f2',
@@ -85,7 +85,7 @@ const primaryCta: CSSProperties = {
   padding: '16px 18px',
   borderRadius: 14,
   border: 'none',
-  background: `linear-gradient(90deg, ${K.blue}, #a855f7)`,
+  background: `linear-gradient(90deg, ${K.blue}, #3b7bff)`,
   color: '#fff',
   fontWeight: 800,
   fontSize: 16,
@@ -387,7 +387,7 @@ export default function AuthLandingPage() {
       {/* —— Hero + formulario —— */}
       <section
         style={{
-          background: 'linear-gradient(120deg, #e3fbf3 0%, #f1ebff 55%, #f8f5ff 100%)',
+          background: 'linear-gradient(120deg, #e3fbf3 0%, #e8f2ff 55%, #f4f8ff 100%)',
           padding: 'clamp(28px, 5vw, 64px) 20px clamp(40px, 6vw, 72px)',
         }}
       >
@@ -413,7 +413,7 @@ export default function AuthLandingPage() {
               {isRegister ? (
                 <>
                   Descubre qué anuncio{' '}
-                  <span style={{ background: 'linear-gradient(90deg, #12a150, #7322ec)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+                  <span style={{ background: 'linear-gradient(90deg, #12a150, #1d5bd8)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
                     te deja dinero
                   </span>{' '}
                   y cuál te lo quita
@@ -578,7 +578,7 @@ export default function AuthLandingPage() {
                     {twoFactorChallenge ? 'Verificación en dos pasos' : 'Inicia sesión'}
                   </h2>
                   {registered && (
-                    <div style={alertBox('#f1e9ff', K.blueDark)}>
+                    <div style={alertBox('#e8f0fe', K.blueDark)}>
                       Cuenta creada. Entra con tu correo y contraseña y activa tus 3 días gratis (se pide tarjeta; no se cobra hasta el día 4).
                     </div>
                   )}
@@ -809,7 +809,7 @@ export default function AuthLandingPage() {
           </section>
 
           {/* —— Cómo pagas —— */}
-          <section style={{ padding: 'clamp(56px, 8vw, 90px) 20px', background: '#f9f6ff' }}>
+          <section style={{ padding: 'clamp(56px, 8vw, 90px) 20px', background: '#f5f8ff' }}>
             <div style={{ maxWidth: 1100, margin: '0 auto' }}>
               <div style={eyebrow}>Sin letra pequeña</div>
               <h2 style={sectionTitle}>¿Cómo pagas?</h2>
@@ -819,7 +819,7 @@ export default function AuthLandingPage() {
           </section>
 
           {/* —— Precios —— */}
-          <section style={{ background: 'linear-gradient(180deg, #f4eeff 0%, #faf8ff 100%)', padding: 'clamp(56px, 8vw, 90px) 20px' }}>
+          <section style={{ background: 'linear-gradient(180deg, #eef4ff 0%, #f7faff 100%)', padding: 'clamp(56px, 8vw, 90px) 20px' }}>
             <div style={eyebrow}>Precios</div>
             <PublicPricing />
           </section>
@@ -833,7 +833,7 @@ export default function AuthLandingPage() {
                 textAlign: 'center',
                 padding: '32px 28px',
                 borderRadius: 24,
-                background: 'linear-gradient(135deg, #7322ec, #a855f7)',
+                background: 'linear-gradient(135deg, #1d5bd8, #3b7bff)',
                 color: '#fff',
               }}
             >

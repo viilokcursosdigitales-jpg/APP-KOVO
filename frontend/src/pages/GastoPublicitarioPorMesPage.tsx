@@ -489,7 +489,7 @@ export default function GastoPublicitarioPorMesPage() {
     const manualTotal = Object.values(byPlatform).reduce((s, v) => s + v, 0);
     byPlatform.meta += Math.max(0, totalSpend - manualTotal);
     return [
-      { label: 'Meta Ads', value: byPlatform.meta, color: '#7322ec' },
+      { label: 'Meta Ads', value: byPlatform.meta, color: '#1d5bd8' },
       { label: 'Google Ads', value: byPlatform.google, color: '#4285F4' },
       { label: 'TikTok Ads', value: byPlatform.tiktok, color: '#FE2C55' },
       { label: 'Otros', value: byPlatform.otros, color: '#94A3B8' },

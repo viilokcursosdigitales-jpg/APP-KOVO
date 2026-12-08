@@ -211,8 +211,8 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
 
 /* ---------- Gráficos ---------- */
 
-const STAGE_SHADES = ['#e4d4fd', '#c4a5f9', '#9d6cf3', '#7322ec', '#4c13a3'];
-const PAY_COLORS = { anticipado: '#7322ec', contraEntrega: '#d97706', sinDato: '#94a3b8' };
+const STAGE_SHADES = ['#dbe7fd', '#a9c4f7', '#6b98ee', '#1d5bd8', '#0f3fa8'];
+const PAY_COLORS = { anticipado: '#1d5bd8', contraEntrega: '#d97706', sinDato: '#94a3b8' };
 
 const box: CSSProperties = { border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: '12px 14px', minWidth: 0 };
 const boxTitle: CSSProperties = { fontSize: 13, fontWeight: 700, color: ds.textPrimary, marginBottom: 10 };

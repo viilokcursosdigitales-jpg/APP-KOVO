@@ -8,7 +8,7 @@ export const DROPi_C = {
   estadoPendiente: '#BA7517',
   estadoOtros: '#5F5E5A',
   carrier1: '#6366f1',
-  carrier2: '#5b21b6',
+  carrier2: '#185FA5',
   carrier3: '#1D9E75',
   carrierRest: '#94a3b8',
   margenHigh: '#059669',

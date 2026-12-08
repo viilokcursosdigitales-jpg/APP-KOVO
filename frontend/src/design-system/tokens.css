@@ -1,10 +1,10 @@
 /* KOVO Design System — tokens (estilo Pancake POS: azul, fondo gris claro, tarjetas blancas) */
 
 :root {
-  --color-brand: #7322ec;
-  --color-brand-soft: #9d5cf5;
-  --color-brand-bg: #f1e9ff;
-  --color-brand-pale: #e4d4fd;
+  --color-brand: #1d5bd8;
+  --color-brand-soft: #5b8def;
+  --color-brand-bg: #e8f0fe;
+  --color-brand-pale: #d4e3fd;
 
   --color-bg-app: #f0f2f5;
   --color-bg-card: #ffffff;
@@ -22,8 +22,8 @@
 
   --color-success-bg: #ecf8e6;
   --color-success-text: #2f8a12;
-  --color-info-bg: #f1e9ff;
-  --color-info-text: #7322ec;
+  --color-info-bg: #e8f0fe;
+  --color-info-text: #1d5bd8;
   --color-warning-bg: #fff4e5;
   --color-warning-text: #c25e00;
   --color-danger-bg: #fdeeee;
@@ -36,14 +36,14 @@
 
   --kpi-sales-bg: #e6f4dd;
   --kpi-sales-icon: #2f8a12;
-  --kpi-traffic-bg: #f1e9ff;
-  --kpi-traffic-icon: #7322ec;
+  --kpi-traffic-bg: #e8f0fe;
+  --kpi-traffic-icon: #1d5bd8;
   --kpi-spend-bg: #fff0e0;
   --kpi-spend-icon: #ef7d00;
-  --kpi-conv-bg: #f1e9ff;
-  --kpi-conv-icon: #7322ec;
-  --kpi-stock-bg: #ece3fd;
-  --kpi-stock-icon: #5414b8;
+  --kpi-conv-bg: #e8f0fe;
+  --kpi-conv-icon: #1d5bd8;
+  --kpi-stock-bg: #e3ecfb;
+  --kpi-stock-icon: #1846a8;
   --kpi-alert-bg: #fdeeee;
   --kpi-alert-icon: #d93838;
 
@@ -54,10 +54,10 @@
 }
 
 html[data-theme='dark'] {
-  --color-brand: #a78bfa;
-  --color-brand-soft: #c4b5fd;
-  --color-brand-bg: rgba(167, 139, 250, 0.18);
-  --color-brand-pale: rgba(167, 139, 250, 0.12);
+  --color-brand: #4f86f0;
+  --color-brand-soft: #8fb2f5;
+  --color-brand-bg: rgba(79, 134, 240, 0.18);
+  --color-brand-pale: rgba(79, 134, 240, 0.12);
 
   --color-bg-app: #0f1217;
   --color-bg-card: #181c23;
@@ -94,8 +94,8 @@ html[data-theme='dark'] {
 
   --color-success-bg: rgba(47, 138, 18, 0.18);
   --color-success-text: #6cc24a;
-  --color-info-bg: rgba(167, 139, 250, 0.2);
-  --color-info-text: #c4b5fd;
+  --color-info-bg: rgba(79, 134, 240, 0.2);
+  --color-info-text: #8fb2f5;
   --color-warning-bg: rgba(239, 125, 0, 0.2);
   --color-warning-text: #f5a54a;
   --color-danger-bg: rgba(217, 56, 56, 0.2);
@@ -105,14 +105,14 @@ html[data-theme='dark'] {
 
   --kpi-sales-bg: rgba(47, 138, 18, 0.22);
   --kpi-sales-icon: #6cc24a;
-  --kpi-traffic-bg: rgba(167, 139, 250, 0.22);
-  --kpi-traffic-icon: #c4b5fd;
+  --kpi-traffic-bg: rgba(79, 134, 240, 0.22);
+  --kpi-traffic-icon: #8fb2f5;
   --kpi-spend-bg: rgba(239, 125, 0, 0.22);
   --kpi-spend-icon: #f5a54a;
-  --kpi-conv-bg: rgba(167, 139, 250, 0.2);
-  --kpi-conv-icon: #c4b5fd;
-  --kpi-stock-bg: rgba(84, 20, 184, 0.3);
-  --kpi-stock-icon: #c4b5fd;
+  --kpi-conv-bg: rgba(79, 134, 240, 0.2);
+  --kpi-conv-icon: #8fb2f5;
+  --kpi-stock-bg: rgba(24, 70, 168, 0.3);
+  --kpi-stock-icon: #8fb2f5;
   --kpi-alert-bg: rgba(217, 56, 56, 0.22);
   --kpi-alert-icon: #f07272;
 }
@@ -218,5 +218,5 @@ a.kovo-sidebar-link:hover:not([aria-current='page']) {
 /* Tarjeta de integración: realce suave al pasar el ratón (estilo Pancake) */
 .kovo-integration-card:hover {
   border-color: var(--color-brand-soft) !important;
-  box-shadow: 0 2px 10px rgba(115, 34, 236, 0.08);
+  box-shadow: 0 2px 10px rgba(29, 91, 216, 0.08);
 }

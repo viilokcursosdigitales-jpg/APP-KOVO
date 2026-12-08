@@ -260,7 +260,7 @@ export function TrendChart({
   shownCur: string;
   fmtMoney: (v: number, cur: string, compact?: boolean) => string;
 }) {
-  const brand = cssColor('--color-brand', '#7322ec');
+  const brand = cssColor('--color-brand', '#1d5bd8');
   const muted = cssColor('--color-text-muted', '#6b7280');
   const grid = cssColor('--color-border-row', '#f0f1f3');
   const cb = buckets(range);
@@ -273,7 +273,7 @@ export function TrendChart({
         label: 'Rango elegido',
         data: cb.map(val),
         borderColor: brand,
-        backgroundColor: 'rgba(115, 34, 236, 0.08)',
+        backgroundColor: 'rgba(29, 91, 216, 0.08)',
         fill: true,
         cubicInterpolationMode: 'monotone',
         pointRadius: cb.length > 31 ? 0 : 3,
