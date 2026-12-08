@@ -336,14 +336,15 @@ async function syncOrganization(pool, organizationId, opts = {}) {
         [organizationId, startedAt],
       );
       const extra = await syncExtraPages(pool, conn, opts);
-      const orders = await syncOrders(pool, conn, creds, opts);
-      // Fases automáticas del embudo: lee los mensajes de las conversaciones nuevas o con actividad (no corta el sync si falla)
+      // Fases automáticas del embudo: lee los mensajes de las conversaciones nuevas o con actividad.
+      // Va antes del POS para que un fallo del POS no la frene, y su propio fallo no corta el sync.
       let analyzed = 0;
       try {
         analyzed = await analyzePendingConversations(pool, conn, creds.pageToken);
       } catch (e) {
         console.error(`[pancake-signals] org ${organizationId}:`, e.message);
       }
+      const orders = await syncOrders(pool, conn, creds, opts);
       await pool.query(
         `UPDATE pancake_connections
            SET last_orders_sync_at = $2, last_sync_at = $2, status = 'connected', last_error = NULL, updated_at = now()
