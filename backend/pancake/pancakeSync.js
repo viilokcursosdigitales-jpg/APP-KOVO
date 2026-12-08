@@ -9,6 +9,7 @@
 const { decryptShopifyToken } = require('../shopifyTokenCrypto');
 const { fetchConversationsPage, fetchPosOrdersPage } = require('./pancakeClient');
 const { analyzePendingConversations } = require('./pancakeSignals');
+const { applyAutoTags } = require('./pancakeAutoTag');
 
 const BACKFILL_DAYS = Number(process.env.PANCAKE_BACKFILL_DAYS || 120);
 const OVERLAP_SECONDS = 3600;
@@ -345,13 +346,20 @@ async function syncOrganization(pool, organizationId, opts = {}) {
         console.error(`[pancake-signals] org ${organizationId}:`, e.message);
       }
       const orders = await syncOrders(pool, conn, creds, opts);
+      // Etiquetas de etapa en Pancake (después del POS, que da «confirmó contra entrega»). Su fallo no corta el sync.
+      let autoTagged = 0;
+      try {
+        autoTagged = (await applyAutoTags(pool, conn, creds.pageToken)).tagged;
+      } catch (e) {
+        console.error(`[pancake-autotag] org ${organizationId}:`, e.message);
+      }
       await pool.query(
         `UPDATE pancake_connections
            SET last_orders_sync_at = $2, last_sync_at = $2, status = 'connected', last_error = NULL, updated_at = now()
          WHERE organization_id = $1`,
         [organizationId, startedAt],
       );
-      return { conversations: conversations + extra, orders, analyzed };
+      return { conversations: conversations + extra, orders, analyzed, autoTagged };
     } catch (e) {
       await pool.query(
         `UPDATE pancake_connections SET status = 'error', last_error = $2, updated_at = now() WHERE organization_id = $1`,

@@ -39,6 +39,14 @@ function sanitizeStageTags(input) {
   return out;
 }
 
+/** Configuración del etiquetado automático tal como la ve el cliente. */
+function autotagOf(raw) {
+  const a = raw && typeof raw === 'object' ? raw : {};
+  const tags = {};
+  for (const s of STAGES) if (a.tags && typeof a.tags[s.key] === 'string' && a.tags[s.key]) tags[s.key] = a.tags[s.key];
+  return { enabled: Boolean(a.enabled), remove_prev: Boolean(a.remove_prev), enabled_at: a.enabled_at || null, tags };
+}
+
 function inRange(iso, range) {
   if (!iso) return false;
   const t = new Date(iso).getTime();
@@ -53,12 +61,28 @@ const isoOf = (v) => {
 const minIso = (...xs) => xs.map(isoOf).filter(Boolean).sort()[0] || null;
 
 /**
+ * Fecha en que una conversación llegó a cada etapa según la detección automática (null = no llegó).
+ * Con POS, «confirmó contra entrega» sale del pedido contra entrega confirmado (codPos); sin POS, del chat.
+ */
+function autoReached(c, { hasPos, codPos }) {
+  const sig = c.stage_signals || {};
+  const firstAt = isoOf(c.first_at);
+  return [
+    firstAt,
+    minIso(sig.offer_at, sig.link_at, sig.capture_at),
+    minIso(sig.link_at),
+    minIso(sig.capture_at),
+    hasPos ? (codPos && firstAt && codPos >= firstAt ? codPos : null) : minIso(sig.cod_at),
+  ];
+}
+
+/**
  * @param {import('pg').Pool} pool
  * @param {number} orgId
  * @param {{ since: Date, until: Date }} range
  */
 async function buildStages(pool, orgId, range) {
-  const connQ = await pool.query('SELECT stage_tags, stage_rules, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
+  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_autotag, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
   if (!connQ.rows[0]) {
     return { connected: false, config: {}, tags: [], stages: STAGES.map((s) => ({ ...s, tags: [], source: 'auto', pasaron: 0, ahora: 0 })) };
   }
@@ -150,17 +174,10 @@ async function buildStages(pool, orgId, range) {
     }
 
     // 2) Etapas automáticas (las que no tienen etiqueta)
-    const sig = c.stage_signals || {};
     if (c.signals_conv_updated) analizadas += 1;
     else if (isNew) pendientes += 1;
     const codPos = codByConv.get(c.conversation_id) || (c.phone ? codByPhone.get(c.phone) : null);
-    const auto = [
-      firstAt,
-      minIso(sig.offer_at, sig.link_at, sig.capture_at),
-      minIso(sig.link_at),
-      minIso(sig.capture_at),
-      hasPos ? (codPos && firstAt && codPos >= firstAt ? codPos : null) : minIso(sig.cod_at),
-    ];
+    const auto = autoReached(c, { hasPos, codPos });
     STAGES.forEach((_, i) => {
       if (!byTag[i]) reached[i] = auto[i];
     });
@@ -207,6 +224,7 @@ async function buildStages(pool, orgId, range) {
     rules: rulesFor(conn.stage_rules),
     customRules: sanitizeStageRules(conn.stage_rules || {}),
     defaultRules: DEFAULT_RULES,
+    autotag: autotagOf(conn.stage_autotag),
     tags,
     nuevos: nuevos.size,
     sinEtapa,
@@ -216,4 +234,4 @@ async function buildStages(pool, orgId, range) {
   };
 }
 
-module.exports = { STAGES, sanitizeStageTags, buildStages };
+module.exports = { STAGES, sanitizeStageTags, autoReached, isoOf, buildStages };

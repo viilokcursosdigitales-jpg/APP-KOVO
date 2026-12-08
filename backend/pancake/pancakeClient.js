@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Cliente mínimo de las APIs públicas de Pancake (solo lectura).
+ * Cliente mínimo de las APIs públicas de Pancake (lectura, y escritura solo de etiquetas de conversación).
  * - Chat (pages.fm public_api): conversaciones y estadísticas de anuncios. Auth: page_access_token.
  * - Pancake POS (pos.pages.fm): tiendas y pedidos. Auth: api_key.
  * Docs: https://developer.pancake.biz/
@@ -32,12 +32,13 @@ function buildUrl(base, path, params) {
   return u.toString();
 }
 
-async function getJson(url, source) {
+async function getJson(url, source, init) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let res;
   try {
-    res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    const headers = { Accept: 'application/json', ...(init && init.body ? { 'Content-Type': 'application/json' } : {}) };
+    res = await fetch(url, { ...(init || {}), signal: ctrl.signal, headers });
   } catch (e) {
     throw new PancakeApiError(`No se pudo contactar con Pancake (${source}): ${e.message}`, { source });
   } finally {
@@ -109,6 +110,22 @@ async function fetchAdStats({ pageId, token, since, until }) {
   return Array.isArray(body.data) ? body.data : [];
 }
 
+/** Etiquetas de una página: [{ id, text, color }]. */
+async function fetchPageTags({ pageId, token }) {
+  const url = buildUrl(CHAT_V1, `/pages/${encodeURIComponent(pageId)}/tags`, { page_access_token: token });
+  const body = await getJson(url, 'chat');
+  const list = Array.isArray(body.tags) ? body.tags : Array.isArray(body.data) ? body.data : [];
+  return list.filter((t) => t && t.id != null && t.text).map((t) => ({ id: t.id, text: String(t.text), color: t.color || null }));
+}
+
+/** Pone (action 'add') o quita ('remove') una etiqueta de una conversación. */
+async function setConversationTag({ pageId, conversationId, token, tagId, action }) {
+  const url = buildUrl(CHAT_V1, `/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/tags`, {
+    page_access_token: token,
+  });
+  return getJson(url, 'chat', { method: 'POST', body: JSON.stringify({ action, tag_id: String(tagId) }) });
+}
+
 /* ---------- POS ---------- */
 
 async function fetchPosShops({ apiKey }) {
@@ -140,6 +157,8 @@ module.exports = {
   fetchConversationsPage,
   fetchMessages,
   fetchAdStats,
+  fetchPageTags,
+  setConversationTag,
   fetchPosShops,
   fetchPosOrdersPage,
 };

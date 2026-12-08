@@ -14,6 +14,7 @@ type Stage = { key: StageKey; label: string; tags: string[]; source: 'etiqueta' 
 type RuleKey = 'gateways' | 'offer_words' | 'cod_words' | 'capture_words';
 type Rules = Record<RuleKey, string[]>;
 type Money = { n: number; total: number };
+type AutoTag = { enabled: boolean; remove_prev: boolean; enabled_at?: string | null; tags: Partial<Record<StageKey, string>> };
 type EtapasData = {
   connected: boolean;
   configured?: boolean;
@@ -26,6 +27,7 @@ type EtapasData = {
   customRules?: Partial<Rules>;
   defaultRules?: Rules;
   analisis?: { analizadas: number; pendientes: number };
+  autotag?: AutoTag;
   pedidos?: { anticipado: Money; contraEntrega: Money; sinDato: Money };
 };
 
@@ -90,6 +92,42 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
   };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [auto, setAuto] = useState<AutoTag>(() => ({ enabled: false, remove_prev: true, ...(data.autotag || {}), tags: { ...(data.autotag?.tags || {}) } }));
+  const [autoTouched, setAutoTouched] = useState(false);
+  const [pancakeTags, setPancakeTags] = useState<string[] | null>(null);
+  const [tagsError, setTagsError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const r = await apiFetch('/api/pancake/etapas/etiquetas');
+        const j = (await r.json().catch(() => ({}))) as { tags?: Array<{ text: string }>; error?: string };
+        if (!r.ok) throw new Error(j.error || 'No se pudieron leer las etiquetas de Pancake');
+        if (alive) setPancakeTags((j.tags || []).map((t) => t.text));
+      } catch (e) {
+        if (alive) {
+          setTagsError((e as Error).message);
+          setPancakeTags(data.tags.map((t) => t.text));
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [data.tags]);
+  const patchAuto = (p: Partial<AutoTag>) => {
+    setAuto((a) => ({ ...a, ...p }));
+    setAutoTouched(true);
+  };
+  const setAutoTag = (k: StageKey, v: string) => {
+    setAuto((a) => {
+      const tags = { ...a.tags };
+      if (v) tags[k] = v;
+      else delete tags[k];
+      return { ...a, tags };
+    });
+    setAutoTouched(true);
+  };
 
   const add = (k: StageKey, raw: string) => {
     const t = raw.trim();
@@ -103,7 +141,12 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
     setSaving(true);
     setError('');
     try {
-      await sendJson('/api/pancake/etapas', 'PUT', rulesTouched ? { stage_tags: draft, stage_rules: rules } : { stage_tags: draft });
+      if (auto.enabled && !Object.keys(auto.tags).length) throw new Error('Elige al menos una etiqueta para el etiquetado automático, o desactívalo.');
+      await sendJson('/api/pancake/etapas', 'PUT', {
+        stage_tags: draft,
+        ...(rulesTouched ? { stage_rules: rules } : {}),
+        ...(autoTouched ? { stage_autotag: { enabled: auto.enabled, remove_prev: auto.remove_prev, tags: auto.tags } } : {}),
+      });
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -149,7 +192,49 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
         ))}
         {rulesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Al guardar, las conversaciones de los últimos 60 días se vuelven a analizar en la próxima sincronización.</div> : null}
       </div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Etiquetas (opcional)</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary }}>Etiquetar en Pancake automáticamente</div>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: ds.textSecondary, cursor: 'pointer', marginLeft: 'auto' }}>
+          <input type="checkbox" checked={auto.enabled} onChange={(e) => patchAuto({ enabled: e.target.checked })} />
+          {auto.enabled ? 'Activado' : 'Desactivado'}
+        </label>
+      </div>
+      <div style={{ ...small, marginBottom: 12 }}>
+        Cuando KOVO detecte que un chat llegó a una etapa, le pone en Pancake la etiqueta que elijas. Se aplica en cada sincronización, solo a chats con
+        actividad desde que lo actives, y nunca hace retroceder un chat. Las etiquetas deben existir ya en Pancake.
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10, opacity: auto.enabled ? 1 : 0.55 }}>
+        {data.stages.map((s) => (
+          <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,260px)', gap: 12, alignItems: 'center' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{s.label}</div>
+            <select
+              value={auto.tags[s.key] || ''}
+              disabled={!auto.enabled || pancakeTags == null}
+              onChange={(e) => setAutoTag(s.key, e.target.value)}
+              style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+            >
+              <option value="">{pancakeTags == null ? 'Cargando etiquetas…' : 'No etiquetar'}</option>
+              {auto.tags[s.key] && pancakeTags && !pancakeTags.some((t) => t.toUpperCase() === (auto.tags[s.key] || '').toUpperCase()) ? (
+                <option value={auto.tags[s.key]}>{`${auto.tags[s.key]} (no está en Pancake)`}</option>
+              ) : null}
+              {(pancakeTags || []).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: ds.textSecondary, cursor: auto.enabled ? 'pointer' : 'default', marginTop: 4 }}>
+          <input type="checkbox" checked={auto.remove_prev} disabled={!auto.enabled} onChange={(e) => patchAuto({ remove_prev: e.target.checked })} />
+          Quitar la etiqueta de la etapa anterior (cada chat queda solo con la etiqueta de su etapa actual)
+        </label>
+        {tagsError ? <div style={{ fontSize: 12, color: ds.warningText }}>{`${tagsError}. Se muestran las etiquetas vistas en tus chats.`}</div> : null}
+      </div>
+      <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 18 }}>
+        Si usas estas etiquetas para activar flujos de Botcake, pruébalo primero con un chat tuyo.
+      </div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Contar etapas por etiqueta (opcional)</div>
       <div style={{ ...small, marginBottom: 12 }}>
         Si tu equipo o Botcake ponen etiquetas en Pancake, puedes usarlas en lugar de la detección automática. Una etapa sin etiqueta se detecta sola.
       </div>

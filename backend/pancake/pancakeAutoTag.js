@@ -1,0 +1,188 @@
+'use strict';
+
+/**
+ * Etiquetado automático por etapa: cuando KOVO detecta (leyendo el chat o con el POS) que una conversación de
+ * WhatsApp llegó a una etapa, le pone en Pancake la etiqueta que la empresa eligió para esa etapa.
+ *
+ * Configuración en pancake_connections.stage_autotag:
+ *   { enabled, remove_prev, enabled_at, tags: { inicio?, oferta?, link_pago?, captura_pago?, confirmado_ce? } }
+ * (las etiquetas se guardan por nombre: cada página de Pancake tiene sus propios IDs).
+ *
+ * Reglas para no molestar:
+ *  - Solo conversaciones con actividad después de activar la función (no reetiqueta el histórico).
+ *  - Solo avanza: pancake_conversations.autotag_stage guarda la etapa más alta ya etiquetada; si alguien quita
+ *    la etiqueta a mano, KOVO no la vuelve a poner hasta que la conversación pase a una etapa más avanzada.
+ *  - Siempre por detección automática, nunca por etiquetas (así no se alimenta de sus propias etiquetas).
+ */
+
+const { fetchPageTags, setConversationTag } = require('./pancakeClient');
+const { platformOf } = require('./pancakePlatform');
+const { STAGES, autoReached, isoOf } = require('./pancakeStages');
+const { tokensFor } = require('./pancakeSignals');
+
+const MAX_PER_RUN = Number(process.env.PANCAKE_AUTOTAG_PER_RUN || 200);
+const LOOKBACK_DAYS = 60;
+const CONCURRENCY = 3;
+const STAGE_KEYS = STAGES.map((s) => s.key);
+const norm = (s) => String(s || '').trim().toUpperCase();
+
+/** Limpia la configuración que llega del cliente. enabled_at lo pone el servidor. */
+function sanitizeAutoTag(input) {
+  const src = input && typeof input === 'object' ? input : {};
+  const tags = {};
+  for (const k of STAGE_KEYS) {
+    const t = String((src.tags || {})[k] || '').trim();
+    if (t && t.length <= 80) tags[k] = t;
+  }
+  return { enabled: Boolean(src.enabled), remove_prev: Boolean(src.remove_prev), tags };
+}
+
+/**
+ * Etapa objetivo: la más avanzada a la que llegó la conversación que tenga etiqueta configurada.
+ * @returns {number} índice de etapa o -1
+ */
+function targetStage(reached, tags) {
+  let best = -1;
+  reached.forEach((at, i) => {
+    if (at && tags[STAGE_KEYS[i]]) best = i;
+  });
+  return best;
+}
+
+/** Etiquetas de todas las páginas de WhatsApp: Map(pageId → Map(NOMBRE → { id, text })). */
+async function loadPageTags(tokens) {
+  const out = new Map();
+  for (const [pageId, token] of tokens) {
+    if (platformOf(pageId) !== 'whatsapp') continue;
+    try {
+      const list = await fetchPageTags({ pageId, token });
+      out.set(pageId, new Map(list.map((t) => [norm(t.text), t])));
+    } catch (e) {
+      console.error(`[pancake-autotag] etiquetas de la página ${pageId}:`, e.message);
+    }
+  }
+  return out;
+}
+
+/** Nombres de etiquetas disponibles en las páginas de WhatsApp (para elegir en la configuración). */
+async function listWhatsappTags(pool, conn, mainToken) {
+  const tokens = await tokensFor(pool, conn, mainToken);
+  const byPage = await loadPageTags(tokens);
+  const names = new Map();
+  for (const tags of byPage.values()) for (const t of tags.values()) if (!names.has(norm(t.text))) names.set(norm(t.text), t);
+  return [...names.values()].map((t) => ({ text: t.text, color: t.color })).sort((a, b) => a.text.localeCompare(b.text, 'es'));
+}
+
+async function codConfirmed(pool, orgId) {
+  const byConv = new Map();
+  const byPhone = new Map();
+  const q = await pool.query(
+    `SELECT phone, conversation_id, confirmed_at FROM pancake_orders
+      WHERE organization_id = $1 AND payment_type = 'cod' AND confirmed_at IS NOT NULL
+        AND (status IS NULL OR status NOT IN (6, 7)) AND created_at >= now() - interval '${LOOKBACK_DAYS + 30} days'`,
+    [orgId],
+  );
+  const keep = (map, k, at) => {
+    if (k && at && (!map.has(k) || at < map.get(k))) map.set(k, at);
+  };
+  for (const o of q.rows) {
+    const at = isoOf(o.confirmed_at);
+    keep(byConv, o.conversation_id, at);
+    keep(byPhone, o.phone, at);
+  }
+  return { byConv, byPhone };
+}
+
+/**
+ * Pone las etiquetas de etapa pendientes. Se llama al final de cada sincronización.
+ * @returns {Promise<{ tagged: number, missing: string[] }>}
+ */
+async function applyAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) {
+  const cfg = sanitizeAutoTag(conn.stage_autotag);
+  const enabledAt = conn.stage_autotag && conn.stage_autotag.enabled_at;
+  if (!cfg.enabled || !enabledAt || !Object.keys(cfg.tags).length) return { tagged: 0, missing: [] };
+  const orgId = conn.organization_id;
+  const hasPos = Boolean(conn.pos_shop_id);
+
+  const q = await pool.query(
+    `SELECT conversation_id, page_id, phone, first_at, tags, stage_signals, autotag_stage
+       FROM pancake_conversations
+      WHERE organization_id = $1 AND first_at >= now() - ($2 || ' days')::interval
+        AND updated_at >= $3 AND signals_conv_updated IS NOT NULL
+        AND (page_id ILIKE 'waba\\_%' OR page_id ILIKE 'wa\\_%')
+      ORDER BY updated_at DESC NULLS LAST`,
+    [orgId, String(LOOKBACK_DAYS), enabledAt],
+  );
+  const cod = hasPos ? await codConfirmed(pool, orgId) : { byConv: new Map(), byPhone: new Map() };
+
+  const todo = [];
+  for (const c of q.rows) {
+    if (platformOf(c.page_id) !== 'whatsapp') continue;
+    const codPos = cod.byConv.get(c.conversation_id) || (c.phone ? cod.byPhone.get(c.phone) : null);
+    const target = targetStage(autoReached(c, { hasPos, codPos }), cfg.tags);
+    const done = c.autotag_stage == null ? -1 : Number(c.autotag_stage);
+    if (target > done) todo.push({ c, target });
+    if (todo.length >= limit) break;
+  }
+  if (!todo.length) return { tagged: 0, missing: [] };
+
+  const tokens = await tokensFor(pool, conn, mainToken);
+  const pageTags = await loadPageTags(tokens);
+  const missing = new Set();
+  let tagged = 0;
+  let failures = 0;
+  let idx = 0;
+
+  const one = async ({ c, target }) => {
+    const pageId = String(c.page_id);
+    const token = tokens.get(pageId);
+    const tags = pageTags.get(pageId);
+    if (!token || !tags) return;
+    const wanted = cfg.tags[STAGE_KEYS[target]];
+    const tag = tags.get(norm(wanted));
+    if (!tag) {
+      missing.add(wanted);
+      return;
+    }
+    const current = (Array.isArray(c.tags) ? c.tags : []).filter(Boolean);
+    const has = (t) => current.some((x) => String(x.id) === String(t.id) || norm(x.text) === norm(t.text));
+    let next = current;
+    if (!has(tag)) {
+      await setConversationTag({ pageId, conversationId: c.conversation_id, token, tagId: tag.id, action: 'add' });
+      next = [...next, { id: tag.id, text: tag.text }];
+    }
+    if (cfg.remove_prev) {
+      for (const [k, name] of Object.entries(cfg.tags)) {
+        if (k === STAGE_KEYS[target]) continue;
+        const other = tags.get(norm(name));
+        if (!other || String(other.id) === String(tag.id) || !has(other)) continue;
+        await setConversationTag({ pageId, conversationId: c.conversation_id, token, tagId: other.id, action: 'remove' });
+        next = next.filter((x) => String(x.id) !== String(other.id) && norm(x.text) !== norm(other.text));
+      }
+    }
+    await pool.query(
+      `UPDATE pancake_conversations SET autotag_stage = $3, tags = $4::jsonb
+        WHERE organization_id = $1 AND conversation_id = $2`,
+      [orgId, c.conversation_id, target, JSON.stringify(next)],
+    );
+    tagged += 1;
+  };
+
+  const worker = async () => {
+    while (idx < todo.length) {
+      const item = todo[idx++];
+      try {
+        await one(item);
+      } catch (e) {
+        failures += 1;
+        if (failures === 1) console.error(`[pancake-autotag] org ${orgId} conv ${item.c.conversation_id}:`, e.message);
+        if (failures >= 10) idx = todo.length; // la API está fallando: se reintenta en la próxima sincronización
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, todo.length) }, worker));
+  if (missing.size) console.warn(`[pancake-autotag] org ${orgId}: etiquetas que no existen en Pancake: ${[...missing].join(', ')}`);
+  return { tagged, missing: [...missing] };
+}
+
+module.exports = { sanitizeAutoTag, targetStage, listWhatsappTags, applyAutoTags };

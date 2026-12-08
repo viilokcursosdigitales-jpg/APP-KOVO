@@ -7,6 +7,7 @@ const { syncOrganization } = require('../pancake/pancakeSync');
 const { buildFunnel } = require('../pancake/pancakeFunnel');
 const { buildStages, sanitizeStageTags } = require('../pancake/pancakeStages');
 const { sanitizeStageRules } = require('../pancake/pancakeSignals');
+const { sanitizeAutoTag, listWhatsappTags } = require('../pancake/pancakeAutoTag');
 const { platformOf, PLATFORM_LABELS } = require('../pancake/pancakePlatform');
 
 const DAY_MS = 86400000;
@@ -321,16 +322,38 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     }
   });
 
+  /** Etiquetas que existen en las páginas de WhatsApp de Pancake (para el etiquetado automático). */
+  router.get('/etapas/etiquetas', async (req, res) => {
+    try {
+      const q = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+      const conn = q.rows[0];
+      if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      res.json({ tags: await listWhatsappTags(pool, conn, decryptShopifyToken(conn.page_access_token_enc)) });
+    } catch (e) {
+      console.error('[pancake] etiquetas', e.message);
+      res.status(502).json({ error: 'No se pudieron leer las etiquetas de Pancake' });
+    }
+  });
+
   router.put('/etapas', requireRole('owner', 'admin'), async (req, res) => {
     try {
       const body = req.body || {};
       const stageTags = sanitizeStageTags(body.stage_tags);
       const stageRules = body.stage_rules !== undefined ? sanitizeStageRules(body.stage_rules) : null;
+      let autotag = null;
+      if (body.stage_autotag !== undefined) {
+        autotag = sanitizeAutoTag(body.stage_autotag);
+        const prevQ = await pool.query('SELECT stage_autotag FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+        const prev = (prevQ.rows[0] && prevQ.rows[0].stage_autotag) || {};
+        // Al activarlo se marca la fecha: solo se etiquetan conversaciones con actividad desde ese momento
+        autotag.enabled_at = autotag.enabled ? (prev.enabled && prev.enabled_at) || new Date().toISOString() : null;
+      }
       const r = await pool.query(
         `UPDATE pancake_connections
-            SET stage_tags = $2::jsonb, stage_rules = COALESCE($3::jsonb, stage_rules)
+            SET stage_tags = $2::jsonb, stage_rules = COALESCE($3::jsonb, stage_rules),
+                stage_autotag = COALESCE($4::jsonb, stage_autotag)
           WHERE organization_id = $1`,
-        [req.organizationId, JSON.stringify(stageTags), stageRules ? JSON.stringify(stageRules) : null],
+        [req.organizationId, JSON.stringify(stageTags), stageRules ? JSON.stringify(stageRules) : null, autotag ? JSON.stringify(autotag) : null],
       );
       if (!r.rowCount) return res.status(404).json({ error: 'Primero conecta Pancake.' });
       // Si cambiaron las reglas, las conversaciones se vuelven a analizar en la próxima sincronización
@@ -341,7 +364,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
           [req.organizationId],
         );
       }
-      res.json({ ok: true, stage_tags: stageTags, stage_rules: stageRules });
+      res.json({ ok: true, stage_tags: stageTags, stage_rules: stageRules, stage_autotag: autotag });
     } catch (e) {
       console.error('[pancake] guardar etapas', e);
       res.status(500).json({ error: 'No se pudo guardar la configuración' });

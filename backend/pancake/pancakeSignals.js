@@ -222,4 +222,5 @@ module.exports = {
   analyzeMessages,
   mergeSignals,
   analyzePendingConversations,
+  tokensFor,
 };
