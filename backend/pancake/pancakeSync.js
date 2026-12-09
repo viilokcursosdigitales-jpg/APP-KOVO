@@ -38,6 +38,15 @@ const SHIPPED_SET = new Set([2, 3, 4, 5, 15, 16]);
 const DELIVERED_SET = new Set([3, 16]);
 const RETURNED_SET = new Set([4, 5, 15]);
 const CANCELED_SET = new Set([6, 7]);
+// Guía generada: impreso (13), esperando recogida (9) o ya enviado a la transportadora
+const GUIDE_SET = new Set([9, 13, 2, 3, 4, 5, 15, 16]);
+
+/** Número de guía de la transportadora, si Pancake lo trae. */
+function trackingOf(o) {
+  const p = o.partner || {};
+  const v = p.extend_code || p.order_number_vtp || p.tracking_number || o.tracking_number || o.tracking_code || null;
+  return v != null && String(v).trim() ? String(v).trim() : null;
+}
 
 /** Pancake devuelve fechas sin zona; son UTC. */
 function toIso(v) {
@@ -160,6 +169,8 @@ function mapOrder(o, cc) {
     status_history: history.map((h) => ({ status: h.status, old_status: h.old_status, at: toIso(h.updated_at) })),
     confirmed_at: reached(CONFIRMED_SET),
     shipped_at: reached(SHIPPED_SET),
+    guide_at: reached(GUIDE_SET) || (trackingOf(o) ? toIso(o.updated_at) : null),
+    tracking_code: trackingOf(o),
     delivered_at: reached(DELIVERED_SET),
     returned_at: reached(RETURNED_SET),
     canceled_at: CANCELED_SET.has(status) ? firstReached(history, CANCELED_SET) || toIso(o.updated_at) : null,
@@ -198,8 +209,8 @@ async function upsertOrder(pool, orgId, r) {
        (organization_id, order_id, shop_id, phone, customer_name, source_name, conversation_id, ad_id,
         utm_source, utm_campaign, utm_content, status, status_name, total_price, currency, status_history,
         confirmed_at, shipped_at, delivered_at, returned_at, canceled_at, created_at, updated_at,
-        payment_type, prepaid_amount, cod_amount, payment_raw, synced_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27::jsonb,now())
+        payment_type, prepaid_amount, cod_amount, payment_raw, guide_at, tracking_code, synced_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27::jsonb,$28,$29,now())
      ON CONFLICT (organization_id, order_id) DO UPDATE SET
        shop_id = EXCLUDED.shop_id, phone = EXCLUDED.phone, customer_name = EXCLUDED.customer_name,
        source_name = EXCLUDED.source_name, conversation_id = EXCLUDED.conversation_id, ad_id = EXCLUDED.ad_id,
@@ -210,13 +221,15 @@ async function upsertOrder(pool, orgId, r) {
        returned_at = EXCLUDED.returned_at, canceled_at = EXCLUDED.canceled_at,
        created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
        payment_type = EXCLUDED.payment_type, prepaid_amount = EXCLUDED.prepaid_amount,
-       cod_amount = EXCLUDED.cod_amount, payment_raw = EXCLUDED.payment_raw, synced_at = now()`,
+       cod_amount = EXCLUDED.cod_amount, payment_raw = EXCLUDED.payment_raw,
+       guide_at = EXCLUDED.guide_at, tracking_code = EXCLUDED.tracking_code, synced_at = now()`,
     [
       orgId, r.order_id, r.shop_id, r.phone, r.customer_name, r.source_name, r.conversation_id, r.ad_id,
       r.utm_source, r.utm_campaign, r.utm_content, r.status, r.status_name, r.total_price, r.currency,
       JSON.stringify(r.status_history), r.confirmed_at, r.shipped_at, r.delivered_at, r.returned_at,
       r.canceled_at, r.created_at, r.updated_at,
       r.payment_type, r.prepaid_amount, r.cod_amount, JSON.stringify(r.payment_raw || {}),
+      r.guide_at, r.tracking_code,
     ],
   );
 }

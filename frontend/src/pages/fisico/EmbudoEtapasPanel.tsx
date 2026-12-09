@@ -14,7 +14,7 @@ type StageKey = 'inicio' | 'interesado' | 'oferta' | 'datos' | 'link_pago' | 'ca
 type Stage = { key: StageKey; label: string; branch?: 'comun' | 'anticipado' | 'contra_entrega'; tags: string[]; source: 'etiqueta' | 'auto' | 'pos'; pasaron: number; ahora: number };
 type RuleKey = 'gateways' | 'offer_words' | 'interest_words' | 'data_words' | 'cod_words' | 'capture_words';
 type Rules = Record<RuleKey, string[]>;
-type Money = { n: number; total: number; confirmados?: number; despachados?: number; entregados?: number; devueltos?: number; totalEntregado?: number };
+type Money = { n: number; total: number; confirmados?: number; guias?: number; despachados?: number; entregados?: number; devueltos?: number; totalEntregado?: number };
 type TestPhone = { phone: string; label?: string; reset_at?: string | null };
 
 const PHONE_PREFIXES: Array<[string, string]> = [
@@ -695,7 +695,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
   const st = data.stages;
   const val = (k: StageKey) => st.find((s) => s.key === k)?.pasaron || 0;
   const stage = (k: StageKey) => st.find((s) => s.key === k);
-  const empty: Money = { n: 0, total: 0, confirmados: 0, despachados: 0, entregados: 0, devueltos: 0, totalEntregado: 0 };
+  const empty: Money = { n: 0, total: 0, confirmados: 0, guias: 0, despachados: 0, entregados: 0, devueltos: 0, totalEntregado: 0 };
   const ped = { anticipado: { ...empty, ...(data.pedidos?.anticipado || {}) }, contraEntrega: { ...empty, ...(data.pedidos?.contraEntrega || {}) }, sinDato: { ...empty, ...(data.pedidos?.sinDato || {}) } };
   const ant = ped.anticipado;
   const ce = ped.contraEntrega;
@@ -733,7 +733,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
     }),
     {
       key: 'ce-devueltos',
-      label: 'Contra entrega: despachados → devueltos',
+      label: 'Contra entrega: en reparto → devolución',
       lost: n0(ce.devueltos),
       pct: n0(ce.despachados) > 0 ? (n0(ce.devueltos) / n0(ce.despachados)) * 100 : 0,
     },
@@ -789,6 +789,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
             <RateRing label="Datos → pedido" num={ant.n + ce.n} den={val('datos')} fmt={fmt} />
             <RateRing label="Pagan anticipado" num={ant.n} den={ant.n + ce.n} fmt={fmt} />
             <RateRing label="Entrega contra entrega" num={n0(ce.entregados)} den={n0(ce.despachados)} fmt={fmt} />
+            <RateRing label="Confirmado → guía" num={n0(ce.guias)} den={n0(ce.confirmados)} fmt={fmt} />
           </div>
         </div>
       </div>
@@ -810,10 +811,11 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
         <div style={{ ...box, flex: '1 1 340px' }}>
           {branchTitle('Contra entrega', PAY_COLORS.contraEntrega, '% de los pedidos')}
           <FunnelRow label="Pedidos contra entrega" hint={`POS · ${fmt.money(ce.total)}`} value={ce.n} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" strong />
-          <FunnelRow label="Confirmados antes de despachar" hint="POS" value={n0(ce.confirmados)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" />
-          <FunnelRow label="Despachados" hint="POS" value={n0(ce.despachados)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" />
-          <FunnelRow label="Entregados y cobrados" hint={`POS · ${fmt.money(n0(ce.totalEntregado))}`} value={n0(ce.entregados)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" strong />
-          <FunnelRow label="Devueltos" hint="POS" value={n0(ce.devueltos)} base={ce.n} max={ceMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="Confirmado" hint="POS" value={n0(ce.confirmados)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="Guía generada" hint="POS: impreso, esperando recogida o con guía" value={n0(ce.guias)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="En reparto" hint="POS: enviado a la transportadora" value={n0(ce.despachados)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="Entregado" hint={`POS · cobrado ${fmt.money(n0(ce.totalEntregado))}`} value={n0(ce.entregados)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" strong />
+          <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ce.devueltos)} base={ce.n} max={ceMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" />
         </div>
       </div>
 

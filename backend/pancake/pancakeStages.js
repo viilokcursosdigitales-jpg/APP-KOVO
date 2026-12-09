@@ -232,6 +232,9 @@ async function buildStages(pool, orgId, range) {
   const ordQ = await pool.query(
     `SELECT COALESCE(payment_type, 'sin_dato') AS tipo, count(*)::int AS n, COALESCE(sum(total_price), 0)::float AS total,
             count(confirmed_at)::int AS confirmados, count(shipped_at)::int AS despachados,
+            count(*) FILTER (WHERE guide_at IS NOT NULL OR shipped_at IS NOT NULL OR tracking_code IS NOT NULL
+              OR status IN (9, 13)
+              OR EXISTS (SELECT 1 FROM jsonb_array_elements(status_history) h WHERE (h->>'status') IN ('9', '13')))::int AS guias,
             count(delivered_at)::int AS entregados, count(returned_at)::int AS devueltos,
             COALESCE(sum(total_price) FILTER (WHERE delivered_at IS NOT NULL), 0)::float AS total_entregado
        FROM pancake_orders
@@ -241,7 +244,7 @@ async function buildStages(pool, orgId, range) {
     [orgId, range.since, range.until],
   );
   // Posventa por forma de pago (pedidos del POS creados en el rango, sin cancelados)
-  const blank = () => ({ n: 0, total: 0, confirmados: 0, despachados: 0, entregados: 0, devueltos: 0, totalEntregado: 0 });
+  const blank = () => ({ n: 0, total: 0, confirmados: 0, guias: 0, despachados: 0, entregados: 0, devueltos: 0, totalEntregado: 0 });
   const pedidos = { anticipado: blank(), contraEntrega: blank(), sinDato: blank() };
   for (const r of ordQ.rows) {
     const k = r.tipo === 'prepaid' ? 'anticipado' : r.tipo === 'cod' ? 'contraEntrega' : 'sinDato';
@@ -250,6 +253,7 @@ async function buildStages(pool, orgId, range) {
     p.total += r.total;
     p.confirmados += r.confirmados;
     p.despachados += r.despachados;
+    p.guias += r.guias;
     p.entregados += r.entregados;
     p.devueltos += r.devueltos;
     p.totalEntregado += r.total_entregado;
