@@ -103,7 +103,7 @@ async function resetTestPhone(pool, conn, mainToken, rawPhone) {
     await pool.query(
       `UPDATE pancake_conversations
           SET reset_at = $3, first_at = NULL, stage_signals = '{}'::jsonb, signals_conv_updated = NULL,
-              autotag_stage = NULL, tags = $4::jsonb
+              autotag_stage = NULL, autotag_rank = NULL, tags = $4::jsonb
         WHERE organization_id = $1 AND conversation_id = $2`,
       [orgId, c.conversation_id, now, JSON.stringify(current)],
     );

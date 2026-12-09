@@ -708,4 +708,6 @@ ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS test_phones JSONB NOT N
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS reset_at TIMESTAMPTZ;
 -- Revisión rápida (cada minuto) de chats recientes de WhatsApp para el etiquetado automático
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS last_quick_sync_at TIMESTAMPTZ;
+-- Etapa más alta ya etiquetada en el embudo de 7 etapas (sustituye a autotag_stage, que usaba el orden antiguo de 5)
+ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_rank SMALLINT;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS test_excluded BOOLEAN NOT NULL DEFAULT false;

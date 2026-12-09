@@ -7,6 +7,8 @@
  *  - link_at:    la tienda envió un link de pago (pasarelas conocidas o configuradas)
  *  - capture_at: el cliente mandó una imagen o «ya pagué / comprobante» después del link (o de la oferta)
  *  - cod_at:     se habló de contra entrega y el cliente respondió
+ *  - interest_at: el cliente preguntó por un producto, precio o información (palabras de interés)
+ *  - data_at:     el cliente envió sus datos de entrega (dirección, barrio, ciudad…)
  * Las señales se acumulan (se queda la fecha más antigua) porque solo se leen los últimos mensajes.
  */
 
@@ -26,6 +28,14 @@ const DEFAULT_RULES = {
   ],
   offer_words: ['precio', 'promoción', 'promocion', 'oferta', 'descuento', 'envío gratis', 'envio gratis'],
   cod_words: ['contra entrega', 'contraentrega', 'contra-entrega', 'pago contra', 'pagar al recibir', 'pago al recibir', 'pagas al recibir', 'paga al recibir', 'pago en casa'],
+  interest_words: [
+    'precio', 'cuánto', 'cuanto', 'costo', 'cuesta', 'valor', 'info', 'me interesa', 'quiero', 'quisiera', 'tienen', 'tienes',
+    'disponible', 'modelo', 'catálogo', 'catalogo', 'comprar', 'venden', 'cotiza', 'busco',
+  ],
+  data_words: [
+    'dirección', 'direccion', 'barrio', 'ciudad', 'calle', 'carrera', 'cra ', 'avenida', 'av ', 'casa', 'apto', 'apartamento',
+    'conjunto', 'edificio', 'sector', 'manzana', 'urbanización', 'urbanizacion', 'provincia', 'cantón', 'canton', 'cédula', 'cedula',
+  ],
   capture_words: ['comprobante', 'ya pagu', 'ya transfer', 'transferí', 'ya realicé el pago', 'ya realice el pago', 'pago realizado', 'ya hice el pago', 'captura del pago'],
 };
 const RULE_KEYS = Object.keys(DEFAULT_RULES);
@@ -97,6 +107,13 @@ function hasImage(m) {
 }
 
 const anyWord = (text, words) => words.some((w) => text.includes(w));
+const countWords = (text, words) => words.filter((w) => text.includes(w)).length;
+/** Datos de entrega: 2 o más palabras de dirección, o 1 en un mensaje largo con números (dirección o teléfono). */
+const looksLikeData = (text, words) => {
+  const n = countWords(text, words);
+  return n >= 2 || (n >= 1 && text.length >= 30 && /\d/.test(text));
+};
+const SIGNALS_VERSION = '2';
 
 /**
  * Analiza una lista de mensajes de una conversación.
@@ -128,12 +145,14 @@ function analyzeMessages(messages, { pageId, customerId, rules, after }) {
       const paidWords = anyWord(text, rules.capture_words);
       if (!sig.capture_at && ((after && at >= after && (hasImage(m) || paidWords)) || (!after && paidWords))) sig.capture_at = at;
       if (!sig.cod_at && codMention && at >= codMention) sig.cod_at = at;
+      if (!sig.interest_at && anyWord(text, rules.interest_words)) sig.interest_at = at;
+      if (!sig.data_at && looksLikeData(text, rules.data_words)) sig.data_at = at;
     }
   }
   return sig;
 }
 
-const SIGNAL_KEYS = ['offer_at', 'link_at', 'capture_at', 'cod_at', 'first_msg_at'];
+const SIGNAL_KEYS = ['offer_at', 'link_at', 'capture_at', 'cod_at', 'first_msg_at', 'interest_at', 'data_at'];
 function mergeSignals(prev, next) {
   const out = { ...(prev || {}) };
   for (const k of SIGNAL_KEYS) {
@@ -172,6 +191,7 @@ async function analyzeOne(pool, orgId, row, token, rules) {
     }
   }
   const sig = mergeSignals(row.stage_signals, analyzeMessages(messages, ctx));
+  sig.v = SIGNALS_VERSION;
   await pool.query(
     `UPDATE pancake_conversations SET stage_signals = $3::jsonb, signals_conv_updated = $4,
             first_at = CASE WHEN reset_at IS NOT NULL AND first_at IS NULL THEN $5::timestamptz ELSE first_at END
@@ -194,7 +214,8 @@ async function analyzePendingConversations(pool, conn, mainToken, { limit = MAX_
        FROM pancake_conversations
       WHERE organization_id = $1 AND updated_at >= now() - ($2 || ' days')::interval
         AND (page_id ILIKE 'waba\\_%' OR page_id ILIKE 'wa\\_%')
-        AND (signals_conv_updated IS NULL OR updated_at > signals_conv_updated)
+        AND (signals_conv_updated IS NULL OR updated_at > signals_conv_updated
+             OR COALESCE(stage_signals->>'v', '') <> '${SIGNALS_VERSION}')
       ORDER BY updated_at DESC NULLS LAST
       LIMIT $3`,
     [orgId, String(LOOKBACK_DAYS), limit],

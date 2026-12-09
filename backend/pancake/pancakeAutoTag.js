@@ -10,14 +10,14 @@
  *
  * Reglas para no molestar:
  *  - Solo conversaciones con actividad después de activar la función (no reetiqueta el histórico).
- *  - Solo avanza: pancake_conversations.autotag_stage guarda la etapa más alta ya etiquetada; si alguien quita
+ *  - Solo avanza: pancake_conversations.autotag_rank guarda la etapa más alta ya etiquetada (índice en STAGES); si alguien quita
  *    la etiqueta a mano, KOVO no la vuelve a poner hasta que la conversación pase a una etapa más avanzada.
  *  - Siempre por detección automática, nunca por etiquetas (así no se alimenta de sus propias etiquetas).
  */
 
 const { fetchPageTags, setConversationTag } = require('./pancakeClient');
 const { platformOf } = require('./pancakePlatform');
-const { STAGES, autoReached, isoOf } = require('./pancakeStages');
+const { STAGES, autoReached, loadOrderSignals } = require('./pancakeStages');
 const { tokensFor } = require('./pancakeSignals');
 
 const MAX_PER_RUN = Number(process.env.PANCAKE_AUTOTAG_PER_RUN || 200);
@@ -73,26 +73,6 @@ async function listWhatsappTags(pool, conn, mainToken) {
   return [...names.values()].map((t) => ({ text: t.text, color: t.color })).sort((a, b) => a.text.localeCompare(b.text, 'es'));
 }
 
-async function codConfirmed(pool, orgId) {
-  const byConv = new Map();
-  const byPhone = new Map();
-  const q = await pool.query(
-    `SELECT phone, conversation_id, confirmed_at FROM pancake_orders
-      WHERE organization_id = $1 AND payment_type = 'cod' AND confirmed_at IS NOT NULL
-        AND (status IS NULL OR status NOT IN (6, 7)) AND NOT test_excluded AND created_at >= now() - interval '${LOOKBACK_DAYS + 30} days'`,
-    [orgId],
-  );
-  const keep = (map, k, at) => {
-    if (k && at && (!map.has(k) || at < map.get(k))) map.set(k, at);
-  };
-  for (const o of q.rows) {
-    const at = isoOf(o.confirmed_at);
-    keep(byConv, o.conversation_id, at);
-    keep(byPhone, o.phone, at);
-  }
-  return { byConv, byPhone };
-}
-
 /**
  * Pone las etiquetas de etapa pendientes y guarda el resultado en stage_autotag_status (se ve en la configuración).
  * @returns {Promise<{ tagged: number, missing: string[] }>}
@@ -121,7 +101,7 @@ async function runAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) 
   const hasPos = Boolean(conn.pos_shop_id);
 
   const q = await pool.query(
-    `SELECT conversation_id, page_id, phone, first_at, tags, stage_signals, autotag_stage
+    `SELECT conversation_id, page_id, phone, first_at, tags, stage_signals, autotag_rank
        FROM pancake_conversations
       WHERE organization_id = $1 AND updated_at >= now() - ($2 || ' days')::interval
         AND updated_at >= $3 AND signals_conv_updated IS NOT NULL
@@ -129,14 +109,16 @@ async function runAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) 
       ORDER BY updated_at DESC NULLS LAST`,
     [orgId, String(LOOKBACK_DAYS), enabledAt],
   );
-  const cod = hasPos ? await codConfirmed(pool, orgId) : { byConv: new Map(), byPhone: new Map() };
+  const orderSig = hasPos
+    ? await loadOrderSignals(pool, orgId, new Date(Date.now() - LOOKBACK_DAYS * 86400000).toISOString())
+    : { orderAt: () => null, codAt: () => null };
 
   const todo = [];
   for (const c of q.rows) {
     if (platformOf(c.page_id) !== 'whatsapp') continue;
-    const codPos = cod.byConv.get(c.conversation_id) || (c.phone ? cod.byPhone.get(c.phone) : null);
-    const target = targetStage(autoReached(c, { hasPos, codPos }), cfg.tags);
-    const done = c.autotag_stage == null ? -1 : Number(c.autotag_stage);
+    const reached = autoReached(c, { hasPos, codPos: orderSig.codAt(c), orderAt: orderSig.orderAt(c) });
+    const target = targetStage(reached, cfg.tags);
+    const done = c.autotag_rank == null ? -1 : Number(c.autotag_rank);
     if (target > done) todo.push({ c, target });
     if (todo.length >= limit) break;
   }
@@ -181,7 +163,7 @@ async function runAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) 
       }
     }
     await pool.query(
-      `UPDATE pancake_conversations SET autotag_stage = $3, tags = $4::jsonb
+      `UPDATE pancake_conversations SET autotag_rank = $3, tags = $4::jsonb
         WHERE organization_id = $1 AND conversation_id = $2`,
       [orgId, c.conversation_id, target, JSON.stringify(next)],
     );

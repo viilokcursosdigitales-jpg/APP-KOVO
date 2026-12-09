@@ -16,14 +16,19 @@
 const { platformOf } = require('./pancakePlatform');
 const { rulesFor, sanitizeStageRules, DEFAULT_RULES } = require('./pancakeSignals');
 
+// En orden de avance. Tramo común: inicio → interesado → oferta → datos. Luego dos ramas:
+// pago anticipado (link_pago → captura_pago) y contra entrega (confirmado_ce, del POS).
 const STAGES = [
-  { key: 'inicio', label: 'Conversación inicial' },
-  { key: 'oferta', label: 'Oferta' },
-  { key: 'link_pago', label: 'Link de pago enviado' },
-  { key: 'captura_pago', label: 'Envió captura de pago' },
-  { key: 'confirmado_ce', label: 'Confirmó contra entrega' },
+  { key: 'inicio', label: 'Conversación inicial', branch: 'comun' },
+  { key: 'interesado', label: 'Interesado', branch: 'comun' },
+  { key: 'oferta', label: 'Oferta enviada', branch: 'comun' },
+  { key: 'datos', label: 'Datos enviados', branch: 'comun' },
+  { key: 'link_pago', label: 'Link de pago enviado', branch: 'anticipado' },
+  { key: 'captura_pago', label: 'Envió comprobante', branch: 'anticipado' },
+  { key: 'confirmado_ce', label: 'Confirmó contra entrega', branch: 'contra_entrega' },
 ];
 const STAGE_KEYS = new Set(STAGES.map((s) => s.key));
+const IDX = Object.fromEntries(STAGES.map((s, i) => [s.key, i]));
 
 const norm = (s) => String(s || '').trim().toUpperCase();
 
@@ -61,19 +66,59 @@ const isoOf = (v) => {
 const minIso = (...xs) => xs.map(isoOf).filter(Boolean).sort()[0] || null;
 
 /**
- * Fecha en que una conversación llegó a cada etapa según la detección automática (null = no llegó).
- * Con POS, «confirmó contra entrega» sale del pedido contra entrega confirmado (codPos); sin POS, del chat.
+ * Fecha en que una conversación llegó a cada etapa según la detección automática (null = no llegó), en el orden de STAGES.
+ * El tramo común es acumulativo: llegar a una etapa posterior implica haber pasado por las anteriores.
+ * - datos: el cliente mandó sus datos, se le envió el link de pago o tiene un pedido en el POS (orderAt).
+ * - confirmó contra entrega: con POS, el pedido contra entrega confirmado (codPos); sin POS, se leyó en el chat.
  */
-function autoReached(c, { hasPos, codPos }) {
+function autoReached(c, { hasPos, codPos, orderAt }) {
   const sig = c.stage_signals || {};
   const firstAt = isoOf(c.first_at);
-  return [
-    firstAt,
-    minIso(sig.offer_at, sig.link_at, sig.capture_at),
-    minIso(sig.link_at),
-    minIso(sig.capture_at),
-    hasPos ? (codPos && firstAt && codPos >= firstAt ? codPos : null) : minIso(sig.cod_at),
-  ];
+  if (!firstAt) return STAGES.map(() => null);
+  const after = (at) => (at && at >= firstAt ? at : null);
+  const cod = hasPos ? after(isoOf(codPos)) : minIso(sig.cod_at);
+  const datos = minIso(sig.data_at, sig.link_at, sig.capture_at, after(isoOf(orderAt)), cod);
+  const oferta = minIso(sig.offer_at, datos);
+  const interesado = minIso(sig.interest_at, oferta);
+  const out = STAGES.map(() => null);
+  out[IDX.inicio] = firstAt;
+  out[IDX.interesado] = interesado;
+  out[IDX.oferta] = oferta;
+  out[IDX.datos] = datos;
+  out[IDX.link_pago] = minIso(sig.link_at, sig.capture_at);
+  out[IDX.captura_pago] = minIso(sig.capture_at);
+  out[IDX.confirmado_ce] = cod;
+  return out;
+}
+
+/**
+ * Pedidos del POS por conversación y por teléfono (excluye cancelados y pedidos de números de prueba limpiados):
+ *  - order: fecha del primer pedido (cualquier forma de pago)
+ *  - cod:   fecha de confirmación del primer pedido contra entrega confirmado
+ */
+async function loadOrderSignals(pool, orgId, sinceIso) {
+  const q = await pool.query(
+    `SELECT phone, conversation_id, payment_type, created_at, confirmed_at
+       FROM pancake_orders
+      WHERE organization_id = $1 AND NOT test_excluded AND (status IS NULL OR status NOT IN (6, 7))
+        AND created_at >= $2::timestamptz - interval '60 days'`,
+    [orgId, sinceIso],
+  );
+  const mk = () => ({ byConv: new Map(), byPhone: new Map() });
+  const order = mk();
+  const cod = mk();
+  const keep = (m, o, at) => {
+    if (!at) return;
+    for (const [map, k] of [[m.byConv, o.conversation_id], [m.byPhone, o.phone]]) {
+      if (k && (!map.has(k) || at < map.get(k))) map.set(k, at);
+    }
+  };
+  for (const o of q.rows) {
+    keep(order, o, isoOf(o.created_at));
+    if (o.payment_type === 'cod' && o.confirmed_at) keep(cod, o, isoOf(o.confirmed_at));
+  }
+  const pick = (m, c) => m.byConv.get(c.conversation_id) || (c.phone ? m.byPhone.get(c.phone) : null) || null;
+  return { orderAt: (c) => pick(order, c), codAt: (c) => pick(cod, c) };
 }
 
 /**
@@ -112,26 +157,8 @@ async function buildStages(pool, orgId, range) {
   }
   const tags = [...tagCounts.entries()].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count);
 
-  // Pedidos contra entrega confirmados del POS (etapa automática «confirmó contra entrega»)
-  const codByPhone = new Map();
-  const codByConv = new Map();
-  if (hasPos && !byTag[4]) {
-    const codQ = await pool.query(
-      `SELECT phone, conversation_id, confirmed_at
-         FROM pancake_orders
-        WHERE organization_id = $1 AND payment_type = 'cod' AND confirmed_at IS NOT NULL AND NOT test_excluded
-          AND (status IS NULL OR status NOT IN (6, 7)) AND created_at >= $2::timestamptz - interval '60 days'`,
-      [orgId, range.since],
-    );
-    const keep = (map, k, at) => {
-      if (k && at && (!map.has(k) || at < map.get(k))) map.set(k, at);
-    };
-    for (const o of codQ.rows) {
-      const at = isoOf(o.confirmed_at);
-      keep(codByPhone, o.phone, at);
-      keep(codByConv, o.conversation_id, at);
-    }
-  }
+  // Pedidos del POS: dan «datos enviados» y «confirmó contra entrega» automáticos
+  const orderSig = hasPos ? await loadOrderSignals(pool, orgId, range.since.toISOString()) : { orderAt: () => null, codAt: () => null };
 
   const convQ = await pool.query(
     `SELECT conversation_id, page_id, phone, first_at, tags, tag_history, stage_signals, signals_conv_updated, reset_at
@@ -178,8 +205,7 @@ async function buildStages(pool, orgId, range) {
     // 2) Etapas automáticas (las que no tienen etiqueta)
     if (c.signals_conv_updated) analizadas += 1;
     else if (isNew) pendientes += 1;
-    const codPos = codByConv.get(c.conversation_id) || (c.phone ? codByPhone.get(c.phone) : null);
-    const auto = autoReached(c, { hasPos, codPos });
+    const auto = autoReached(c, { hasPos, codPos: orderSig.codAt(c), orderAt: orderSig.orderAt(c) });
     STAGES.forEach((_, i) => {
       if (!byTag[i]) reached[i] = auto[i];
     });
@@ -204,18 +230,29 @@ async function buildStages(pool, orgId, range) {
   }
 
   const ordQ = await pool.query(
-    `SELECT COALESCE(payment_type, 'sin_dato') AS tipo, count(*)::int AS n, COALESCE(sum(total_price), 0)::float AS total
+    `SELECT COALESCE(payment_type, 'sin_dato') AS tipo, count(*)::int AS n, COALESCE(sum(total_price), 0)::float AS total,
+            count(confirmed_at)::int AS confirmados, count(shipped_at)::int AS despachados,
+            count(delivered_at)::int AS entregados, count(returned_at)::int AS devueltos,
+            COALESCE(sum(total_price) FILTER (WHERE delivered_at IS NOT NULL), 0)::float AS total_entregado
        FROM pancake_orders
       WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3
         AND (status IS NULL OR status NOT IN (6, 7)) AND NOT test_excluded
       GROUP BY 1`,
     [orgId, range.since, range.until],
   );
-  const pedidos = { anticipado: { n: 0, total: 0 }, contraEntrega: { n: 0, total: 0 }, sinDato: { n: 0, total: 0 } };
+  // Posventa por forma de pago (pedidos del POS creados en el rango, sin cancelados)
+  const blank = () => ({ n: 0, total: 0, confirmados: 0, despachados: 0, entregados: 0, devueltos: 0, totalEntregado: 0 });
+  const pedidos = { anticipado: blank(), contraEntrega: blank(), sinDato: blank() };
   for (const r of ordQ.rows) {
     const k = r.tipo === 'prepaid' ? 'anticipado' : r.tipo === 'cod' ? 'contraEntrega' : 'sinDato';
-    pedidos[k].n += r.n;
-    pedidos[k].total += r.total;
+    const p = pedidos[k];
+    p.n += r.n;
+    p.total += r.total;
+    p.confirmados += r.confirmados;
+    p.despachados += r.despachados;
+    p.entregados += r.entregados;
+    p.devueltos += r.devueltos;
+    p.totalEntregado += r.total_entregado;
   }
 
   const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
@@ -239,4 +276,4 @@ async function buildStages(pool, orgId, range) {
   };
 }
 
-module.exports = { STAGES, sanitizeStageTags, autoReached, isoOf, buildStages };
+module.exports = { STAGES, sanitizeStageTags, autoReached, loadOrderSignals, isoOf, buildStages };
