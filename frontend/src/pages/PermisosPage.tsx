@@ -81,7 +81,6 @@ export default function PermisosPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
   const [limits, setLimits] = useState<Limits | null>(null);
-  const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [resendingId, setResendingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
@@ -325,23 +324,6 @@ export default function PermisosPage() {
                 {limits.users.max != null ? ` de ${limits.users.max}` : ' (ilimitados)'}
               </span>
             ) : null}
-            <button
-              type="button"
-              onClick={() => setRoleModalOpen(true)}
-              style={{
-                height: 38,
-                padding: '0 16px',
-                borderRadius: 8,
-                border: `1px solid ${ds.borderCard}`,
-                background: ds.bgCard,
-                color: ds.textPrimary,
-                fontWeight: 600,
-                fontSize: 14,
-                cursor: 'pointer',
-              }}
-            >
-              Crear rol
-            </button>
             <button
               type="button"
               onClick={() => setModalOpen(true)}
@@ -687,17 +669,6 @@ export default function PermisosPage() {
           </div>
         )}
       </div>
-
-      {roleModalOpen ? (
-        <CrearRolModal
-          onClose={() => setRoleModalOpen(false)}
-          onDone={(msg) => {
-            setRoleModalOpen(false);
-            setNotice(msg);
-            void load();
-          }}
-        />
-      ) : null}
 
       {modalOpen ? (
         <AgregarNuevoModal
@@ -1093,143 +1064,3 @@ function AgregarNuevoModal({
   );
 }
 
-/* ---------- Ventana «Crear rol» ---------- */
-
-function CrearRolModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: string) => void }) {
-  const [label, setLabel] = useState('');
-  const [base, setBase] = useState<'admin' | 'member'>('member');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  async function save() {
-    const name = label.trim();
-    if (name.length < 2) {
-      setError('El nombre del rol debe tener al menos 2 letras.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      const res = await apiFetch('/api/organization/custom-roles', {
-        method: 'POST',
-        body: JSON.stringify({ label: name, base_role: base }),
-      });
-      const d = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setError(d.error || 'No se pudo crear el rol');
-        return;
-      }
-      onDone(`Rol «${name}» creado. Marca en la tabla qué módulos ve.`);
-    } catch {
-      setError('Error de red. Inténtalo de nuevo.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="crear-rol-titulo"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.45)', display: 'grid', placeItems: 'center', zIndex: 1000, padding: 16 }}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-        style={{
-          width: 'min(460px, 100%)',
-          background: ds.bgCard,
-          borderRadius: 16,
-          padding: '20px 24px 24px',
-          boxShadow: '0 24px 60px -20px rgba(15,23,42,.45)',
-          color: ds.textPrimary,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-          <h2 id="crear-rol-titulo" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-            Crear rol
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            style={{ width: 36, height: 36, border: 'none', background: 'none', color: ds.textPrimary, cursor: 'pointer', display: 'grid', placeItems: 'center' }}
-          >
-            <IconX size={18} />
-          </button>
-        </div>
-        <label htmlFor="crear-rol-nombre" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: ds.textSecondary, marginBottom: 6 }}>
-          Nombre del rol
-        </label>
-        <input
-          id="crear-rol-nombre"
-          autoFocus
-          autoComplete="off"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="Por ejemplo: Vendedor, Logística"
-          style={{
-            width: '100%',
-            boxSizing: 'border-box',
-            height: 42,
-            padding: '0 12px',
-            borderRadius: 8,
-            border: `1px solid ${ds.borderCard}`,
-            background: ds.bgSubtle,
-            fontSize: 15,
-            color: ds.textPrimary,
-          }}
-        />
-        <div style={{ fontSize: 12, fontWeight: 600, color: ds.textSecondary, margin: '16px 0 8px' }}>Qué puede hacer además de ver sus módulos</div>
-        {(
-          [
-            ['member', 'Como miembro', 'Solo usa los módulos que le marques.'],
-            ['admin', 'Como administrador', 'Además puede invitar personas y cambiar permisos e integraciones.'],
-          ] as const
-        ).map(([value, title, desc]) => (
-          <label key={value} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', cursor: 'pointer' }}>
-            <input
-              type="radio"
-              name="crear-rol-base"
-              checked={base === value}
-              onChange={() => setBase(value)}
-              style={{ width: 16, height: 16, marginTop: 2, accentColor: 'var(--color-brand)' }}
-            />
-            <span>
-              <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{title}</span>
-              <span style={{ fontSize: 13, color: ds.textMuted }}>{desc}</span>
-            </span>
-          </label>
-        ))}
-        {error ? (
-          <p role="alert" style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 8, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>
-            {error}
-          </p>
-        ) : null}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
-          <button
-            type="submit"
-            disabled={busy}
-            style={{ height: 40, padding: '0 20px', borderRadius: 8, border: 'none', background: ds.brand, color: '#fff', fontWeight: 700, fontSize: 14, cursor: busy ? 'wait' : 'pointer' }}
-          >
-            {busy ? 'Creando…' : 'Crear rol'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
