@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { IconCheck, IconPhoto, IconPlus, IconX } from '@tabler/icons-react';
+import { IconCheck, IconKey, IconPhoto, IconPlus, IconX } from '@tabler/icons-react';
 import { apiFetch, clearApiGetCache, TOKEN_KEY } from '../auth/api';
 import { firstAllowedPath } from '../appModules';
 import { ds } from '../design-system/ds';
@@ -392,6 +392,24 @@ export function OrgSwitcherStrip() {
             >
               <IconPlus size={16} /> Crear empresa
             </button>
+            <a
+              href="/unirse"
+              onClick={() => setOpen(false)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '8px 12px',
+                borderRadius: 10,
+                color: ds.brand,
+                fontSize: 13,
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              <IconKey size={16} /> Unirme con código
+            </a>
           </div>
         ) : null}
       </div>

@@ -75,6 +75,8 @@ const GastoPublicitarioPorProductoPage = lazy(() => import('./pages/GastoPublici
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const ProximamentePage = lazy(() => import('./pages/ProximamentePage'));
 const Settings = lazy(() => import('./pages/Settings'));
+const PermisosPage = lazy(() => import('./pages/PermisosPage'));
+const UnirsePage = lazy(() => import('./pages/UnirsePage'));
 const AdminMetaConnectPage = lazy(() => import('./pages/AdminMetaConnectPage'));
 
 function RootLandingRoute() {
@@ -199,6 +201,8 @@ export default function App() {
               <Route path="/finanzas/gastos-fijos" element={<RouteErrorBoundary><GastosFijosPage /></RouteErrorBoundary>} />
             </Route>
             <Route path="/profile" element={<Profile />} />
+            <Route path="/unirse" element={<UnirsePage />} />
+            <Route path="/unirse/:codigo" element={<UnirsePage />} />
             <Route path="/pronto/:slug" element={<ProximamentePage />} />
             <Route path="/reporte-dropi" element={<ReporteDropiPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
@@ -207,6 +211,7 @@ export default function App() {
               <Route path="/settings" element={<Settings />} />
               <Route path="/configuracion" element={<Settings />} />
               <Route path="/equipo-permisos" element={<Settings view="equipo" />} />
+              <Route path="/permisos" element={<PermisosPage />} />
               <Route path="/admin/meta-connect" element={<AdminMetaConnectPage />} />
             </Route>
           </Route>

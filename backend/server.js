@@ -561,10 +561,23 @@ async function fetchShopifyTotalsByOrderIds(organizationId, orderIds) {
 /**
  * null = acceso a todos los módulos configurables (comportamiento por defecto).
  * array = solo esos ids.
+ * Con userId, los permisos personales del usuario (pantalla Permisos) mandan sobre los de su rol.
  */
-async function resolveModuleAccessForSession(organizationId, roleSlug, roleTier) {
+async function resolveModuleAccessForSession(organizationId, roleSlug, roleTier, userId) {
   if (roleSlug === 'owner' || roleTier === 'owner') {
     return null;
+  }
+  if (userId) {
+    try {
+      const p = await pool.query(
+        `SELECT full_access, modules FROM organization_member_modules
+         WHERE organization_id = $1 AND user_id = $2`,
+        [organizationId, userId],
+      );
+      if (p.rows[0]) return p.rows[0].full_access ? null : normalizeConfigurableModulesList(p.rows[0].modules);
+    } catch (e) {
+      if (!e || e.code !== '42P01') throw e;
+    }
   }
   let row;
   try {
@@ -689,6 +702,12 @@ async function removeMemberFromOrganization(userId, organizationId) {
     'UPDATE organization_members SET is_active = false WHERE user_id = $1 AND organization_id = $2',
     [userId, organizationId],
   );
+  // Si vuelve a entrar, empieza con los permisos de su rol, no con los personales de antes.
+  await pool
+    .query('DELETE FROM organization_member_modules WHERE user_id = $1 AND organization_id = $2', [userId, organizationId])
+    .catch((e) => {
+      if (!e || e.code !== '42P01') throw e;
+    });
   const other = (
     await pool.query(
       `SELECT organization_id, role FROM organization_members
@@ -707,6 +726,24 @@ async function removeMemberFromOrganization(userId, organizationId) {
   await pool.query(
     'UPDATE users SET organization_id = $1, role = $2 WHERE id = $3 AND organization_id = $4',
     [other.organization_id, other.role, userId, organizationId],
+  );
+}
+
+/**
+ * Mete en una empresa a un usuario que ya tiene cuenta (invitación por correo o código de conexión).
+ * Si la cuenta quedó desactivada al sacarla de su última empresa, se reactiva en esta.
+ */
+async function addUserToOrganization(userId, organizationId, role) {
+  await pool.query(
+    `INSERT INTO organization_members (user_id, organization_id, role, is_active)
+     VALUES ($1, $2, $3, true)
+     ON CONFLICT (user_id, organization_id) DO UPDATE SET role = EXCLUDED.role, is_active = true`,
+    [userId, organizationId, role],
+  );
+  await pool.query(
+    `UPDATE users SET is_active = true, organization_id = $2, role = $3
+     WHERE id = $1 AND (is_active = false OR organization_id IS NULL)`,
+    [userId, organizationId, role],
   );
 }
 
@@ -1449,6 +1486,7 @@ function requireModuleAccess(moduleId) {
           req.user.organizationId,
           req.user.role,
           roleTier,
+          req.user.userId,
         );
         if (access === null) return next();
         if (Array.isArray(access) && access.includes(mid)) return next();
@@ -1515,7 +1553,7 @@ async function buildSessionPayload(userId, organizationId) {
   if (!org) return null;
   const limits = await getUsageSnapshot(org.id);
   const role_tier = (await getRoleTier(u.id, org.id)) || 'member';
-  const module_access = await resolveModuleAccessForSession(org.id, u.role, role_tier);
+  const module_access = await resolveModuleAccessForSession(org.id, u.role, role_tier, u.id);
   return {
     user: {
       id: u.id,
@@ -5011,6 +5049,264 @@ app.patch(
   },
 );
 
+/* ---------- Pantalla Permisos: permisos personales y códigos de conexión ---------- */
+
+const JOIN_CODE_DAYS = 30;
+
+function joinCodeUrl(code) {
+  return `${getPublicAppUrl()}/unirse/${encodeURIComponent(code)}`;
+}
+
+async function joinCodeForApi(row) {
+  const link = joinCodeUrl(row.code);
+  let qr = null;
+  try {
+    qr = await QRCode.toDataURL(link, { margin: 1, width: 220, errorCorrectionLevel: 'M' });
+  } catch (e) {
+    console.warn('[join-codes] QR', e && e.message);
+  }
+  return {
+    id: row.id,
+    code: row.code,
+    role: row.role,
+    expires_at: row.expires_at,
+    created_at: row.created_at,
+    uses: row.uses,
+    created_by_name: row.created_by_name || null,
+    link,
+    qr,
+  };
+}
+
+app.get(
+  '/api/organization/member-modules',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const r = await pool.query(
+        `SELECT user_id, full_access, modules FROM organization_member_modules WHERE organization_id = $1`,
+        [req.organizationId],
+      );
+      res.json({
+        members: r.rows.map((x) => ({
+          user_id: x.user_id,
+          full_access: Boolean(x.full_access),
+          modules: x.full_access ? [] : normalizeConfigurableModulesList(x.modules),
+        })),
+      });
+    } catch (e) {
+      if (e && e.code === '42P01') return res.json({ members: [] });
+      console.error('[member-modules GET]', e);
+      res.status(500).json({ error: 'Error al leer los permisos personales' });
+    }
+  },
+);
+
+app.put(
+  '/api/organization/member-modules/:userId',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const userId = Number(req.params.userId);
+      if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'Usuario no válido' });
+      const tier = await getRoleTier(userId, req.organizationId);
+      if (!tier) return res.status(404).json({ error: 'Ese usuario no pertenece a la empresa' });
+      if (tier === 'owner') return res.status(400).json({ error: 'El propietario siempre tiene acceso a todo' });
+      const full_access = Boolean(req.body?.full_access);
+      const modules = full_access ? [] : normalizeConfigurableModulesList(req.body?.modules);
+      await pool.query(
+        `INSERT INTO organization_member_modules (organization_id, user_id, full_access, modules, updated_at)
+         VALUES ($1, $2, $3, $4::jsonb, now())
+         ON CONFLICT (organization_id, user_id) DO UPDATE SET
+           full_access = EXCLUDED.full_access, modules = EXCLUDED.modules, updated_at = now()`,
+        [req.organizationId, userId, full_access, JSON.stringify(modules)],
+      );
+      res.json({ ok: true, user_id: userId, full_access, modules });
+    } catch (e) {
+      console.error('[member-modules PUT]', e);
+      res.status(500).json({ error: 'Error al guardar los permisos personales' });
+    }
+  },
+);
+
+app.delete(
+  '/api/organization/member-modules/:userId',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const userId = Number(req.params.userId);
+      if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'Usuario no válido' });
+      await pool.query(`DELETE FROM organization_member_modules WHERE organization_id = $1 AND user_id = $2`, [
+        req.organizationId,
+        userId,
+      ]);
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[member-modules DELETE]', e);
+      res.status(500).json({ error: 'Error al quitar los permisos personales' });
+    }
+  },
+);
+
+app.get(
+  '/api/organization/join-codes',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const r = await pool.query(
+        `SELECT c.id, c.code, c.role, c.expires_at, c.created_at, c.uses, u.name AS created_by_name
+         FROM organization_join_codes c LEFT JOIN users u ON u.id = c.created_by
+         WHERE c.organization_id = $1 AND c.revoked_at IS NULL AND c.expires_at > now()
+         ORDER BY c.created_at DESC`,
+        [req.organizationId],
+      );
+      res.json({ codes: await Promise.all(r.rows.map(joinCodeForApi)) });
+    } catch (e) {
+      if (e && e.code === '42P01') return res.json({ codes: [] });
+      console.error('[join-codes GET]', e);
+      res.status(500).json({ error: 'Error al leer los códigos de conexión' });
+    }
+  },
+);
+
+/** Crea un código para ese rol. Si ya hay uno activo con el mismo rol, devuelve ese (uno por rol, como Pancake). */
+app.post(
+  '/api/organization/join-codes',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const role = String(req.body?.role || '').trim();
+      if (!role || role === 'owner' || !(await isAssignableOrgRole(req.organizationId, role))) {
+        return res.status(400).json({ error: 'Rol no válido para el código' });
+      }
+      const existing = await pool.query(
+        `SELECT c.id, c.code, c.role, c.expires_at, c.created_at, c.uses, u.name AS created_by_name
+         FROM organization_join_codes c LEFT JOIN users u ON u.id = c.created_by
+         WHERE c.organization_id = $1 AND c.role = $2 AND c.revoked_at IS NULL AND c.expires_at > now()
+         ORDER BY c.created_at DESC LIMIT 1`,
+        [req.organizationId, role],
+      );
+      if (existing.rows[0]) {
+        return res.json({ ok: true, reused: true, code: await joinCodeForApi(existing.rows[0]) });
+      }
+      const code = crypto.randomBytes(24).toString('base64url');
+      const expires = new Date(Date.now() + JOIN_CODE_DAYS * 86400000);
+      const ins = await pool.query(
+        `INSERT INTO organization_join_codes (organization_id, code, role, created_by, expires_at)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, code, role, expires_at, created_at, uses`,
+        [req.organizationId, code, role, req.user.userId, expires],
+      );
+      res.status(201).json({ ok: true, reused: false, code: await joinCodeForApi(ins.rows[0]) });
+    } catch (e) {
+      console.error('[join-codes POST]', e);
+      res.status(500).json({ error: 'Error al crear el código de conexión' });
+    }
+  },
+);
+
+app.delete(
+  '/api/organization/join-codes/:id',
+  verifyToken,
+  scopeToOrganization,
+  requireRole('owner', 'admin'),
+  async (req, res) => {
+    try {
+      const r = await pool.query(
+        `UPDATE organization_join_codes SET revoked_at = now()
+         WHERE id = $1 AND organization_id = $2 AND revoked_at IS NULL`,
+        [Number(req.params.id), req.organizationId],
+      );
+      if (r.rowCount === 0) return res.status(404).json({ error: 'Código no encontrado' });
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[join-codes DELETE]', e);
+      res.status(500).json({ error: 'Error al anular el código' });
+    }
+  },
+);
+
+async function findActiveJoinCode(code, client = pool, lock = false) {
+  const r = await client.query(
+    `SELECT c.id, c.organization_id, c.role, c.expires_at, o.name AS organization_name
+     FROM organization_join_codes c JOIN organizations o ON o.id = c.organization_id
+     WHERE c.code = $1 AND c.revoked_at IS NULL AND c.expires_at > now() AND o.deleted_at IS NULL
+     ${lock ? 'FOR UPDATE OF c' : ''}`,
+    [code],
+  );
+  return r.rows[0] || null;
+}
+
+/** Lo que verá quien abre el enlace o escribe el código: a qué empresa entra y con qué rol. */
+app.get('/api/join-codes/info', verifyToken, async (req, res) => {
+  try {
+    const code = String(req.query.code || '').trim();
+    if (!code) return res.status(400).json({ error: 'Escribe el código de conexión' });
+    const row = await findActiveJoinCode(code);
+    if (!row) return res.status(404).json({ error: 'El código no existe, caducó o lo anularon' });
+    const m = await getMembership(req.user.userId, row.organization_id);
+    res.json({
+      organization_id: row.organization_id,
+      organization_name: row.organization_name,
+      role: row.role,
+      role_label: await invitationRoleLabel(row.organization_id, row.role),
+      expires_at: row.expires_at,
+      already_member: Boolean(m && m.is_active),
+    });
+  } catch (e) {
+    console.error('[join-codes info]', e);
+    res.status(500).json({ error: 'Error al leer el código' });
+  }
+});
+
+app.post('/api/join-codes/redeem', verifyToken, async (req, res) => {
+  const code = String(req.body?.code || '').trim();
+  if (!code) return res.status(400).json({ error: 'Escribe el código de conexión' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const row = await findActiveJoinCode(code, client, true);
+    if (!row) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'El código no existe, caducó o lo anularon' });
+    }
+    const m = await getMembership(req.user.userId, row.organization_id);
+    if (m && m.is_active) {
+      await client.query('ROLLBACK');
+      return res.json({ ok: true, already_member: true, organization_id: row.organization_id, organization_name: row.organization_name });
+    }
+    const limit = await checkPlanLimit(row.organization_id, 'invite_user');
+    if (!limit.ok) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Esa empresa ya llegó al límite de usuarios de su plan. Avisa a quien te pasó el código.' });
+    }
+    await client.query(`UPDATE organization_join_codes SET uses = uses + 1 WHERE id = $1`, [row.id]);
+    await client.query('COMMIT');
+    await addUserToOrganization(req.user.userId, row.organization_id, row.role);
+    res.status(201).json({ ok: true, organization_id: row.organization_id, organization_name: row.organization_name });
+  } catch (e) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    console.error('[join-codes redeem]', e);
+    res.status(500).json({ error: 'Error al usar el código' });
+  } finally {
+    client.release();
+  }
+});
+
 app.get(
   '/api/organization/members',
   verifyToken,
@@ -5091,9 +5387,17 @@ app.post(
       if (existing) {
         const same = await getMembership(existing.id, req.organizationId);
         if (same && same.is_active) {
-          return res.status(409).json({ error: 'Este usuario ya pertenece a la organización' });
+          return res.status(409).json({ error: 'Este usuario ya pertenece a la empresa' });
         }
-        return res.status(409).json({ error: 'Este email ya está registrado en otra organización' });
+        // Ya tiene cuenta en Kovo: entra directo, como en Pancake. La verá en su selector de empresas.
+        await addUserToOrganization(existing.id, req.organizationId, role);
+        return res.status(201).json({
+          ok: true,
+          added: true,
+          email_sent: false,
+          message: `${email} ya tenía cuenta en Kovo: ya forma parte de la empresa y la verá en su selector de empresas.`,
+          limits: await getUsageSnapshot(req.organizationId),
+        });
       }
 
       const dup = (

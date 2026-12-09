@@ -714,3 +714,25 @@ ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_rank SMALLINT
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS guide_at TIMESTAMPTZ;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS tracking_code TEXT;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS test_excluded BOOLEAN NOT NULL DEFAULT false;
+-- Permisos personales (pantalla Permisos): módulos de un usuario concreto en una empresa. Si hay fila, manda sobre su rol.
+CREATE TABLE IF NOT EXISTS organization_member_modules (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  full_access BOOLEAN NOT NULL DEFAULT false,
+  modules JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, user_id)
+);
+-- Códigos de conexión (pantalla Permisos): quien lo canjea entra en la empresa con ese rol. Caducan a los 30 días.
+CREATE TABLE IF NOT EXISTS organization_join_codes (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  code TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL,
+  created_by INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  uses INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_org_join_codes_org ON organization_join_codes (organization_id);
