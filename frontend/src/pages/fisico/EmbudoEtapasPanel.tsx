@@ -805,8 +805,10 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
             <FunnelRow label={label('captura_pago')} hint={sourceHint(stage('captura_pago') as Stage)} value={val('captura_pago')} base={val('link_pago')} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" />
           ) : null}
           <FunnelRow label="Pedidos anticipados" hint={`POS · ${fmt.money(ant.total)}`} value={ant.n} base={val('link_pago')} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" strong />
-          <FunnelRow label="Despachados" hint="POS" value={n0(ant.despachados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
-          <FunnelRow label="Entregados" hint={`POS · ${fmt.money(n0(ant.totalEntregado))}`} value={n0(ant.entregados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" strong />
+          <FunnelRow label="Guía generada" hint="POS: impreso, esperando recogida o con guía" value={n0(ant.guias)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="En reparto" hint="POS: enviado a la transportadora" value={n0(ant.despachados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="Entregado" hint={`POS · ${fmt.money(n0(ant.totalEntregado))}`} value={n0(ant.entregados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" strong />
+          <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ant.devueltos)} base={ant.n} max={antMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" />
         </div>
         <div style={{ ...box, flex: '1 1 340px' }}>
           {branchTitle('Contra entrega', PAY_COLORS.contraEntrega, '% de los pedidos')}
