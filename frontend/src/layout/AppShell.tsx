@@ -204,7 +204,6 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const configuracion: NavItem[] = [
     { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
     { to: '/settings', label: 'Empresa', icon: <IconSettings />, moduleId: null },
-    { to: '/equipo-permisos', label: 'Equipo y permisos', icon: <IconUsers />, moduleId: null },
     { to: '/permisos', label: 'Permisos', icon: <IconShield />, moduleId: null },
     { to: '/admin/dashboard-content', label: 'Contenido inicio', icon: <IconLayout />, moduleId: null, kovoOrgOnly: true },
   ];
@@ -231,7 +230,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
 
   // Empresa y Equipo y permisos son solo para el dueño y los administradores.
   if (!canManageOrg) {
-    for (const path of ['/settings', '/equipo-permisos', '/permisos']) {
+    for (const path of ['/settings', '/permisos']) {
       const idx = configuracionVisible.findIndex((x) => x.to === path);
       if (idx >= 0) configuracionVisible.splice(idx, 1);
     }
