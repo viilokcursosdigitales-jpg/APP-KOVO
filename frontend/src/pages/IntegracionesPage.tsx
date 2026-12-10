@@ -106,7 +106,7 @@ const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
   shopify: { src: '/integraciones/shopify.png', alt: 'Shopify' },
   meta: { src: '/integraciones/meta-ads.jpg', alt: 'Meta Ads' },
   pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
-  crm: { src: '/integraciones/pancake.webp', alt: 'Pancake CRM' },
+  crm: { src: '/integraciones/pancake-crm.png', alt: 'Pancake CRM' },
   dropi: { src: '/integraciones/dropi.png', alt: 'Dropi' },
   whop: { src: '/integraciones/whop.webp', alt: 'Whop' },
   dominio: { src: '/integraciones/dominio.svg', alt: 'Dominio propio' },
