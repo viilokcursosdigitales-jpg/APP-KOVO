@@ -11,6 +11,7 @@ const { platformOf } = require('./pancakePlatform');
 const { fetchConversationsPage, fetchPosOrdersPage } = require('./pancakeClient');
 const { analyzePendingConversations } = require('./pancakeSignals');
 const { applyAutoTags } = require('./pancakeAutoTag');
+const { syncCrm } = require('./pancakeCrm');
 
 const BACKFILL_DAYS = Number(process.env.PANCAKE_BACKFILL_DAYS || 120);
 const OVERLAP_SECONDS = 3600;
@@ -375,6 +376,12 @@ async function syncOrganization(pool, organizationId, opts = {}) {
       } catch (e) {
         console.error(`[pancake-autotag] org ${organizationId}:`, e.message);
       }
+      // Estados del CRM (el asesor manda). Su fallo no corta el sync.
+      try {
+        await syncCrm(pool, conn, creds.pageToken);
+      } catch (e) {
+        console.error(`[pancake-crm] org ${organizationId}:`, e.message);
+      }
       if (posError) {
         await pool.query(
           `UPDATE pancake_connections SET status = 'error', last_error = $2, updated_at = now() WHERE organization_id = $1`,
@@ -414,7 +421,8 @@ async function quickSyncOrganization(pool, organizationId) {
   try {
     const q = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [organizationId]);
     const conn = q.rows[0];
-    if (!conn || !(conn.stage_autotag && conn.stage_autotag.enabled)) return { skipped: true };
+    const autotagOn = Boolean(conn && conn.stage_autotag && conn.stage_autotag.enabled);
+    if (!autotagOn && !(conn && conn.crm_config && conn.crm_config.enabled)) return { skipped: true };
     const startedAt = new Date().toISOString();
     const nowSec = Math.floor(Date.now() / 1000);
     const lastSec = conn.last_quick_sync_at ? Math.floor(new Date(conn.last_quick_sync_at).getTime() / 1000) : 0;
@@ -439,6 +447,8 @@ async function quickSyncOrganization(pool, organizationId) {
     const analyzed = conversations ? await analyzePendingConversations(pool, conn, pageToken) : 0;
     const tagged = conversations ? (await applyAutoTags(pool, conn, pageToken)).tagged : 0;
     await pool.query('UPDATE pancake_connections SET last_quick_sync_at = $2 WHERE organization_id = $1', [organizationId, startedAt]);
+    // Aunque no haya mensajes nuevos: el asesor puede haber movido prospectos en el CRM
+    await syncCrm(pool, conn, pageToken);
     return { conversations, analyzed, tagged };
   } finally {
     runningOrgs.delete(organizationId);
@@ -454,7 +464,7 @@ async function quickSyncAllOrganizations(pool) {
     const q = await pool.query(
       `SELECT pc.organization_id FROM pancake_connections pc
        JOIN organizations o ON o.id = pc.organization_id
-       WHERE o.deleted_at IS NULL AND (pc.stage_autotag->>'enabled')::boolean IS TRUE`,
+       WHERE o.deleted_at IS NULL AND ((pc.stage_autotag->>'enabled')::boolean IS TRUE OR (pc.crm_config->>'enabled')::boolean IS TRUE)`,
     );
     for (const row of q.rows) {
       try {

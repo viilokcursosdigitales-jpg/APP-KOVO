@@ -714,6 +714,12 @@ ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS last_quick_sync_at TIME
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_rank SMALLINT;
 -- Posición más alta ya etiquetada contando las etapas propias del negocio (base × 10; sustituye a autotag_rank)
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_pos SMALLINT;
+-- Sincronización con Pancake CRM (pancakeCrm): configuración, API key cifrada, último resultado y estado por chat
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS crm_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS crm_api_key_enc TEXT;
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS crm_status JSONB;
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS crm_synced_at TIMESTAMPTZ;
+ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS crm_state JSONB;
 -- Guía generada en el POS (impreso, esperando recogida o enviado) y número de guía de la transportadora
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS guide_at TIMESTAMPTZ;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS tracking_code TEXT;

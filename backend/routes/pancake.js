@@ -9,6 +9,7 @@ const { buildStages, sanitizeStageTags } = require('../pancake/pancakeStages');
 const { stageConfigOf, wordStagesOf } = require('../pancake/pancakeStageConfig');
 const { sanitizeStageRules } = require('../pancake/pancakeSignals');
 const { sanitizeAutoTag, listWhatsappTags } = require('../pancake/pancakeAutoTag');
+const { sanitizeCrmConfig, fetchLeadStatuses, syncCrm } = require('../pancake/pancakeCrm');
 const { sanitizeTestPhones, resetTestPhone } = require('../pancake/pancakeTestPhones');
 const { platformOf, PLATFORM_LABELS } = require('../pancake/pancakePlatform');
 
@@ -406,6 +407,96 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     } catch (e) {
       console.error('[pancake] guardar etapas', e);
       res.status(500).json({ error: 'No se pudo guardar la configuración' });
+    }
+  });
+
+  /* ---------- Pancake CRM ---------- */
+
+  const loadConn = async (req) => (await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [req.organizationId])).rows[0];
+
+  /** Configuración del CRM. La API key nunca sale del servidor. */
+  const crmView = async (conn) => {
+    const cfg = conn.crm_config || {};
+    const out = {
+      workspaceId: cfg.workspace_id || '',
+      hasKey: Boolean(conn.crm_api_key_enc),
+      enabled: Boolean(cfg.enabled),
+      toCrm: cfg.to_crm !== false,
+      map: cfg.map || {},
+      status: conn.crm_status || null,
+      statuses: [],
+      error: '',
+    };
+    if (out.hasKey && out.workspaceId) {
+      try {
+        out.statuses = await fetchLeadStatuses({ workspaceId: out.workspaceId, apiKey: decryptShopifyToken(conn.crm_api_key_enc) });
+      } catch (e) {
+        out.error = e.message;
+      }
+    }
+    return out;
+  };
+
+  router.get('/crm', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const conn = await loadConn(req);
+      if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      res.json(await crmView(conn));
+    } catch (e) {
+      console.error('[pancake] crm', e.message);
+      res.status(500).json({ error: 'No se pudo leer la configuración del CRM' });
+    }
+  });
+
+  router.put('/crm', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const conn = await loadConn(req);
+      if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      const body = req.body || {};
+      const prev = conn.crm_config || {};
+      const cfg = sanitizeCrmConfig(body);
+      const newKey = String(body.api_key || '').trim();
+      if (body.remove_key) {
+        await pool.query("UPDATE pancake_connections SET crm_api_key_enc = NULL, crm_config = '{}'::jsonb, crm_status = NULL WHERE organization_id = $1", [req.organizationId]);
+        return res.json(await crmView({ ...conn, crm_api_key_enc: null, crm_config: {}, crm_status: null }));
+      }
+      if (!cfg.workspace_id) return res.status(400).json({ error: 'Escribe el ID del espacio de trabajo o pega la dirección del CRM.' });
+      if (!newKey && !conn.crm_api_key_enc) return res.status(400).json({ error: 'Pega la API key del CRM.' });
+      const apiKey = newKey || decryptShopifyToken(conn.crm_api_key_enc);
+      try {
+        await fetchLeadStatuses({ workspaceId: cfg.workspace_id, apiKey });
+      } catch (e) {
+        return res.status(400).json({ error: e.message });
+      }
+      if (cfg.enabled && !Object.keys(cfg.map).length) return res.status(400).json({ error: 'Empareja al menos una etapa con un estado del CRM antes de activar.' });
+      // Solo se mueve lo que cambie desde que se activa
+      const sameSpace = prev.workspace_id === cfg.workspace_id;
+      cfg.enabled_at = cfg.enabled ? (sameSpace && prev.enabled && prev.enabled_at) || new Date().toISOString() : null;
+      const keyEnc = newKey ? encryptShopifyToken(newKey) : conn.crm_api_key_enc;
+      await pool.query('UPDATE pancake_connections SET crm_config = $2::jsonb, crm_api_key_enc = $3, crm_synced_at = NULL WHERE organization_id = $1', [
+        req.organizationId,
+        JSON.stringify(cfg),
+        keyEnc,
+      ]);
+      if (!sameSpace) await pool.query('UPDATE pancake_conversations SET crm_state = NULL WHERE organization_id = $1', [req.organizationId]);
+      res.json(await crmView({ ...conn, crm_config: cfg, crm_api_key_enc: keyEnc }));
+    } catch (e) {
+      console.error('[pancake] guardar crm', e.message);
+      res.status(500).json({ error: 'No se pudo guardar la configuración del CRM' });
+    }
+  });
+
+  router.post('/crm/sync', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const conn = await loadConn(req);
+      if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      const r = await syncCrm(pool, conn, decryptShopifyToken(conn.page_access_token_enc), { force: true });
+      if (r.skipped) return res.status(400).json({ error: 'Activa y guarda la sincronización antes de usarla.' });
+      if (r.error) return res.status(502).json({ error: r.error });
+      res.json(r);
+    } catch (e) {
+      console.error('[pancake] sync crm', e.message);
+      res.status(500).json({ error: 'No se pudo sincronizar el CRM' });
     }
   });
 

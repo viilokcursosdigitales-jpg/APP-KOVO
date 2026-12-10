@@ -88,6 +88,31 @@ async function loadPageTags(tokens) {
   return out;
 }
 
+/**
+ * Pone en el chat la etiqueta de su etapa y, si removePrev, quita las de las demás etapas.
+ * @returns las etiquetas que quedan, o null si la etiqueta no existe en esa página
+ */
+async function putStageTag({ conv, token, catalog, wanted, stageTags, removePrev }) {
+  const tag = catalog.get(norm(wanted));
+  if (!tag) return null;
+  const pageId = String(conv.page_id);
+  let next = (Array.isArray(conv.tags) ? conv.tags : []).filter(Boolean);
+  const has = (t) => next.some((x) => String(x.id) === String(t.id) || norm(x.text) === norm(t.text));
+  if (!has(tag)) {
+    await setConversationTag({ pageId, conversationId: conv.conversation_id, token, tagId: tag.id, action: 'add' });
+    next = [...next, { id: tag.id, text: tag.text }];
+  }
+  if (removePrev) {
+    for (const name of stageTags) {
+      const other = catalog.get(norm(name));
+      if (!other || String(other.id) === String(tag.id) || !has(other)) continue;
+      await setConversationTag({ pageId, conversationId: conv.conversation_id, token, tagId: other.id, action: 'remove' });
+      next = next.filter((x) => String(x.id) !== String(other.id) && norm(x.text) !== norm(other.text));
+    }
+  }
+  return next;
+}
+
 /** Nombres de etiquetas disponibles en las páginas de WhatsApp (para elegir en la configuración). */
 async function listWhatsappTags(pool, conn, mainToken) {
   const tokens = await tokensFor(pool, conn, mainToken);
@@ -170,26 +195,10 @@ async function runAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) 
       return;
     }
     const wanted = cfg.tags[target.key];
-    const tag = tags.get(norm(wanted));
-    if (!tag) {
+    const next = await putStageTag({ conv: c, token, catalog: tags, wanted, stageTags: Object.values(cfg.tags), removePrev: cfg.remove_prev });
+    if (!next) {
       missing.add(wanted);
       return;
-    }
-    const current = (Array.isArray(c.tags) ? c.tags : []).filter(Boolean);
-    const has = (t) => current.some((x) => String(x.id) === String(t.id) || norm(x.text) === norm(t.text));
-    let next = current;
-    if (!has(tag)) {
-      await setConversationTag({ pageId, conversationId: c.conversation_id, token, tagId: tag.id, action: 'add' });
-      next = [...next, { id: tag.id, text: tag.text }];
-    }
-    if (cfg.remove_prev) {
-      for (const [k, name] of Object.entries(cfg.tags)) {
-        if (k === target.key) continue;
-        const other = tags.get(norm(name));
-        if (!other || String(other.id) === String(tag.id) || !has(other)) continue;
-        await setConversationTag({ pageId, conversationId: c.conversation_id, token, tagId: other.id, action: 'remove' });
-        next = next.filter((x) => String(x.id) !== String(other.id) && norm(x.text) !== norm(other.text));
-      }
     }
     await pool.query(
       `UPDATE pancake_conversations SET autotag_pos = $3, tags = $4::jsonb
@@ -216,4 +225,4 @@ async function runAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) 
   return { tagged, pending: todo.length, missing: [...missing], failed: failures, pagesWithoutTags: [...noPage] };
 }
 
-module.exports = { sanitizeAutoTag, taggableStages, targetStage, listWhatsappTags, applyAutoTags };
+module.exports = { sanitizeAutoTag, taggableStages, targetStage, loadPageTags, putStageTag, listWhatsappTags, applyAutoTags };

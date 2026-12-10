@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Eraser, FlaskConical, Gauge, MessageSquareText, Tag, Tags } from 'lucide-react';
+import { ArrowLeft, Eraser, FlaskConical, Gauge, MessageSquareText, RefreshCw, Tag, Tags } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../auth/api';
 import { ds } from '../../design-system/ds';
@@ -9,6 +9,7 @@ import { Notice, Pill } from '../../fisico/ui';
 import { panel, small, toolbarBtn } from '../../whop/whopShared';
 import { EmbudoStagesEditor, type StageDef } from './EmbudoStagesEditor';
 import { TagIcon, TagSelect, tagKey } from './EmbudoTagFilter';
+import { EmbudoCrmSection } from './EmbudoCrmSection';
 
 /* Embudo de conversación de WhatsApp por etapas (etiquetas de Pancake / Botcake). */
 
@@ -82,7 +83,7 @@ type EtapasData = {
 };
 type KpiKey = 'pedido' | 'total' | 'guia' | 'confirmado' | 'entrega';
 type KpiGoals = Record<KpiKey, [number, number]>;
-export type ConfigSection = 'kpis' | 'palabras' | 'etiquetas' | 'autotag' | 'prueba';
+export type ConfigSection = 'kpis' | 'palabras' | 'etiquetas' | 'autotag' | 'crm' | 'prueba';
 
 const SECTIONS: Array<{ id: ConfigSection; label: string; icon: typeof Tag; intro: string }> = [
   { id: 'kpis', label: 'KPIs control embudo', icon: Gauge, intro: 'Define las etapas de este negocio y la meta de cada paso.' },
@@ -103,6 +104,12 @@ const SECTIONS: Array<{ id: ConfigSection; label: string; icon: typeof Tag; intr
     label: 'Etiquetas en Pancake automáticamente',
     icon: Tags,
     intro: 'Cuando KOVO detecte que un chat llegó a una etapa, le pone en Pancake la etiqueta que elijas, en menos de un minuto. Solo a chats con actividad desde que lo actives, y nunca hace retroceder un chat.',
+  },
+  {
+    id: 'crm',
+    label: 'CRM de Pancake',
+    icon: RefreshCw,
+    intro: 'El estado del CRM manda: cuando el asesor mueve un prospecto, KOVO cambia la etiqueta del chat y lo cuenta en esa etapa. La sincronización tarda unos minutos y solo afecta lo que cambie desde que la actives.',
   },
   {
     id: 'prueba',
@@ -656,6 +663,8 @@ function StageConfig({
           </>
         ) : null}
 
+        {current.id === 'crm' ? <EmbudoCrmSection stages={defs.filter((s) => !s.hidden && (useCod || s.branch !== 'contra_entrega'))} /> : null}
+
         {current.id === 'prueba' ? (
           <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
@@ -728,12 +737,14 @@ function StageConfig({
             <Notice tone="bad">{error}</Notice>
           </div>
         ) : null}
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', marginTop: 18, paddingTop: 12, borderTop: `1px solid ${ds.borderCard}` }}>
-          <span role="status" style={{ fontSize: 12, color: dirty ? ds.warningText : ds.successText }}>{dirty ? 'Tienes cambios sin guardar.' : savedMsg}</span>
-          <button type="button" style={{ ...toolbarBtn, background: ds.brand, color: ds.textOnBrand, borderColor: ds.brand, fontWeight: 600 }} onClick={() => void save()} disabled={saving}>
-            {saving ? 'Guardando…' : 'Guardar cambios'}
-          </button>
-        </div>
+        {current.id === 'crm' ? null : (
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', marginTop: 18, paddingTop: 12, borderTop: `1px solid ${ds.borderCard}` }}>
+            <span role="status" style={{ fontSize: 12, color: dirty ? ds.warningText : ds.successText }}>{dirty ? 'Tienes cambios sin guardar.' : savedMsg}</span>
+            <button type="button" style={{ ...toolbarBtn, background: ds.brand, color: ds.textOnBrand, borderColor: ds.brand, fontWeight: 600 }} onClick={() => void save()} disabled={saving}>
+              {saving ? 'Guardando…' : 'Guardar cambios'}
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -205,7 +205,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
   }
 
   const convQ = await pool.query(
-    `SELECT conversation_id, page_id, phone, first_at, tags, tag_history, stage_signals, signals_conv_updated, reset_at
+    `SELECT conversation_id, page_id, phone, first_at, tags, tag_history, stage_signals, signals_conv_updated, reset_at, crm_state
        FROM pancake_conversations
       WHERE organization_id = $1 AND (first_at >= $2 OR updated_at >= $2) AND first_at < $3`,
     [orgId, range.since, range.until],
@@ -268,6 +268,14 @@ async function buildStages(pool, orgId, range, opts = {}) {
     defs.forEach((s, i) => {
       if (s.custom && !byTag[i]) reached[i] = (firstAt && s.words.length && isoOf(((c.stage_signals || {}).x || {})[s.key])) || null;
     });
+    // 3) Estado en Pancake CRM: lo que movió el asesor también cuenta
+    const crm = c.crm_state || {};
+    for (const [key, when] of Object.entries(crm.history || {})) {
+      const i = at[key];
+      if (i == null || !isoOf(when) || !firstAt) continue;
+      reached[i] = minIso(reached[i], when);
+      if (defs[i].branch !== 'comun') reached[at.datos] = minIso(reached[at.datos], when); // pagar implica haber dado los datos
+    }
     // Si llegó a una etapa propia posterior de la conversación, también pasó por las etapas base anteriores
     let later = null;
     for (let i = defs.length - 1; i >= 0; i -= 1) {
@@ -291,6 +299,8 @@ async function buildStages(pool, orgId, range, opts = {}) {
       if (when && shown[i]) best = i;
     });
     if (lastTag && shown[lastTag.i] && lastTag.i > best) best = lastTag.i;
+    // Con prospecto en el CRM, la etapa actual es la del tablero
+    if (crm.stage && at[crm.stage] != null && shown[at[crm.stage]]) best = at[crm.stage];
     if (best >= 0) now[best] += 1;
     else if (isNew) sinEtapa += 1;
   }
