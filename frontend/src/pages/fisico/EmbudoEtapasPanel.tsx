@@ -601,12 +601,23 @@ function StageConfig({
               {auto.enabled ? 'Activado' : 'Desactivado'}
             </label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10, opacity: auto.enabled ? 1 : 0.55 }}>
-        {defs.filter((s) => !s.custom).map((s) => (
+        {defs.filter((s) => !s.hidden && (useCod || s.branch !== 'contra_entrega')).map((s) => (
           <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,260px)', gap: 12, alignItems: 'center' }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{s.label}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
+              {s.label}
+              <div style={{ fontSize: 11, fontWeight: 400, color: ds.textMuted }}>
+                {[
+                  s.segment === 'mayorista' ? 'Solo mayorista' : s.segment === 'detal' ? 'Solo detal' : '',
+                  s.custom && !(s.words || []).length ? 'Agrégale palabras clave para que KOVO la detecte' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            </div>
             <select
               value={auto.tags[s.key] || ''}
-              disabled={!auto.enabled || pancakeTags == null}
+              aria-label={`Etiqueta de ${s.label}`}
+              disabled={!auto.enabled || pancakeTags == null || (s.custom && !(s.words || []).length)}
               onChange={(e) => setAutoTag(s.key, e.target.value)}
               style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
             >

@@ -712,6 +712,8 @@ ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS reset_at TIMESTAMPTZ;
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS last_quick_sync_at TIMESTAMPTZ;
 -- Etapa más alta ya etiquetada en el embudo de 7 etapas (sustituye a autotag_stage, que usaba el orden antiguo de 5)
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_rank SMALLINT;
+-- Posición más alta ya etiquetada contando las etapas propias del negocio (base × 10; sustituye a autotag_rank)
+ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_pos SMALLINT;
 -- Guía generada en el POS (impreso, esperando recogida o enviado) y número de guía de la transportadora
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS guide_at TIMESTAMPTZ;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS tracking_code TEXT;

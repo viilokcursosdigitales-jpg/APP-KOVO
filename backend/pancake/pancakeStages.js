@@ -50,7 +50,7 @@ function sanitizeStageTags(input) {
 function autotagOf(raw) {
   const a = raw && typeof raw === 'object' ? raw : {};
   const tags = {};
-  for (const s of STAGES) if (a.tags && typeof a.tags[s.key] === 'string' && a.tags[s.key]) tags[s.key] = a.tags[s.key];
+  for (const [k, v] of Object.entries(a.tags || {})) if (isStageKey(k) && typeof v === 'string' && v) tags[k] = v;
   return { enabled: Boolean(a.enabled), remove_prev: Boolean(a.remove_prev), enabled_at: a.enabled_at || null, tags };
 }
 
