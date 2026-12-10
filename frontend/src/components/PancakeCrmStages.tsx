@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
-import { apiFetch, clearApiGetCache } from '../../auth/api';
-import { ds } from '../../design-system/ds';
-import { toolbarBtn, small } from '../../whop/whopShared';
-import { sendJson } from '../../fisico/data';
-import { Notice } from '../../fisico/ui';
-import type { StageDef } from './EmbudoStagesEditor';
+import { apiFetch, clearApiGetCache } from '../auth/api';
+import { ds } from '../design-system/ds';
+import { toolbarBtn, small } from '../whop/whopShared';
+import { sendJson } from '../fisico/data';
+import { Notice } from '../fisico/ui';
+
+type StageDef = { key: string; label: string };
 
 type CrmStatus = { id: string; name: string; color?: string | null };
 type CrmRun = { at?: string; leads?: number; linked?: number; tagged?: number; moved?: number; failed?: number; missing?: string[]; error?: string };
-type CrmData = { workspaceId: string; hasKey: boolean; enabled: boolean; toCrm: boolean; map: Record<string, string>; status: CrmRun | null; statuses: CrmStatus[]; error?: string };
+type CrmData = { workspaceId: string; hasKey: boolean; enabled: boolean; toCrm: boolean; map: Record<string, string>; status: CrmRun | null; statuses: CrmStatus[]; stages: StageDef[]; error?: string };
 
 const input: CSSProperties = { padding: '6px 10px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12.5, background: ds.bgCard, color: ds.textPrimary, minWidth: 0 };
 const primary: CSSProperties = { ...toolbarBtn, background: ds.brand, color: ds.textOnBrand, borderColor: ds.brand, fontWeight: 600 };
@@ -25,7 +25,8 @@ function suggest(stages: StageDef[], statuses: CrmStatus[]) {
   return map;
 }
 
-export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
+/** Qué estado del CRM es cada etapa del embudo, activación y último resultado. */
+export function PancakeCrmStages({ onSaved }: { onSaved: () => void }) {
   const [data, setData] = useState<CrmData | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [toCrm, setToCrm] = useState(true);
@@ -34,18 +35,13 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const apply = useCallback(
-    (d: CrmData) => {
-      setData(d);
-      setEnabled(d.enabled);
-      setToCrm(d.toCrm);
-      setMap(Object.keys(d.map).length ? d.map : suggest(stages, d.statuses));
-      setError(d.error || '');
-    },
-    // Las etapas solo sirven para proponer el emparejamiento al cargar
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  const apply = useCallback((d: CrmData) => {
+    setData(d);
+    setEnabled(d.enabled);
+    setToCrm(d.toCrm);
+    setMap(Object.keys(d.map).length ? d.map : suggest(d.stages, d.statuses));
+    setError(d.error || '');
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -78,7 +74,7 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
 
   const save = () =>
     run('save', async () => {
-      const keys = new Set(stages.map((s) => s.key));
+      const keys = new Set(data?.stages.map((s) => s.key));
       const d = await sendJson<CrmData>('/api/pancake/crm', 'PUT', {
         enabled,
         to_crm: toCrm,
@@ -87,6 +83,7 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
       clearApiGetCache('/api/pancake');
       apply(d);
       setMessage('Cambios guardados.');
+      onSaved();
     });
 
   const syncNow = () =>
@@ -108,17 +105,6 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {!data.hasKey ? (
-        <div style={{ fontSize: 13, color: ds.textSecondary }}>
-          Primero conecta tu CRM en Integraciones.
-          <div style={{ marginTop: 10 }}>
-            <Link to="/conexion-pancake-crm" style={{ ...primary, textDecoration: 'none', display: 'inline-block' }}>
-              Conectar CRM
-            </Link>
-          </div>
-        </div>
-      ) : null}
-
       {connected ? (
         <>
           <div>
@@ -127,7 +113,7 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
               Los chats se unen con los prospectos por el número de teléfono. La etiqueta que se pone en cada etapa es la de «Etiquetas en Pancake automáticamente».
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {stages.map((s) => (
+              {data.stages.map((s) => (
                 <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,260px)', gap: 12, alignItems: 'center' }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{s.label}</div>
                   <select value={map[s.key] || ''} aria-label={`Estado del CRM para ${s.label}`} onChange={(e) => setStage(s.key, e.target.value)} style={input}>

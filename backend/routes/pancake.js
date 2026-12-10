@@ -417,7 +417,12 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
   /** Configuración del CRM. La API key nunca sale del servidor. */
   const crmView = async (conn) => {
     const cfg = conn.crm_config || {};
+    const stageConfig = stageConfigOf(conn.stage_config);
     const out = {
+      // Etapas del embudo que se pueden emparejar
+      stages: stageConfig.stages
+        .filter((s) => !s.hidden && (stageConfig.use_cod || s.branch !== 'contra_entrega'))
+        .map((s) => ({ key: s.key, label: s.label })),
       workspaceId: cfg.workspace_id || '',
       hasKey: Boolean(conn.crm_api_key_enc),
       enabled: Boolean(cfg.enabled),
