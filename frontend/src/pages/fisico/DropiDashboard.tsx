@@ -147,36 +147,54 @@ function Daily({ orders, from, to, fmtN }: { orders: Order[]; from: string; to: 
   );
 }
 
-function Table({ heading, first, rows, fmt }: { heading: string; first: string; rows: Row[]; fmt: ReturnType<typeof useFmt> }) {
-  const [all, setAll] = useState(false);
+const efectividad = (r: Row) => (r.entregados + r.devoluciones ? (r.entregados / (r.entregados + r.devoluciones)) * 100 : null);
+
+function Table({
+  heading,
+  first,
+  rows,
+  fmt,
+  all,
+  onAll,
+  style,
+}: {
+  heading: string;
+  first: string;
+  rows: Row[];
+  fmt: ReturnType<typeof useFmt>;
+  all: boolean;
+  onAll: () => void;
+  style?: CSSProperties;
+}) {
   const shown = all ? rows : rows.slice(0, 8);
-  const th: CSSProperties = { textAlign: 'right', fontSize: 11, fontWeight: 600, color: ds.textMuted, padding: '0 8px 8px', whiteSpace: 'nowrap' };
-  const td: CSSProperties = { textAlign: 'right', fontSize: 13, color: ds.textPrimary, padding: '8px', borderTop: `1px solid ${ds.borderCard}`, whiteSpace: 'nowrap' };
+  // width 1 %: cada columna de cifras ocupa solo lo que mide
+  const th: CSSProperties = { textAlign: 'right', fontSize: 11, fontWeight: 600, color: ds.textMuted, padding: '0 0 8px 12px', width: '1%', lineHeight: 1.2 };
+  const td: CSSProperties = { textAlign: 'right', fontSize: 13, color: ds.textPrimary, padding: '8px 0 8px 12px', borderTop: `1px solid ${ds.borderCard}`, whiteSpace: 'nowrap' };
   return (
-    <section style={{ ...card, minWidth: 0 }}>
+    <section style={{ ...card, minWidth: 0, ...style }}>
       <h2 style={title}>{heading}</h2>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={{ ...th, textAlign: 'left' }}>{first}</th>
+              <th style={{ ...th, textAlign: 'left', width: 'auto', paddingLeft: 0 }}>{first}</th>
               <th style={th}>Pedidos</th>
               <th style={th}>Entregados</th>
               <th style={th}>Devoluciones</th>
-              <th style={th}>Tasa de entrega</th>
+              <th style={th}>Efectividad</th>
               <th style={th}>Ventas entregadas</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((r) => {
-              const cerrados = r.entregados + r.devoluciones;
+              const rate = efectividad(r);
               return (
                 <tr key={r.name}>
-                  <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', minWidth: 160 }}>{r.name}</td>
+                  <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', paddingLeft: 0, overflowWrap: 'anywhere' }}>{r.name}</td>
                   <td style={td}>{fmt.n(r.pedidos)}</td>
                   <td style={td}>{fmt.n(r.entregados)}</td>
                   <td style={td}>{fmt.n(r.devoluciones)}</td>
-                  <td style={td}>{cerrados ? fmt.pct((r.entregados / cerrados) * 100, 0) : '—'}</td>
+                  <td style={td}>{rate === null ? '—' : fmt.pct(rate, 0)}</td>
                   <td style={td}>{fmt.money(r.ventas)}</td>
                 </tr>
               );
@@ -185,11 +203,64 @@ function Table({ heading, first, rows, fmt }: { heading: string; first: string; 
         </table>
       </div>
       {rows.length > 8 ? (
-        <button type="button" onClick={() => setAll((v) => !v)} style={{ border: 'none', background: 'transparent', color: ds.brand, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '10px 8px 0' }}>
+        <button type="button" onClick={onAll} style={{ border: 'none', background: 'transparent', color: ds.brand, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '10px 0 0' }}>
           {all ? 'Ver menos' : `Ver los ${rows.length}`}
         </button>
       ) : null}
     </section>
+  );
+}
+
+/** Un anillo por producto: de los envíos ya cerrados, cuántos se entregaron. */
+function Rings({ rows, fmt, style }: { rows: Row[]; fmt: ReturnType<typeof useFmt>; style?: CSSProperties }) {
+  const R = 30;
+  const C = 2 * Math.PI * R;
+  return (
+    <section style={{ ...card, minWidth: 0, ...style }}>
+      <h2 style={{ ...title, marginBottom: 4 }}>Efectividad por producto</h2>
+      <p style={{ margin: '0 0 14px', fontSize: 11.5, color: ds.textMuted }}>Entregados frente a entregados + devoluciones</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 14 }}>
+        {rows.map((r) => {
+          const rate = efectividad(r);
+          const color = rate === null ? ds.borderCard : rate >= 80 ? '#16a34a' : rate >= 70 ? '#d97706' : '#dc2626';
+          const detail = `${r.name}: ${fmt.n(r.entregados)} entregados, ${fmt.n(r.devoluciones)} devoluciones`;
+          return (
+            <figure key={r.name} title={detail} style={{ margin: 0, textAlign: 'center', minWidth: 0 }}>
+              <svg width={76} height={76} viewBox="0 0 76 76" role="img" aria-label={`${detail}, ${rate === null ? 'sin envíos cerrados' : fmt.pct(rate, 0)}`}>
+                <circle cx={38} cy={38} r={R} fill="none" stroke={ds.bgSubtle} strokeWidth={9} />
+                {rate ? (
+                  <circle cx={38} cy={38} r={R} fill="none" stroke={color} strokeWidth={9} strokeDasharray={`${(rate / 100) * C} ${C}`} transform="rotate(-90 38 38)" />
+                ) : null}
+                <text x={38} y={43} textAnchor="middle" fontSize={14} fontWeight={800} fill={ds.textPrimary}>
+                  {rate === null ? '—' : fmt.pct(rate, 0)}
+                </text>
+              </svg>
+              <figcaption style={{ fontSize: 11.5, color: ds.textSecondary, lineHeight: 1.25, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                {r.name}
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Breakdowns({ orders, fmt }: { orders: Order[]; fmt: ReturnType<typeof useFmt> }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const toggle = (id: string) => () => setOpen((o) => ({ ...o, [id]: !o[id] }));
+  const products = breakdown(orders, productsOf);
+  return (
+    <>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }}>
+        <Table heading="Por producto" first="Producto" rows={products} fmt={fmt} all={Boolean(open.producto)} onAll={toggle('producto')} style={{ flex: '3 1 520px' }} />
+        <Rings rows={open.producto ? products : products.slice(0, 8)} fmt={fmt} style={{ flex: '2 1 320px' }} />
+      </div>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(520px, 100%), 1fr))', alignItems: 'start' }}>
+        <Table heading="Por transportadora" first="Transportadora" rows={breakdown(orders, carrierOf)} fmt={fmt} all={Boolean(open.carrier)} onAll={toggle('carrier')} />
+        <Table heading="Por ciudad" first="Ciudad" rows={breakdown(orders, cityOf)} fmt={fmt} all={Boolean(open.city)} onAll={toggle('city')} />
+      </div>
+    </>
   );
 }
 
@@ -295,7 +366,7 @@ export default function DropiDashboard() {
             <Notice tone="info">No hay pedidos de Dropi con estos filtros.</Notice>
           ) : (
             <>
-              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))' }}>
                 <Daily orders={orders} from={range.from} to={range.to} fmtN={fmt.n} />
                 <section style={card}>
                   <h2 style={title}>Estado de los pedidos</h2>
@@ -311,11 +382,7 @@ export default function DropiDashboard() {
                   ))}
                 </section>
               </div>
-              <Table heading="Por producto" first="Producto" rows={breakdown(orders, productsOf)} fmt={fmt} />
-              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(520px, 1fr))' }}>
-                <Table heading="Por transportadora" first="Transportadora" rows={breakdown(orders, carrierOf)} fmt={fmt} />
-                <Table heading="Por ciudad" first="Ciudad" rows={breakdown(orders, cityOf)} fmt={fmt} />
-              </div>
+              <Breakdowns orders={orders} fmt={fmt} />
             </>
           )}
         </>
