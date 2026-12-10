@@ -347,6 +347,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
     segmentos: { mayorista: mayoristas.size, detal: detal.size },
     wholesaleTags: stageConfig.wholesale_tags,
     useCod: stageConfig.use_cod,
+    kpiGoals: stageConfig.kpi_goals,
     nuevos: nuevos.size,
     sinEtapa,
     analisis: { analizadas, pendientes },

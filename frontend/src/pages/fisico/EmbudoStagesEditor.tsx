@@ -55,7 +55,7 @@ export function EmbudoStagesEditor({ stages, onChange }: { stages: StageDef[]; o
     <div style={{ marginBottom: 18 }}>
       <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Etapas de tu embudo</div>
       <div style={{ ...small, marginBottom: 10 }}>
-        Cambia los nombres, oculta lo que no uses o agrega etapas propias. Las propias se cuentan con una etiqueta de Pancake (asígnala más abajo). La meta es
+        Cambia los nombres, oculta lo que no uses o agrega etapas propias. Las propias se cuentan con una etiqueta de Pancake (asígnala en «Detección automática (etiquetas)»). La meta es
         el porcentaje que debe pasar desde la etapa anterior: desde cuánto es excelente y desde cuánto es buena.
       </div>
       <div style={{ overflowX: 'auto' }}>

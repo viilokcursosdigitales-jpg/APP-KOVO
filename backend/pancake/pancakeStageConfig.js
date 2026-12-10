@@ -2,7 +2,7 @@
 
 /**
  * Etapas del embudo de WhatsApp personalizadas por negocio (pancake_connections.stage_config):
- *   { stages: [{ key, label, branch, segment, hidden, goal }], wholesale_tags: [], use_cod }
+ *   { stages: [{ key, label, branch, segment, hidden, goal }], wholesale_tags: [], use_cod, kpi_goals: {} }
  *
  *  - Etapas base: KOVO las detecta solas. Se pueden renombrar u ocultar, pero no borrar ni reordenar.
  *  - Etapas propias (key x_…): se cuentan por etiqueta de Pancake y van donde el negocio las ponga.
@@ -26,6 +26,8 @@ const SEGMENTS = ['todos', 'mayorista', 'detal'];
 const CUSTOM_KEY_RE = /^x_[a-z0-9]{1,16}$/;
 const MAX_CUSTOM = 8;
 const DEFAULT_WHOLESALE_TAGS = ['MAYORISTA'];
+/** Metas de pedidos y entrega: [excelente desde, buena desde]. */
+const DEFAULT_KPI_GOALS = { pedido: [90, 75], total: [15, 8], guia: [97, 90], confirmado: [90, 80], entrega: [80, 70] };
 
 const isStageKey = (k) => BASE.has(k) || CUSTOM_KEY_RE.test(k);
 const norm = (s) => String(s || '').trim().toUpperCase();
@@ -83,8 +85,13 @@ function wholesaleTagsOf(raw) {
   return list.length ? list : DEFAULT_WHOLESALE_TAGS;
 }
 
+function kpiGoalsOf(raw) {
+  const saved = (raw && raw.kpi_goals) || {};
+  return Object.fromEntries(Object.entries(DEFAULT_KPI_GOALS).map(([k, def]) => [k, goalOf(saved[k], def)]));
+}
+
 function stageConfigOf(raw) {
-  return { stages: stagesOf(raw), wholesale_tags: wholesaleTagsOf(raw), use_cod: !(raw && raw.use_cod === false) };
+  return { stages: stagesOf(raw), wholesale_tags: wholesaleTagsOf(raw), use_cod: !(raw && raw.use_cod === false), kpi_goals: kpiGoalsOf(raw) };
 }
 
 /** ¿El chat (sus etiquetas actuales) es de un mayorista? */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { Eraser } from 'lucide-react';
+import { ArrowLeft, Eraser, FlaskConical, Gauge, MessageSquareText, Tag, Tags } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../auth/api';
 import { ds } from '../../design-system/ds';
@@ -77,7 +77,39 @@ type EtapasData = {
   segmentos?: { mayorista: number; detal: number };
   wholesaleTags?: string[];
   useCod?: boolean;
+  kpiGoals?: Partial<KpiGoals>;
 };
+type KpiKey = 'pedido' | 'total' | 'guia' | 'confirmado' | 'entrega';
+type KpiGoals = Record<KpiKey, [number, number]>;
+export type ConfigSection = 'kpis' | 'palabras' | 'etiquetas' | 'autotag' | 'prueba';
+
+const SECTIONS: Array<{ id: ConfigSection; label: string; icon: typeof Tag; intro: string }> = [
+  { id: 'kpis', label: 'KPIs control embudo', icon: Gauge, intro: 'Define las etapas de este negocio y la meta de cada paso.' },
+  {
+    id: 'palabras',
+    label: 'Detección automática (palabras clave)',
+    icon: MessageSquareText,
+    intro: 'KOVO lee los mensajes de WhatsApp y detecta cada etapa solo. Ajusta aquí tus cuentas, pasarelas y las palabras que usas.',
+  },
+  {
+    id: 'etiquetas',
+    label: 'Detección automática (etiquetas)',
+    icon: Tag,
+    intro: 'Si tu equipo o Botcake ponen etiquetas en Pancake, úsalas para contar las etapas. Una etapa base sin etiqueta se detecta sola.',
+  },
+  {
+    id: 'autotag',
+    label: 'Etiquetas en Pancake automáticamente',
+    icon: Tags,
+    intro: 'Cuando KOVO detecte que un chat llegó a una etapa, le pone en Pancake la etiqueta que elijas, en menos de un minuto. Solo a chats con actividad desde que lo actives, y nunca hace retroceder un chat.',
+  },
+  {
+    id: 'prueba',
+    label: 'Números de prueba',
+    icon: FlaskConical,
+    intro: 'Los números con los que pruebas el bot. Con «Limpiar chat» vuelven a empezar como cliente nuevo: se les quitan las etiquetas de etapa y sus datos anteriores salen del embudo y de los pedidos. Los mensajes siguen en el chat.',
+  },
+];
 
 const SUGGESTED: Record<string, string> = {
   inicio: 'INICIO',
@@ -129,9 +161,34 @@ function ChipList({ values, onRemove }: { values: string[]; onRemove: (v: string
   );
 }
 
+const DEFAULT_KPI_GOALS: KpiGoals = { pedido: [90, 75], total: [15, 8], guia: [97, 90], confirmado: [90, 80], entrega: [80, 70] };
+/** [meta, texto, solo con contra entrega] */
+const KPI_ROWS: Array<[KpiKey, string, boolean]> = [
+  ['pedido', 'Datos enviados → pedido', false],
+  ['total', 'Nuevos → pedido', false],
+  ['guia', 'Pedido → guía generada', false],
+  ['confirmado', 'Pedido → confirmado (contra entrega)', true],
+  ['entrega', 'Entrega (contra entrega)', true],
+];
+
 const pctOf = (v: number, base: number) => (base > 0 ? (v / base) * 100 : 0);
 
-function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: () => void; onClose: () => void }) {
+function StageConfig({
+  data,
+  section,
+  onSection,
+  onSaved,
+  onClose,
+}: {
+  data: EtapasData;
+  section: ConfigSection;
+  onSection: (s: ConfigSection) => void;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const [goals, setGoals] = useState<KpiGoals>(() => ({ ...DEFAULT_KPI_GOALS, ...(data.kpiGoals || {}) }));
+  const [savedMsg, setSavedMsg] = useState('');
+  const [savedSnapshot, setSavedSnapshot] = useState('');
   const allStages = data.allStages || data.stages;
   const [defs, setDefs] = useState<StageDef[]>(() => allStages.map(({ key, label, branch, segment, hidden, goal, custom }) => ({ key, label, branch, segment, hidden, goal, custom })));
   const [wholesaleTag, setWholesaleTag] = useState(() => (data.wholesaleTags || ['MAYORISTA']).join(', '));
@@ -273,19 +330,34 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
   };
   const remove = (k: StageKey, t: string) => setDraft((d) => ({ ...d, [k]: (d[k] || []).filter((x) => x !== t) }));
 
+  const snapshot = JSON.stringify([defs, wholesaleTag, useCod, goals, draft, rules, auto.enabled, auto.remove_prev, auto.tags, phones.map((p) => p.phone)]);
+  useEffect(() => {
+    setSavedSnapshot((s) => s || snapshot);
+  }, [snapshot]);
+  const dirty = Boolean(savedSnapshot) && savedSnapshot !== snapshot;
+  const close = () => {
+    if (!dirty || window.confirm('Tienes cambios sin guardar. ¿Salir sin guardarlos?')) onClose();
+  };
+
   const save = async () => {
     setSaving(true);
     setError('');
+    setSavedMsg('');
     try {
       if (auto.enabled && !Object.keys(auto.tags).length) throw new Error('Elige al menos una etiqueta para el etiquetado automático, o desactívalo.');
       if (defs.some((s) => !s.label.trim())) throw new Error('Todas las etapas necesitan un nombre.');
       await sendJson('/api/pancake/etapas', 'PUT', {
         stage_tags: Object.fromEntries(defs.map((s) => [s.key, draft[s.key] || []])),
-        stage_config: { stages: defs, wholesale_tags: wholesaleTag.split(','), use_cod: useCod },
+        stage_config: { stages: defs, wholesale_tags: wholesaleTag.split(','), use_cod: useCod, kpi_goals: goals },
         ...(rulesTouched ? { stage_rules: rules } : {}),
         ...(phonesTouched ? { test_phones: phones.map((p) => `+${p.phone}`) } : {}),
         ...(autoTouched ? { stage_autotag: { enabled: auto.enabled, remove_prev: auto.remove_prev, tags: auto.tags } } : {}),
       });
+      setRulesTouched(false);
+      setPhonesTouched(false);
+      setAutoTouched(false);
+      setSavedSnapshot(snapshot);
+      setSavedMsg('Cambios guardados.');
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -294,30 +366,97 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
     }
   };
 
-  const countOf = (t: string) => data.tags.find((x) => x.text.toUpperCase() === t.toUpperCase())?.count;
+  const current = SECTIONS.find((x) => x.id === section) || SECTIONS[0];
+  const setGoal = (k: KpiKey, idx: 0 | 1, raw: string) =>
+    setGoals((g) => {
+      const next: [number, number] = [g[k][0], g[k][1]];
+      next[idx] = Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
+      return { ...g, [k]: next };
+    });
 
   return (
-    <div style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 14, marginBottom: 14, background: ds.bgSubtle }}>
-      <EmbudoStagesEditor stages={defs} onChange={setDefs} />
-      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center', marginBottom: 18 }}>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: ds.textPrimary, fontWeight: 600 }}>
-          Etiqueta de mayoristas
-          <input
-            value={wholesaleTag}
-            list="kv-pancake-tags"
-            onChange={(e) => setWholesaleTag(e.target.value)}
-            style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary, width: 180 }}
-          />
-        </label>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: ds.textPrimary, cursor: 'pointer' }}>
-          <input type="checkbox" checked={useCod} onChange={(e) => setUseCod(e.target.checked)} />
-          Este negocio vende contra entrega
-        </label>
-      </div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Detección automática</div>
-      <div style={{ ...small, marginBottom: 12 }}>
-        KOVO lee los mensajes de WhatsApp y detecta cada etapa solo. Ajusta aquí tus pasarelas y las palabras que usas en tus mensajes.
-      </div>
+    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+      <datalist id="kv-pancake-tags">
+        {data.tags.map((t) => (
+          <option key={t.text} value={t.text} />
+        ))}
+      </datalist>
+
+      <nav aria-label="Configuraciones del embudo" style={{ ...panel, flex: '0 1 290px', minWidth: 240, padding: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <button type="button" onClick={close} style={{ ...toolbarBtn, display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 6 }}>
+          <ArrowLeft size={14} aria-hidden />
+          Volver al embudo
+        </button>
+        <div style={{ fontSize: 18, fontWeight: 800, color: ds.textPrimary, padding: '2px 8px 8px' }}>Configuraciones</div>
+        {SECTIONS.map(({ id, label: text, icon: Icon }) => {
+          const on = id === current.id;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-current={on ? 'page' : undefined}
+              onClick={() => onSection(id)}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '11px 12px', borderRadius: 8, border: 0, cursor: 'pointer', fontSize: 13.5, fontWeight: on ? 700 : 500, background: on ? ds.brandBg : 'transparent', color: on ? ds.brand : ds.textPrimary }}
+            >
+              <Icon size={18} aria-hidden style={{ flex: '0 0 auto' }} />
+              <span>{text}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <section style={{ ...panel, flex: '1 1 560px', minWidth: 0 }}>
+        <h2 style={{ fontSize: 17, fontWeight: 800, color: ds.textPrimary, margin: '0 0 4px' }}>{current.label}</h2>
+        <div style={{ ...small, marginBottom: 16 }}>{current.intro}</div>
+
+        {current.id === 'kpis' ? (
+          <>
+            <EmbudoStagesEditor stages={defs} onChange={setDefs} />
+            <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 8 }}>Metas de pedidos y entrega (%)</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,260px) 70px 70px', gap: 8, fontSize: 11, color: ds.textMuted }}>
+                <span>Paso</span>
+                <span>Excelente</span>
+                <span>Buena</span>
+              </div>
+              {KPI_ROWS.filter(([, , cod]) => useCod || !cod).map(([k, text]) => (
+                <div key={k} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,260px) 70px 70px', gap: 8, alignItems: 'center' }}>
+                  <span style={{ fontSize: 13, color: ds.textPrimary }}>{text}</span>
+                  {([0, 1] as const).map((idx) => (
+                    <input
+                      key={idx}
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={goals[k][idx]}
+                      aria-label={`${text}: ${idx === 0 ? 'excelente' : 'buena'}`}
+                      onChange={(e) => setGoal(k, idx, e.target.value)}
+                      style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary, minWidth: 0 }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: ds.textPrimary, fontWeight: 600 }}>
+                Etiqueta de mayoristas
+                <input
+                  value={wholesaleTag}
+                  list="kv-pancake-tags"
+                  onChange={(e) => setWholesaleTag(e.target.value)}
+                  style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary, width: 180 }}
+                />
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: ds.textPrimary, cursor: 'pointer' }}>
+                <input type="checkbox" checked={useCod} onChange={(e) => setUseCod(e.target.checked)} />
+                Este negocio vende contra entrega
+              </label>
+            </div>
+          </>
+        ) : null}
+
+        {current.id === 'palabras' ? (
+          <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 18 }}>
         {(Object.keys(RULE_LABELS) as RuleKey[]).map((k) => (
           <div key={k} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr)', gap: 12, alignItems: 'start' }}>
@@ -347,17 +486,53 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
         ))}
         {rulesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Al guardar, las conversaciones de los últimos 60 días se vuelven a analizar en la próxima sincronización.</div> : null}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary }}>Etiquetar en Pancake automáticamente</div>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: ds.textSecondary, cursor: 'pointer', marginLeft: 'auto' }}>
-          <input type="checkbox" checked={auto.enabled} onChange={(e) => patchAuto({ enabled: e.target.checked })} />
-          {auto.enabled ? 'Activado' : 'Desactivado'}
-        </label>
+          </>
+        ) : null}
+
+        {current.id === 'etiquetas' ? (
+          <>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {defs.map((s) => (
+          <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr)', gap: 12, alignItems: 'center' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{s.label}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              {(draft[s.key] || []).map((t) => (
+                <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 8px', borderRadius: 999, background: ds.brandBg, color: ds.brand, fontSize: 12, fontWeight: 600 }}>
+                  {t}
+                  <button type="button" onClick={() => remove(s.key, t)} aria-label={`Quitar ${t}`} style={{ border: 0, background: 'none', cursor: 'pointer', color: ds.brand, padding: 0, fontSize: 14, lineHeight: 1 }}>
+                    ×
+                  </button>
+                </span>
+              ))}
+              <input
+                list="kv-pancake-tags"
+                value={input[s.key] || ''}
+                placeholder={`Ej.: ${SUGGESTED[s.key] || s.label.toUpperCase()}`}
+                onChange={(e) => setInput((i) => ({ ...i, [s.key]: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    add(s.key, input[s.key] || '');
+                  }
+                }}
+                style={{ flex: '0 1 200px', minWidth: 140, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+              />
+              <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => add(s.key, input[s.key] || '')}>
+                Agregar
+              </button>
+            </div>
+          </div>
+        ))}
       </div>
-      <div style={{ ...small, marginBottom: 12 }}>
-        Cuando KOVO detecte que un chat llegó a una etapa, le pone en Pancake la etiqueta que elijas, en menos de un minuto. Solo a chats con
-        actividad desde que lo actives, y nunca hace retroceder un chat. Las etiquetas deben existir ya en Pancake.
-      </div>
+          </>
+        ) : null}
+
+        {current.id === 'autotag' ? (
+          <>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: ds.textPrimary, cursor: 'pointer', marginBottom: 12 }}>
+              <input type="checkbox" checked={auto.enabled} onChange={(e) => patchAuto({ enabled: e.target.checked })} />
+              {auto.enabled ? 'Activado' : 'Desactivado'}
+            </label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10, opacity: auto.enabled ? 1 : 0.55 }}>
         {defs.filter((s) => !s.custom).map((s) => (
           <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,260px)', gap: 12, alignItems: 'center' }}>
@@ -414,12 +589,11 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
       <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 18 }}>
         Si usas estas etiquetas para activar flujos de Botcake, pruébalo primero con un chat tuyo.
       </div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Números de prueba</div>
-      <div style={{ ...small, marginBottom: 10 }}>
-        Los números con los que pruebas el bot. Cuentan en las métricas como cualquier cliente. Con «Limpiar chat» vuelven a empezar como cliente nuevo: se les
-        quitan las etiquetas de etapa en Pancake y sus datos anteriores salen del embudo y de los pedidos. Los mensajes siguen en el chat y Botcake conserva su
-        propia memoria.
-      </div>
+          </>
+        ) : null}
+
+        {current.id === 'prueba' ? (
+          <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
         {phones.map((p) => (
           <div key={p.phone} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '6px 10px', border: `1px solid ${ds.borderCard}`, borderRadius: 8, background: ds.bgCard }}>
@@ -479,66 +653,24 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
             Agregar número
           </button>
         </div>
-        {phonesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Pulsa «Guardar etapas» para guardar la lista.</div> : null}
+        {phonesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Pulsa «Guardar cambios» para guardar la lista.</div> : null}
         {phoneMsg ? <div style={{ fontSize: 12, color: ds.textSecondary }}>{phoneMsg}</div> : null}
       </div>
-      <div style={{ height: 10 }} />
-      <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Contar etapas por etiqueta (opcional)</div>
-      <div style={{ ...small, marginBottom: 12 }}>
-        Si tu equipo o Botcake ponen etiquetas en Pancake, puedes usarlas en lugar de la detección automática. Una etapa sin etiqueta se detecta sola.
-      </div>
-      <datalist id="kv-pancake-tags">
-        {data.tags.map((t) => (
-          <option key={t.text} value={t.text}>{`${t.count} conversaciones`}</option>
-        ))}
-      </datalist>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {defs.map((s) => (
-          <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr)', gap: 12, alignItems: 'center' }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{s.label}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-              {(draft[s.key] || []).map((t) => (
-                <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 8px', borderRadius: 999, background: ds.brandBg, color: ds.brand, fontSize: 12, fontWeight: 600 }}>
-                  {t}
-                  {countOf(t) != null ? <span style={{ color: ds.textMuted, fontWeight: 400 }}>{countOf(t)}</span> : null}
-                  <button type="button" onClick={() => remove(s.key, t)} aria-label={`Quitar ${t}`} style={{ border: 0, background: 'none', cursor: 'pointer', color: ds.brand, padding: 0, fontSize: 14, lineHeight: 1 }}>
-                    ×
-                  </button>
-                </span>
-              ))}
-              <input
-                list="kv-pancake-tags"
-                value={input[s.key] || ''}
-                placeholder={`Ej.: ${SUGGESTED[s.key] || s.label.toUpperCase()}`}
-                onChange={(e) => setInput((i) => ({ ...i, [s.key]: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    add(s.key, input[s.key] || '');
-                  }
-                }}
-                style={{ flex: '0 1 200px', minWidth: 140, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
-              />
-              <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => add(s.key, input[s.key] || '')}>
-                Agregar
-              </button>
-            </div>
+          </>
+        ) : null}
+
+        {error ? (
+          <div style={{ marginTop: 10 }}>
+            <Notice tone="bad">{error}</Notice>
           </div>
-        ))}
-      </div>
-      {error ? (
-        <div style={{ marginTop: 10 }}>
-          <Notice tone="bad">{error}</Notice>
+        ) : null}
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', marginTop: 18, paddingTop: 12, borderTop: `1px solid ${ds.borderCard}` }}>
+          <span role="status" style={{ fontSize: 12, color: dirty ? ds.warningText : ds.successText }}>{dirty ? 'Tienes cambios sin guardar.' : savedMsg}</span>
+          <button type="button" style={{ ...toolbarBtn, background: ds.brand, color: ds.textOnBrand, borderColor: ds.brand, fontWeight: 600 }} onClick={() => void save()} disabled={saving}>
+            {saving ? 'Guardando…' : 'Guardar cambios'}
+          </button>
         </div>
-      ) : null}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
-        <button type="button" style={toolbarBtn} onClick={onClose}>
-          Cancelar
-        </button>
-        <button type="button" style={{ ...toolbarBtn, background: ds.brand, color: ds.textOnBrand, borderColor: ds.brand, fontWeight: 600 }} onClick={() => void save()} disabled={saving}>
-          {saving ? 'Guardando…' : 'Guardar etapas'}
-        </button>
-      </div>
+      </section>
     </div>
   );
 }
@@ -650,15 +782,8 @@ function Donut({ segs, center, sub, fmt }: { segs: Seg[]; center: string; sub: s
   );
 }
 
-/* Semáforo de las tasas: [desde cuánto es excelente, desde cuánto es buena]. Las metas de la conversación y del pago
-   las define cada negocio en «Configurar etapas»; estas son las de pedidos y entrega. */
-const RANGES = {
-  pedido: [90, 75],
-  total: [15, 8],
-  confirmado: [90, 80],
-  guia: [97, 90],
-  entrega: [80, 70],
-} satisfies Record<string, [number, number]>;
+/* Semáforo de las tasas: [desde cuánto es excelente, desde cuánto es buena]. Todas las metas las define cada negocio
+   en «Configurar etapas»; estas son las de partida para pedidos y entrega. */
 /** Con menos casos que esto, el porcentaje todavía cambia mucho con cada persona. */
 const MIN_SAMPLE = 20;
 const LEVELS = {
@@ -702,11 +827,25 @@ function RateRing({ label, num, den, range, fmt }: { label: string; num: number;
   );
 }
 
-export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: string; until: string; reloadKey: number; fmt: Fmt }) {
+export function EmbudoEtapasPanel({
+  since,
+  until,
+  reloadKey,
+  fmt,
+  config,
+  onConfig,
+}: {
+  since: string;
+  until: string;
+  reloadKey: number;
+  fmt: Fmt;
+  /** Sección de configuración abierta; null = se ven las métricas. */
+  config: ConfigSection | null;
+  onConfig: (s: ConfigSection | null) => void;
+}) {
   const [data, setData] = useState<EtapasData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [segment, setSegment] = useState<Segment>('todos');
 
   const load = useCallback(async () => {
@@ -744,10 +883,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
               key={id}
               type="button"
               aria-pressed={segment === id}
-              onClick={() => {
-                setEditing(false);
-                setSegment(id);
-              }}
+              onClick={() => setSegment(id)}
               title={id === 'todos' ? 'Todos los chats' : `Números nuevos: ${data.segmentos?.[id] ?? 0} (etiqueta ${(data.wholesaleTags || []).join(', ')})`}
               style={{ ...toolbarBtn, padding: '4px 12px', fontSize: 12, ...(segment === id ? { background: ds.brand, color: ds.textOnBrand, borderColor: ds.brand, fontWeight: 600 } : {}) }}
             >
@@ -757,7 +893,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
         </div>
       ) : null}
       {data?.connected ? (
-        <button type="button" style={{ ...toolbarBtn, marginLeft: 'auto' }} onClick={() => setEditing((v) => !v)}>
+        <button type="button" style={{ ...toolbarBtn, marginLeft: 'auto' }} onClick={() => onConfig('kpis')}>
           Configurar etapas
         </button>
       ) : null}
@@ -782,7 +918,12 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
     );
   }
 
+  if (config) {
+    return <StageConfig data={data} section={config} onSection={onConfig} onSaved={() => void load()} onClose={() => onConfig(null)} />;
+  }
+
   const nuevos = data.nuevos || 0;
+  const goals: KpiGoals = { ...DEFAULT_KPI_GOALS, ...(data.kpiGoals || {}) };
   const st = data.stages;
   const val = (k: StageKey) => st.find((s) => s.key === k)?.pasaron || 0;
   const stage = (k: StageKey) => st.find((s) => s.key === k);
@@ -834,16 +975,6 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
   return (
     <div style={panel}>
       {header}
-      {editing ? (
-        <StageConfig
-          data={data}
-          onClose={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false);
-            void load();
-          }}
-        />
-      ) : null}
       {data.analisis && data.analisis.pendientes > 0 ? (
         <div style={{ marginBottom: 12 }}>
           <Notice tone="info">
@@ -869,15 +1000,15 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
             {pairs.map((p) => (
               <RateRing key={`${p.from}-${p.to}`} label={`${p.fromLabel} → ${p.toLabel}`} num={p.num} den={p.den} range={p.goal} fmt={fmt} />
             ))}
-            {stage('datos') ? <RateRing label={`${stage('datos')?.label} → pedido`} num={n0(data.datosConPedido)} den={val('datos')} range={RANGES.pedido} fmt={fmt} /> : null}
-            <RateRing label="Nuevos → pedido" num={n0(data.nuevosConPedido)} den={nuevos} range={RANGES.total} fmt={fmt} />
-            <RateRing label="Pedido pagado → guía" num={n0(ant.guias)} den={ant.n} range={RANGES.guia} fmt={fmt} />
+            {stage('datos') ? <RateRing label={`${stage('datos')?.label} → pedido`} num={n0(data.datosConPedido)} den={val('datos')} range={goals.pedido} fmt={fmt} /> : null}
+            <RateRing label="Nuevos → pedido" num={n0(data.nuevosConPedido)} den={nuevos} range={goals.total} fmt={fmt} />
+            <RateRing label="Pedido pagado → guía" num={n0(ant.guias)} den={ant.n} range={goals.guia} fmt={fmt} />
             {useCod ? (
               <>
                 <RateRing label="Pagan anticipado" num={ant.n} den={ant.n + ce.n} fmt={fmt} />
-                <RateRing label="Pedido → confirmado" num={n0(ce.confirmados)} den={ce.n} range={RANGES.confirmado} fmt={fmt} />
-                <RateRing label="Confirmado → guía" num={n0(ce.guias)} den={n0(ce.confirmados)} range={RANGES.guia} fmt={fmt} />
-                <RateRing label="Entrega contra entrega" num={n0(ce.entregados)} den={n0(ce.entregados) + n0(ce.devueltos)} range={RANGES.entrega} fmt={fmt} />
+                <RateRing label="Pedido → confirmado" num={n0(ce.confirmados)} den={ce.n} range={goals.confirmado} fmt={fmt} />
+                <RateRing label="Confirmado → guía" num={n0(ce.guias)} den={n0(ce.confirmados)} range={goals.guia} fmt={fmt} />
+                <RateRing label="Entrega contra entrega" num={n0(ce.entregados)} den={n0(ce.entregados) + n0(ce.devueltos)} range={goals.entrega} fmt={fmt} />
               </>
             ) : null}
           </div>

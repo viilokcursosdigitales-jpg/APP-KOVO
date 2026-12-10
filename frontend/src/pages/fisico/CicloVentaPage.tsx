@@ -6,7 +6,7 @@ import { FilterMenu, type FilterDef } from '../../components/FilterMenu';
 import { ds } from '../../design-system/ds';
 import '../../design-system/hoverCard.css';
 import { IconCart, IconMegaphone, IconRefresh, IconTrendingUp, IconUsers } from '../../design-system/icons';
-import { EmbudoEtapasPanel } from './EmbudoEtapasPanel';
+import { EmbudoEtapasPanel, type ConfigSection } from './EmbudoEtapasPanel';
 import { loadEmbudosRange, type EmbudosData, type Funnel } from '../../fisico/data';
 import { td, th, useFmt, type Fmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
@@ -297,6 +297,14 @@ export default function CicloVentaPage() {
   const cycle = useMemo(() => buildCycle(funnels, channel), [funnels, channel]);
   const daily = useMemo(() => dailyOf(funnels, channel), [funnels, channel]);
   const info = CHANNELS.find((c) => c.id === channel) || CHANNELS[0];
+  const config = channel === 'whatsapp' ? (params.get('config') as ConfigSection | null) : null;
+  const setConfig = (v: ConfigSection | null) =>
+    setParams((prev) => {
+      const n = new URLSearchParams(prev);
+      if (v) n.set('config', v);
+      else n.delete('config');
+      return n;
+    });
   const connected = funnels.length > 0;
 
   const { lead, order, delivered } = IDX[channel];
@@ -354,6 +362,9 @@ export default function CicloVentaPage() {
       ],
     },
   ];
+
+  const etapas = <EmbudoEtapasPanel since={range.from} until={range.to} reloadKey={reloadKey} fmt={fmt} config={config} onConfig={setConfig} />;
+  if (config) return etapas;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -445,7 +456,7 @@ export default function CicloVentaPage() {
         />
       </div>
 
-      {channel === 'whatsapp' ? <EmbudoEtapasPanel since={range.from} until={range.to} reloadKey={reloadKey} fmt={fmt} /> : null}
+      {channel === 'whatsapp' ? etapas : null}
 
       {/* Ciclo + pérdidas */}
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'stretch' }}>
