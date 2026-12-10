@@ -13,7 +13,7 @@ const colorOf = (c?: string | null) => {
   return /^[0-9a-f]{6}$/i.test(v) ? `#${v}` : NO_COLOR;
 };
 
-function TagIcon({ color }: { color?: string | null }) {
+export function TagIcon({ color }: { color?: string | null }) {
   return (
     <svg width={15} height={15} viewBox="0 0 16 16" aria-hidden style={{ flex: '0 0 auto' }}>
       <path d="M2 3a1 1 0 0 1 1-1h4.4a1.5 1.5 0 0 1 1.06.44l5.1 5.1a1.5 1.5 0 0 1 0 2.12l-3.9 3.9a1.5 1.5 0 0 1-2.12 0l-5.1-5.1A1.5 1.5 0 0 1 2 7.4z" fill={colorOf(color)} />
@@ -22,18 +22,32 @@ function TagIcon({ color }: { color?: string | null }) {
   );
 }
 
-/** Filtro por etiqueta: lista las etiquetas puestas en chats, con el color que tienen en Pancake. */
-export function EmbudoTagFilter({
+/** Lista desplegable de etiquetas con el color que tienen en Pancake (un <select> no permite iconos). */
+export function TagSelect({
   tags,
   colors,
   value,
   onChange,
+  emptyLabel,
+  ariaLabel,
+  title,
+  disabled = false,
+  highlight = false,
+  style: buttonStyle,
 }: {
   tags: string[];
   /** Color por nombre de etiqueta (clave de tagKey). */
   colors: Record<string, string | null>;
   value: string;
   onChange: (tag: string) => void;
+  /** Texto de la opción sin etiqueta. */
+  emptyLabel: string;
+  ariaLabel: string;
+  title?: string;
+  disabled?: boolean;
+  /** Resalta el botón cuando hay una etiqueta elegida. */
+  highlight?: boolean;
+  style?: CSSProperties;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -53,9 +67,11 @@ export function EmbudoTagFilter({
     };
   }, [open]);
 
-  const list = [...new Set([...tags, ...(value ? [value] : [])])].sort((a, b) => a.localeCompare(b, 'es'));
+  // Las etiquetas se comparan sin mayúsculas ni espacios sobrantes («SALUDO » es «SALUDO»)
+  const selected = value ? tags.find((t) => tagKey(t) === tagKey(value)) || value : '';
+  const list = [...new Map([...tags, ...(selected ? [selected] : [])].map((t) => [tagKey(t), t])).values()].sort((a, b) => a.localeCompare(b, 'es'));
   const option = (tag: string, label: string) => {
-    const on = value === tag;
+    const on = selected === tag;
     const style: CSSProperties = {
       display: 'flex',
       alignItems: 'center',
@@ -73,7 +89,7 @@ export function EmbudoTagFilter({
     };
     return (
       <button
-        key={tag || '_todas'}
+        key={tag || '_ninguna'}
         type="button"
         role="option"
         aria-selected={on}
@@ -95,22 +111,34 @@ export function EmbudoTagFilter({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label="Filtrar por etiqueta"
-        title="Solo los chats que tienen esa etiqueta en Pancake"
+        aria-label={ariaLabel}
+        title={title}
+        disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        style={{ ...toolbarBtn, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', fontSize: 12, maxWidth: 260, ...(value ? { borderColor: ds.brand, color: ds.brand, fontWeight: 600 } : {}) }}
+        style={{
+          ...toolbarBtn,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '4px 10px',
+          fontSize: 12,
+          maxWidth: 260,
+          ...(highlight && selected ? { borderColor: ds.brand, color: ds.brand, fontWeight: 600 } : {}),
+          ...(disabled ? { opacity: 0.6, cursor: 'default' } : {}),
+          ...buttonStyle,
+        }}
       >
-        {value ? <TagIcon color={colors[tagKey(value)]} /> : null}
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value || 'Todas las etiquetas'}</span>
+        {selected ? <TagIcon color={colors[tagKey(selected)]} /> : null}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '1 1 auto', textAlign: 'left' }}>{selected || emptyLabel}</span>
         <ChevronDown size={14} aria-hidden />
       </button>
-      {open ? (
+      {open && !disabled ? (
         <div
           role="listbox"
           aria-label="Etiquetas"
           style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 30, minWidth: 230, maxHeight: 320, overflowY: 'auto', padding: 4, borderRadius: 8, border: `1px solid ${ds.borderCard}`, background: ds.bgCard, boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)' }}
         >
-          {option('', 'Todas las etiquetas')}
+          {option('', emptyLabel)}
           {list.map((t) => option(t, t))}
         </div>
       ) : null}

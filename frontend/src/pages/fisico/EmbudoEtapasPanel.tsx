@@ -8,7 +8,7 @@ import type { Fmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { panel, small, toolbarBtn } from '../../whop/whopShared';
 import { EmbudoStagesEditor, type StageDef } from './EmbudoStagesEditor';
-import { EmbudoTagFilter, tagKey } from './EmbudoTagFilter';
+import { TagIcon, TagSelect, tagKey } from './EmbudoTagFilter';
 
 /* Embudo de conversación de WhatsApp por etapas (etiquetas de Pancake / Botcake). */
 
@@ -111,16 +111,6 @@ const SECTIONS: Array<{ id: ConfigSection; label: string; icon: typeof Tag; intr
     intro: 'Los números con los que pruebas el bot. Con «Limpiar chat» vuelven a empezar como cliente nuevo: se les quitan las etiquetas de etapa y sus datos anteriores salen del embudo y de los pedidos. Los mensajes siguen en el chat.',
   },
 ];
-
-const SUGGESTED: Record<string, string> = {
-  inicio: 'INICIO',
-  interesado: 'INTERESADO',
-  oferta: 'OFERTA',
-  datos: 'DATOS',
-  link_pago: 'LINK-PAGO',
-  captura_pago: 'CAPTURA-PAGO',
-  confirmado_ce: 'CONFIRMADO',
-};
 
 const RULE_LABELS: Record<RuleKey, { label: string; hint: string }> = {
   interest_words: { label: 'Palabras de interés', hint: 'Si el cliente escribe alguna (precio, cuánto, me interesa…), pasa a «Interesado».' },
@@ -245,14 +235,18 @@ function StageConfig({
   const [autoTouched, setAutoTouched] = useState(false);
   const [pancakeTags, setPancakeTags] = useState<string[] | null>(null);
   const [tagsError, setTagsError] = useState('');
+  const [colors, setColors] = useState<Record<string, string | null>>({});
   useEffect(() => {
     let alive = true;
     void (async () => {
       try {
         const r = await apiFetch('/api/pancake/etapas/etiquetas');
-        const j = (await r.json().catch(() => ({}))) as { tags?: Array<{ text: string }>; error?: string };
+        const j = (await r.json().catch(() => ({}))) as { tags?: Array<{ text: string; color?: string | null }>; error?: string };
         if (!r.ok) throw new Error(j.error || 'No se pudieron leer las etiquetas de Pancake');
-        if (alive) setPancakeTags((j.tags || []).map((t) => t.text));
+        if (alive) {
+          setPancakeTags((j.tags || []).map((t) => t.text));
+          setColors(Object.fromEntries((j.tags || []).map((t) => [tagKey(t.text), t.color || null])));
+        }
       } catch (e) {
         if (alive) {
           setTagsError((e as Error).message);
@@ -566,28 +560,23 @@ function StageConfig({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
               {(draft[s.key] || []).map((t) => (
                 <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 8px', borderRadius: 999, background: ds.brandBg, color: ds.brand, fontSize: 12, fontWeight: 600 }}>
+                  <TagIcon color={colors[tagKey(t)]} />
                   {t}
                   <button type="button" onClick={() => remove(s.key, t)} aria-label={`Quitar ${t}`} style={{ border: 0, background: 'none', cursor: 'pointer', color: ds.brand, padding: 0, fontSize: 14, lineHeight: 1 }}>
                     ×
                   </button>
                 </span>
               ))}
-              <input
-                list="kv-pancake-tags"
-                value={input[s.key] || ''}
-                placeholder={`Ej.: ${SUGGESTED[s.key] || s.label.toUpperCase()}`}
-                onChange={(e) => setInput((i) => ({ ...i, [s.key]: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    add(s.key, input[s.key] || '');
-                  }
-                }}
-                style={{ flex: '0 1 200px', minWidth: 140, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+              <TagSelect
+                tags={(pancakeTags || []).filter((t) => !(draft[s.key] || []).some((x) => tagKey(x) === tagKey(t)))}
+                colors={colors}
+                value=""
+                onChange={(t) => add(s.key, t)}
+                emptyLabel="Agregar etiqueta…"
+                ariaLabel={`Agregar etiqueta a ${s.label}`}
+                disabled={pancakeTags == null}
+                style={{ minWidth: 200 }}
               />
-              <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => add(s.key, input[s.key] || '')}>
-                Agregar
-              </button>
             </div>
           </div>
         ))}
@@ -615,23 +604,19 @@ function StageConfig({
                   .join(' · ')}
               </div>
             </div>
-            <select
+            <TagSelect
+              tags={pancakeTags || []}
+              colors={colors}
               value={auto.tags[s.key] || ''}
-              aria-label={`Etiqueta de ${s.label}`}
+              onChange={(t) => setAutoTag(s.key, t)}
+              emptyLabel={pancakeTags == null ? 'Cargando etiquetas…' : 'No etiquetar'}
+              ariaLabel={`Etiqueta de ${s.label}`}
               disabled={!auto.enabled || pancakeTags == null || (s.custom && !(s.words || []).length)}
-              onChange={(e) => setAutoTag(s.key, e.target.value)}
-              style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
-            >
-              <option value="">{pancakeTags == null ? 'Cargando etiquetas…' : 'No etiquetar'}</option>
-              {auto.tags[s.key] && pancakeTags && !pancakeTags.some((t) => t.trim().toUpperCase() === (auto.tags[s.key] || '').trim().toUpperCase()) ? (
-                <option value={auto.tags[s.key]}>{`${auto.tags[s.key]} (no está en Pancake)`}</option>
-              ) : null}
-              {(pancakeTags || []).map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              style={{ width: '100%', maxWidth: 'none', padding: '5px 10px' }}
+            />
+            {auto.tags[s.key] && pancakeTags?.length && !pancakeTags.some((t) => tagKey(t) === tagKey(auto.tags[s.key] || '')) ? (
+              <span style={{ gridColumn: 2, fontSize: 11, color: ds.warningText }}>Esta etiqueta no está en Pancake</span>
+            ) : null}
           </div>
         ))}
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: ds.textSecondary, cursor: auto.enabled ? 'pointer' : 'default', marginTop: 4 }}>
@@ -991,7 +976,18 @@ export function EmbudoEtapasPanel({
           ))}
         </div>
       ) : null}
-      {data?.connected ? <EmbudoTagFilter tags={(data.tags || []).map((t) => t.text)} colors={tagColors} value={tagFilter} onChange={setTagFilter} /> : null}
+      {data?.connected ? (
+        <TagSelect
+          tags={(data.tags || []).map((t) => t.text)}
+          colors={tagColors}
+          value={tagFilter}
+          onChange={setTagFilter}
+          emptyLabel="Todas las etiquetas"
+          ariaLabel="Filtrar por etiqueta"
+          title="Solo los chats que tienen esa etiqueta en Pancake"
+          highlight
+        />
+      ) : null}
       {data?.connected && loading ? <span style={{ fontSize: 12, color: ds.textMuted }}>Cargando…</span> : null}
       {data?.connected ? (
         <button type="button" style={{ ...toolbarBtn, marginLeft: 'auto' }} onClick={() => onConfig('kpis')}>
