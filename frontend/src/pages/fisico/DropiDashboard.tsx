@@ -149,6 +149,30 @@ function Daily({ orders, from, to, fmtN }: { orders: Order[]; from: string; to: 
 
 const efectividad = (r: Row) => (r.entregados + r.devoluciones ? (r.entregados / (r.entregados + r.devoluciones)) * 100 : null);
 
+type SortKey = 'name' | 'pedidos' | 'entregados' | 'devoluciones' | 'efectividad' | 'ventas';
+type Sort = { key: SortKey; desc: boolean };
+const COLUMNS: Array<{ key: SortKey; label: string }> = [
+  { key: 'name', label: '' },
+  { key: 'pedidos', label: 'Pedidos' },
+  { key: 'entregados', label: 'Entregados' },
+  { key: 'devoluciones', label: 'Devoluciones' },
+  { key: 'efectividad', label: 'Efectividad' },
+  { key: 'ventas', label: 'Ventas entregadas' },
+];
+const DEFAULT_SORT: Sort = { key: 'pedidos', desc: true };
+
+function sortRows(rows: Row[], { key, desc }: Sort): Row[] {
+  const dir = desc ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    if (key === 'name') return dir * a.name.localeCompare(b.name, 'es');
+    const x = key === 'efectividad' ? efectividad(a) : a[key];
+    const y = key === 'efectividad' ? efectividad(b) : b[key];
+    // Sin envíos cerrados no hay efectividad: siempre al final
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return dir * (x - y) || b.pedidos - a.pedidos;
+  });
+}
+
 function Table({
   heading,
   first,
@@ -156,8 +180,12 @@ function Table({
   fmt,
   all,
   onAll,
+  sort,
+  onSort,
   style,
 }: {
+  sort: Sort;
+  onSort: (key: SortKey) => void;
   heading: string;
   first: string;
   rows: Row[];
@@ -177,12 +205,29 @@ function Table({
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={{ ...th, textAlign: 'left', width: 'auto', paddingLeft: 0 }}>{first}</th>
-              <th style={th}>Pedidos</th>
-              <th style={th}>Entregados</th>
-              <th style={th}>Devoluciones</th>
-              <th style={th}>Efectividad</th>
-              <th style={th}>Ventas entregadas</th>
+              {COLUMNS.map((c) => {
+                const active = sort.key === c.key;
+                const isName = c.key === 'name';
+                return (
+                  <th
+                    key={c.key}
+                    aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}
+                    style={isName ? { ...th, textAlign: 'left', width: 'auto', paddingLeft: 0 } : th}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSort(c.key)}
+                      title="Ordenar por esta columna"
+                      style={{ position: 'relative', border: 'none', background: 'transparent', padding: 0, font: 'inherit', cursor: 'pointer', textAlign: 'inherit', color: active ? ds.brand : 'inherit' }}
+                    >
+                      {isName ? first : c.label}
+                      <span aria-hidden="true" style={{ position: 'absolute', bottom: 0, opacity: active ? 1 : 0, ...(isName ? { left: '100%', paddingLeft: 3 } : { right: '100%', paddingRight: 1 }) }}>
+                        {active ? (sort.desc ? '↓' : '↑') : '↕'}
+                      </span>
+                    </button>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -249,16 +294,25 @@ function Rings({ rows, fmt, style }: { rows: Row[]; fmt: ReturnType<typeof useFm
 function Breakdowns({ orders, fmt }: { orders: Order[]; fmt: ReturnType<typeof useFmt> }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const toggle = (id: string) => () => setOpen((o) => ({ ...o, [id]: !o[id] }));
-  const products = breakdown(orders, productsOf);
+  const [sorts, setSorts] = useState<Record<string, Sort>>({});
+  const sortOf = (id: string) => sorts[id] || DEFAULT_SORT;
+  // Otro clic en la misma columna invierte el orden; los nombres empiezan por la A y las cifras por la mayor
+  const sortBy = (id: string) => (key: SortKey) =>
+    setSorts((all) => {
+      const cur = all[id] || DEFAULT_SORT;
+      return { ...all, [id]: { key, desc: cur.key === key ? !cur.desc : key !== 'name' } };
+    });
+  const sorting = (id: string) => ({ sort: sortOf(id), onSort: sortBy(id) });
+  const products = sortRows(breakdown(orders, productsOf), sortOf('producto'));
   return (
     <>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }}>
-        <Table heading="Por producto" first="Producto" rows={products} fmt={fmt} all={Boolean(open.producto)} onAll={toggle('producto')} style={{ flex: '3 1 520px' }} />
+        <Table heading="Por producto" first="Producto" rows={products} fmt={fmt} all={Boolean(open.producto)} onAll={toggle('producto')} {...sorting('producto')} style={{ flex: '3 1 520px' }} />
         <Rings rows={open.producto ? products : products.slice(0, 8)} fmt={fmt} style={{ flex: '2 1 320px' }} />
       </div>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(520px, 100%), 1fr))', alignItems: 'start' }}>
-        <Table heading="Por transportadora" first="Transportadora" rows={breakdown(orders, carrierOf)} fmt={fmt} all={Boolean(open.carrier)} onAll={toggle('carrier')} />
-        <Table heading="Por ciudad" first="Ciudad" rows={breakdown(orders, cityOf)} fmt={fmt} all={Boolean(open.city)} onAll={toggle('city')} />
+        <Table heading="Por transportadora" first="Transportadora" rows={sortRows(breakdown(orders, carrierOf), sortOf('carrier'))} fmt={fmt} all={Boolean(open.carrier)} onAll={toggle('carrier')} {...sorting('carrier')} />
+        <Table heading="Por ciudad" first="Ciudad" rows={sortRows(breakdown(orders, cityOf), sortOf('city'))} fmt={fmt} all={Boolean(open.city)} onAll={toggle('city')} {...sorting('city')} />
       </div>
     </>
   );
