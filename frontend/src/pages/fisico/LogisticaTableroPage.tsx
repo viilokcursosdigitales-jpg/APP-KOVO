@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { DateRangePicker } from '../../components/DateRangePicker';
 import { PageHeader } from '../../design-system/PageHeader';
 import { ds } from '../../design-system/ds';
@@ -130,12 +129,9 @@ export default function LogisticaTableroPage() {
                 </>
               }
               actions={
-                <>
-                  <LinkButton to="/reporte-2-dropi" primary>
-                    Ver reporte
-                  </LinkButton>
-                  <LinkButton to="/reporte-dropi">Reporte Dropi</LinkButton>
-                </>
+                <LinkButton to="/reporte-2-dropi" primary>
+                  Ver reporte
+                </LinkButton>
               }
             >
               <Metric label="Pedidos" value={fmt.n(d.pedidos)} />
@@ -212,10 +208,6 @@ export default function LogisticaTableroPage() {
           </PlatformCard>
         </div>
       ) : null}
-
-      <p style={{ fontSize: 12, color: ds.textMuted, marginTop: 16 }}>
-        ¿Usas mensajería propia? Mira el <Link to="/estado-resultado-motico">Estado de resultado Motico</Link>.
-      </p>
     </div>
   );
 }
