@@ -428,6 +428,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       enabled: Boolean(cfg.enabled),
       toCrm: cfg.to_crm !== false,
       map: cfg.map || {},
+      detect: cfg.detect || {},
       status: conn.crm_status || null,
       statuses: [],
       error: '',
@@ -461,7 +462,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       const prev = conn.crm_config || {};
       // Integraciones envía solo las credenciales y el embudo solo el emparejamiento: lo que no llega se conserva
       const cfg = sanitizeCrmConfig({ ...prev, ...body });
-      if (prev.workspace_id && cfg.workspace_id !== prev.workspace_id && body.map === undefined) Object.assign(cfg, { map: {}, enabled: false });
+      if (prev.workspace_id && cfg.workspace_id !== prev.workspace_id && body.map === undefined) Object.assign(cfg, { map: {}, detect: {}, enabled: false });
       const newKey = String(body.api_key || '').trim();
       if (body.remove_key) {
         await pool.query("UPDATE pancake_connections SET crm_api_key_enc = NULL, crm_config = '{}'::jsonb, crm_status = NULL WHERE organization_id = $1", [req.organizationId]);
@@ -475,10 +476,11 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       } catch (e) {
         return res.status(400).json({ error: e.message });
       }
-      if (cfg.enabled && !Object.keys(cfg.map).length) return res.status(400).json({ error: 'Empareja al menos una etapa con un estado del CRM antes de activar.' });
+      if (cfg.enabled && !Object.keys(cfg.map).length && !Object.keys(cfg.detect).length) return res.status(400).json({ error: 'Elige al menos un Estado del Lead antes de activar.' });
       // Solo se mueve lo que cambie desde que se activa
       const sameSpace = prev.workspace_id === cfg.workspace_id;
-      cfg.enabled_at = cfg.enabled ? (sameSpace && prev.enabled && prev.enabled_at) || new Date().toISOString() : null;
+      const startsWriting = cfg.to_crm && prev.to_crm === false;
+      cfg.enabled_at = cfg.enabled ? (!startsWriting && sameSpace && prev.enabled && prev.enabled_at) || new Date().toISOString() : null;
       const keyEnc = newKey ? encryptShopifyToken(newKey) : conn.crm_api_key_enc;
       await pool.query('UPDATE pancake_connections SET crm_config = $2::jsonb, crm_api_key_enc = $3, crm_synced_at = NULL WHERE organization_id = $1', [
         req.organizationId,
@@ -497,7 +499,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     try {
       const conn = await loadConn(req);
       if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
-      const r = await syncCrm(pool, conn, decryptShopifyToken(conn.page_access_token_enc), { force: true });
+      const r = await syncCrm(pool, conn, { force: true });
       if (r.skipped) return res.status(400).json({ error: 'Activa y guarda la sincronización antes de usarla.' });
       if (r.error) return res.status(502).json({ error: r.error });
       res.json(r);

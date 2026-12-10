@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * Sincronización con Pancake CRM (prospectos). El estado del CRM es el que manda:
- *  - Cuando el asesor mueve un prospecto, KOVO cuenta esa etapa en el embudo y pone en el chat la etiqueta de la etapa
- *    (las de «Etiquetas en Pancake automáticamente»).
+ * Sincronización con Pancake CRM (prospectos). Las etapas van por el «Estado del Lead», no por etiquetas:
+ *  - Cuando el asesor mueve un prospecto, KOVO cuenta esa etapa en el embudo.
  *  - Cuando KOVO detecta un avance en el chat, adelanta el estado en el CRM. Nunca lo devuelve y nunca crea prospectos.
  *
- * Configuración en pancake_connections.crm_config: { workspace_id, enabled, enabled_at, to_crm, map: { etapa: idEstado } }.
+ * Configuración en pancake_connections.crm_config:
+ *   { workspace_id, enabled, enabled_at, to_crm, map: { etapa: idEstado que pone KOVO }, detect: { etapa: [idEstado que cuenta] } }
  * La API key se guarda cifrada en crm_api_key_enc. Por conversación, pancake_conversations.crm_state:
  *   { record_id, status, stage, hw (posición más alta ya atendida), history: { etapa: fecha } }
  * El prospecto se une con su chat por el número de teléfono.
@@ -16,8 +16,7 @@ const { decryptShopifyToken } = require('../shopifyTokenCrypto');
 const { platformOf } = require('./pancakePlatform');
 const { autoReached, loadOrderSignals, isoOf } = require('./pancakeStages');
 const { isStageKey, stageConfigOf, isWholesale } = require('./pancakeStageConfig');
-const { tokensFor } = require('./pancakeSignals');
-const { sanitizeAutoTag, taggableStages, targetStage, loadPageTags, putStageTag } = require('./pancakeAutoTag');
+const { taggableStages, targetStage } = require('./pancakeAutoTag');
 
 const CRM_BASE = 'https://crm.pancake.vn/api';
 const TIMEOUT_MS = 30_000;
@@ -90,7 +89,22 @@ function sanitizeCrmConfig(input) {
     used.add(id);
     map[k] = id;
   }
-  return { workspace_id: workspaceId, enabled: Boolean(src.enabled), to_crm: src.to_crm !== false, map };
+  const detect = {};
+  const counted = new Set();
+  for (const [k, list] of Object.entries(src.detect || {})) {
+    if (!isStageKey(k) || !Array.isArray(list)) continue;
+    const ids = [...new Set(list.map((v) => String(v || '').trim()))].filter((id) => id && id.length <= 80 && !counted.has(id)).slice(0, 10);
+    ids.forEach((id) => counted.add(id));
+    if (ids.length) detect[k] = ids;
+  }
+  return { workspace_id: workspaceId, enabled: Boolean(src.enabled), to_crm: src.to_crm !== false, map, detect };
+}
+
+/** Estado del CRM → etapa. Cuenta lo elegido en la detección y, si no está ahí, la etapa en la que KOVO lo pone. */
+function statusStages(cfg) {
+  const out = new Map(Object.entries(cfg.map || {}).map(([k, id]) => [id, k]));
+  for (const [k, ids] of Object.entries(cfg.detect || {})) for (const id of ids) out.set(id, k);
+  return out;
 }
 
 /** Fecha del CRM: viene sin zona horaria y está en UTC. */
@@ -132,10 +146,10 @@ function matchLeads(leads, conversations, countryCode) {
 
 /**
  * Qué hacer con un prospecto y su chat. No toca nada: devuelve el estado nuevo y las acciones.
- * @returns {{ state: object, tagStage: string | null, push: { key: string, status: string } | null }}
+ * @returns {{ state: object, push: { key: string, status: string } | null }}
  */
 function decide({ conv, lead, cfg, stages, statuses, detected, enabledAt, now }) {
-  const reverse = new Map(Object.entries(cfg.map).map(([k, id]) => [id, k]));
+  const reverse = statusStages(cfg);
   const posOf = (key) => {
     const s = stages.find((x) => x.key === key);
     return s ? s.pos : -1;
@@ -164,7 +178,7 @@ function decide({ conv, lead, cfg, stages, statuses, detected, enabledAt, now })
   if (moved && stage) {
     // Manda el asesor: lo detectado hasta ahora no vuelve a mover el prospecto
     state.hw = Math.max(hw, detected ? detected.pos : -1);
-    return { state, tagStage: stage, push: null };
+    return { state, push: null };
   }
 
   const initial = statuses.length ? statuses[0].id : '';
@@ -172,13 +186,13 @@ function decide({ conv, lead, cfg, stages, statuses, detected, enabledAt, now })
   const activeSinceOn = Boolean(enabledAt && conv.updated_at && new Date(conv.updated_at).toISOString() >= enabledAt);
   if (cfg.to_crm && detected && canMove && activeSinceOn && detected.pos > Math.max(hw, crmPos) && cfg.map[detected.key] !== status) {
     hw = detected.pos;
-    return { state: { ...state, hw }, tagStage: null, push: { key: detected.key, status: cfg.map[detected.key] } };
+    return { state: { ...state, hw }, push: { key: detected.key, status: cfg.map[detected.key] } };
   }
-  return { state, tagStage: null, push: null };
+  return { state, push: null };
 }
 
 /** Una pasada de sincronización. */
-async function runCrmSync(pool, conn, mainToken) {
+async function runCrmSync(pool, conn) {
   const cfg = { ...sanitizeCrmConfig(conn.crm_config), enabled_at: conn.crm_config && conn.crm_config.enabled_at };
   const orgId = conn.organization_id;
   const auth = { workspaceId: cfg.workspace_id, apiKey: decryptShopifyToken(conn.crm_api_key_enc) };
@@ -200,11 +214,7 @@ async function runCrmSync(pool, conn, mainToken) {
     ? await loadOrderSignals(pool, orgId, new Date(Date.now() - 60 * 86400000).toISOString())
     : { orderAt: () => null, codAt: () => null };
 
-  const autotag = sanitizeAutoTag(conn.stage_autotag);
-  let tokens = null;
-  let pageTags = null;
-  const out = { leads: leads.length, linked: matches.size, tagged: 0, moved: 0, failed: 0, missing: [] };
-  const missing = new Set();
+  const out = { leads: leads.length, linked: matches.size, moved: 0, failed: 0 };
   const now = new Date().toISOString();
   let writes = 0;
 
@@ -214,52 +224,32 @@ async function runCrmSync(pool, conn, mainToken) {
     const reached = autoReached(conv, { hasPos, codPos: orderSig.codAt(conv), orderAt: orderSig.orderAt(conv) });
     const detected = targetStage(conv, reached, stages, cfg.map, isWholesale(conv.tags, config.wholesale_tags));
     const plan = decide({ conv, lead, cfg, stages, statuses, detected, enabledAt: cfg.enabled_at, now });
-    if (writes >= MAX_WRITES && (plan.tagStage || plan.push)) continue; // el resto, en la próxima pasada
+    if (writes >= MAX_WRITES && plan.push) continue; // el resto, en la próxima pasada
 
-    let tags = null;
-    try {
-      if (plan.push) {
-        writes += 1;
+    if (plan.push) {
+      writes += 1;
+      try {
         await crmRequest(auth, '/lead/records', { body: { id: lead.id, name: lead.name, status: plan.push.status } });
-        plan.state.status = plan.push.status;
-        plan.state.stage = plan.push.key;
-        plan.state.history[plan.push.key] = plan.state.history[plan.push.key] || now;
-        out.moved += 1;
+      } catch (e) {
+        // No se guarda el estado nuevo: se reintenta en la próxima pasada
+        out.failed += 1;
+        if (out.failed === 1) console.error(`[pancake-crm] org ${orgId} conv ${conv.conversation_id}:`, e.message);
+        if (out.failed >= 10) break;
+        continue;
       }
-      const tagStage = plan.tagStage || (plan.push && plan.push.key);
-      const wanted = tagStage && autotag.enabled ? autotag.tags[tagStage] : '';
-      if (wanted) {
-        writes += 1;
-        if (!tokens) {
-          tokens = await tokensFor(pool, conn, mainToken);
-          pageTags = await loadPageTags(tokens);
-        }
-        const pageId = String(conv.page_id);
-        const token = tokens.get(pageId);
-        const catalog = pageTags.get(pageId);
-        if (!token || !catalog) throw new Error('sin acceso a las etiquetas de la página');
-        tags = await putStageTag({ conv, token, catalog, wanted, stageTags: Object.values(autotag.tags), removePrev: autotag.remove_prev });
-        if (tags) out.tagged += 1;
-        else missing.add(wanted);
-      }
-    } catch (e) {
-      // No se guarda el estado nuevo: se reintenta en la próxima pasada
-      out.failed += 1;
-      if (out.failed === 1) console.error(`[pancake-crm] org ${orgId} conv ${conv.conversation_id}:`, e.message);
-      if (out.failed >= 10) break;
-      continue;
+      plan.state.status = plan.push.status;
+      plan.state.stage = plan.push.key;
+      plan.state.history[plan.push.key] = plan.state.history[plan.push.key] || now;
+      out.moved += 1;
     }
 
-    if (!tags && JSON.stringify(plan.state) === JSON.stringify(conv.crm_state)) continue;
-    await pool.query(
-      `UPDATE pancake_conversations
-          SET crm_state = $3::jsonb, tags = COALESCE($4::jsonb, tags),
-              autotag_pos = GREATEST(COALESCE(autotag_pos, autotag_rank * 10, -1), $5::int)
-        WHERE organization_id = $1 AND conversation_id = $2`,
-      [orgId, conv.conversation_id, JSON.stringify(plan.state), tags ? JSON.stringify(tags) : null, plan.state.hw],
-    );
+    if (JSON.stringify(plan.state) === JSON.stringify(conv.crm_state)) continue;
+    await pool.query('UPDATE pancake_conversations SET crm_state = $3::jsonb WHERE organization_id = $1 AND conversation_id = $2', [
+      orgId,
+      conv.conversation_id,
+      JSON.stringify(plan.state),
+    ]);
   }
-  out.missing = [...missing];
   return out;
 }
 
@@ -268,7 +258,7 @@ const running = new Set();
 /**
  * Sincroniza el CRM de una empresa si está activado (como mucho cada 2 minutos, salvo force) y guarda el resultado.
  */
-async function syncCrm(pool, conn, mainToken, { force = false } = {}) {
+async function syncCrm(pool, conn, { force = false } = {}) {
   const cfg = conn.crm_config || {};
   if (!cfg.enabled || !cfg.workspace_id || !conn.crm_api_key_enc) return { skipped: true };
   if (!force && conn.crm_synced_at && Date.now() - new Date(conn.crm_synced_at).getTime() < MIN_INTERVAL_MS) return { skipped: true };
@@ -277,7 +267,7 @@ async function syncCrm(pool, conn, mainToken, { force = false } = {}) {
   try {
     let result;
     try {
-      result = await runCrmSync(pool, conn, mainToken);
+      result = await runCrmSync(pool, conn);
     } catch (e) {
       result = { error: String(e.message || e).slice(0, 300) };
     }
@@ -291,4 +281,4 @@ async function syncCrm(pool, conn, mainToken, { force = false } = {}) {
   }
 }
 
-module.exports = { sanitizeCrmConfig, fetchLeadStatuses, matchLeads, decide, syncCrm };
+module.exports = { sanitizeCrmConfig, statusStages, fetchLeadStatuses, matchLeads, decide, syncCrm };

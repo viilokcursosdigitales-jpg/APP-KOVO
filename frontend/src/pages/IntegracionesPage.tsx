@@ -60,8 +60,8 @@ const PROVIDERS: Provider[] = [
     name: 'Pancake CRM',
     moduleId: 'embudo_whatsapp',
     path: '/conexion-pancake-crm',
-    description: 'Los estados de tus prospectos, sincronizados con las etiquetas del chat y tu embudo.',
-    bullets: ['Estados de prospectos', 'Etiquetas automáticas', 'Embudo de WhatsApp'],
+    description: 'Los estados de tus prospectos, sincronizados con tu embudo de WhatsApp.',
+    bullets: ['Estados de prospectos', 'Estado automático', 'Embudo de WhatsApp'],
   },
   {
     id: 'dropi',
@@ -433,7 +433,7 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
           title: 'CRM · Pancake',
           subtitle: `Espacio de trabajo ${j.workspaceId}`,
           ok: !j.error && Boolean(j.enabled),
-          statusLabel: j.error ? 'Con error' : j.enabled ? 'Conectado' : 'Falta activar la sincronización',
+          statusLabel: j.error ? 'Con error' : j.enabled ? 'Conectado' : 'Falta elegir los estados',
         });
       })().catch(() => undefined),
     );

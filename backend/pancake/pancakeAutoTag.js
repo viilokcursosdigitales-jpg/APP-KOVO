@@ -145,6 +145,8 @@ async function applyAutoTags(pool, conn, mainToken, opts = {}) {
 async function runAutoTags(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) {
   const cfg = sanitizeAutoTag(conn.stage_autotag);
   const enabledAt = conn.stage_autotag && conn.stage_autotag.enabled_at;
+  // Con el CRM sincronizado las etapas van por el Estado del Lead: no se ponen etiquetas
+  if (conn.crm_api_key_enc && conn.crm_config && conn.crm_config.enabled) return { skipped: true, tagged: 0, missing: [] };
   if (!cfg.enabled || !enabledAt || !Object.keys(cfg.tags).length) return { skipped: true, tagged: 0, missing: [] };
   const orgId = conn.organization_id;
   const hasPos = Boolean(conn.pos_shop_id);

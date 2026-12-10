@@ -131,12 +131,16 @@ async function loadOrderSignals(pool, orgId, sinceIso) {
  */
 async function buildStages(pool, orgId, range, opts = {}) {
   const segment = opts.segment === 'mayorista' || opts.segment === 'detal' ? opts.segment : 'todos';
-  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_config, stage_autotag, stage_autotag_status, last_sync_at, last_conversations_sync_at, test_phones, default_country_code, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
+  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_config, stage_autotag, stage_autotag_status, last_sync_at, last_conversations_sync_at, test_phones, default_country_code, pos_shop_id, crm_config, crm_api_key_enc FROM pancake_connections WHERE organization_id = $1', [orgId]);
   if (!connQ.rows[0]) {
     return { connected: false, config: {}, tags: [], stages: [] };
   }
   const conn = connQ.rows[0];
-  const config = sanitizeStageTags(conn.stage_tags || {});
+  // Con el CRM sincronizado las etapas van por el Estado del Lead y las etiquetas dejan de contar
+  const crmCfg = conn.crm_config || {};
+  const crmOn = Boolean(conn.crm_api_key_enc && crmCfg.enabled);
+  const crmHas = (key) => crmOn && Boolean((crmCfg.map || {})[key] || ((crmCfg.detect || {})[key] || []).length);
+  const config = crmOn ? {} : sanitizeStageTags(conn.stage_tags || {});
   const stageConfig = stageConfigOf(conn.stage_config);
   const defs = stageConfig.stages;
   const hasPos = Boolean(conn.pos_shop_id);
@@ -344,7 +348,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
   }
   const datosConPedido = [...passed[at.datos]].filter((id) => firstOrderByConv.has(id)).length;
 
-  const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : s.custom && !s.words.length ? 'sin_etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
+  const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : crmHas(s.key) ? 'crm' : s.custom && !s.words.length ? 'sin_etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
   const full = (s, i) => ({ ...s, tags: config[s.key] || [], source: sourceOf(s, i), pasaron: passed[i].size, ahora: now[i] });
   return {
     connected: true,
@@ -358,6 +362,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
     testPhones: Array.isArray(conn.test_phones) ? conn.test_phones : [],
     countryCode: conn.default_country_code || '57',
     tags,
+    crmOn,
     segment,
     segmentos: { mayorista: mayoristas.size, detal: detal.size },
     wholesaleTags: stageConfig.wholesale_tags,

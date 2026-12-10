@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../auth/api';
 import { useAuth } from '../auth/AuthContext';
 import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { StatusBadge } from '../design-system/StatusBadge';
 import { sendJson } from '../fisico/data';
-import { PancakeCrmStages } from '../components/PancakeCrmStages';
 
 type Crm = { workspaceId: string; hasKey: boolean; enabled: boolean; error?: string };
 
@@ -32,8 +32,6 @@ export default function ConexionPancakeCrmPage() {
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  // Al cambiar las credenciales se vuelven a leer los estados del CRM
-  const [version, setVersion] = useState(0);
 
   const apply = (c: Crm) => {
     setCrm(c);
@@ -60,7 +58,6 @@ export default function ConexionPancakeCrmPage() {
       clearApiGetCache('/api/pancake');
       apply(c);
       setApiKey('');
-      setVersion((v) => v + 1);
       setMsg({ ok: true, text: ok });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -78,18 +75,22 @@ export default function ConexionPancakeCrmPage() {
 
   return (
     <>
-      <PageHeader title="Conexión CRM de Pancake" subtitle="Sincroniza los estados de tus prospectos del CRM con las etiquetas del chat y tu embudo de WhatsApp." />
+      <PageHeader title="Conexión CRM de Pancake" subtitle="Sincroniza los estados de tus prospectos del CRM con tu embudo de WhatsApp." />
 
       {crm && connected ? (
         <div style={card}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <StatusBadge variant={crm.error ? 'error' : 'success'}>{crm.error ? 'Con error' : 'Conectado'}</StatusBadge>
             <span style={{ fontSize: 13, color: ds.textSecondary }}>
-              Espacio de trabajo <b>{crm.workspaceId}</b> · Sincronización {crm.enabled ? 'activada' : 'sin activar'}
+              Espacio de trabajo <b>{crm.workspaceId}</b> · {crm.enabled ? 'Sincronizando' : 'Falta elegir los estados'}
             </span>
           </div>
           {crm.error ? <div style={{ marginBottom: 8, fontSize: 12, color: ds.dangerText }}>{crm.error}</div> : null}
+          <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 12 }}>Qué Estado del Lead es cada etapa se elige en el embudo, en «Configurar etapas».</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Link to="/ciclo-venta?canal=whatsapp&config=autotag" style={{ ...btn(true), textDecoration: 'none' }}>
+              Ir al embudo
+            </Link>
             <button
               type="button"
               style={{ ...btn(false), color: ds.dangerText }}
@@ -101,15 +102,6 @@ export default function ConexionPancakeCrmPage() {
               Desconectar
             </button>
           </div>
-        </div>
-      ) : null}
-
-      {canManageOrg && connected ? (
-        <div style={card}>
-          <div style={{ fontSize: 12.5, color: ds.textSecondary, marginBottom: 14 }}>
-            El estado del CRM manda: cuando el asesor mueve un prospecto, KOVO cambia la etiqueta del chat y lo cuenta en esa etapa. La sincronización tarda unos minutos y solo afecta lo que cambie desde que la actives.
-          </div>
-          <PancakeCrmStages key={version} onSaved={() => void load().catch(() => undefined)} />
         </div>
       ) : null}
 

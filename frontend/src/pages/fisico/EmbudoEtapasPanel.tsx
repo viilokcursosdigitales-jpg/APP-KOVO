@@ -9,12 +9,13 @@ import { Notice, Pill } from '../../fisico/ui';
 import { panel, small, toolbarBtn } from '../../whop/whopShared';
 import { EmbudoStagesEditor, type StageDef } from './EmbudoStagesEditor';
 import { TagIcon, TagSelect, tagKey } from './EmbudoTagFilter';
+import { CrmAutoFields, CrmDetectFields, fetchCrm, suggestMap, type CrmData } from './EmbudoCrmFields';
 
 /* Embudo de conversación de WhatsApp por etapas (etiquetas de Pancake / Botcake). */
 
 /** Etapas base (inicio, interesado, oferta, datos, link_pago, captura_pago, confirmado_ce) o propias (x_…). */
 type StageKey = string;
-type Stage = StageDef & { tags: string[]; source: 'etiqueta' | 'auto' | 'pos' | 'sin_etiqueta'; pasaron: number; ahora: number };
+type Stage = StageDef & { tags: string[]; source: 'etiqueta' | 'auto' | 'pos' | 'sin_etiqueta' | 'crm'; pasaron: number; ahora: number };
 type Pair = { from: string; to: string; fromLabel: string; toLabel: string; num: number; den: number; goal: [number, number] | null };
 type Segment = 'todos' | 'mayorista' | 'detal';
 type RuleKey = 'bank_words' | 'gateways' | 'offer_words' | 'interest_words' | 'data_words' | 'cod_words' | 'capture_words';
@@ -79,6 +80,7 @@ type EtapasData = {
   wholesaleTags?: string[];
   useCod?: boolean;
   kpiGoals?: Partial<KpiGoals>;
+  crmOn?: boolean;
 };
 type KpiKey = 'pedido' | 'total' | 'guia' | 'confirmado' | 'entrega';
 type KpiGoals = Record<KpiKey, [number, number]>;
@@ -112,6 +114,18 @@ const SECTIONS: Array<{ id: ConfigSection; label: string; icon: typeof Tag; intr
   },
 ];
 
+/** Con el CRM conectado, las dos secciones de etiquetas van por el Estado del Lead. */
+const CRM_SECTIONS: Partial<Record<ConfigSection, { label: string; intro: string }>> = {
+  etiquetas: {
+    label: 'Detección automática (Estado del Lead)',
+    intro: 'Cuando tu equipo cambia el Estado del Lead en el CRM, KOVO cuenta esa etapa. Una etapa base sin estado se detecta sola leyendo el chat.',
+  },
+  autotag: {
+    label: 'Estado del Lead automáticamente',
+    intro: 'Cuando KOVO detecte que un chat llegó a una etapa, le cambia el Estado del Lead en el CRM. Solo a chats con actividad desde que lo actives, y nunca hace retroceder un lead.',
+  },
+};
+
 const RULE_LABELS: Record<RuleKey, { label: string; hint: string }> = {
   interest_words: { label: 'Palabras de interés', hint: 'Si el cliente escribe alguna (precio, cuánto, me interesa…), pasa a «Interesado».' },
   data_words: {
@@ -140,6 +154,7 @@ const STAGE_RULES: Record<string, RuleKey[]> = {
 
 function sourceHint(s: Stage): string {
   if (s.source === 'etiqueta') return `Etiqueta: ${s.tags.join(', ')}`;
+  if (s.source === 'crm') return 'Estado del Lead o leído en el chat';
   if (s.source === 'pos') return 'Pedidos confirmados en el POS';
   if (s.source === 'sin_etiqueta') return 'Etapa propia: asígnale palabras o etiqueta';
   if (s.key === 'inicio') return 'Automático: el cliente escribió';
@@ -342,10 +357,37 @@ function StageConfig({
   };
   const remove = (k: StageKey, t: string) => setDraft((d) => ({ ...d, [k]: (d[k] || []).filter((x) => x !== t) }));
 
-  const snapshot = JSON.stringify([defs, wholesaleTag, useCod, goals, draft, rules, auto.enabled, auto.remove_prev, auto.tags, phones.map((p) => p.phone)]);
+  // Pancake CRM: undefined = cargando, null = sin conectar (se usan etiquetas)
+  const [crm, setCrm] = useState<CrmData | null | undefined>(undefined);
+  const [crmMap, setCrmMap] = useState<Record<string, string>>({});
+  const [crmDetect, setCrmDetect] = useState<Record<string, string[]>>({});
+  const [crmAuto, setCrmAuto] = useState(true);
+  const [crmTouched, setCrmTouched] = useState(false);
   useEffect(() => {
-    setSavedSnapshot((s) => s || snapshot);
-  }, [snapshot]);
+    let alive = true;
+    void fetchCrm()
+      .catch(() => null)
+      .then((c) => {
+        if (!alive) return;
+        if (c) {
+          const map = Object.keys(c.map).length ? c.map : suggestMap(allStages, c.statuses);
+          setCrmMap(map);
+          setCrmDetect(Object.keys(c.detect).length ? c.detect : Object.fromEntries(Object.entries(map).map(([k, id]) => [k, [id]])));
+          setCrmAuto(c.enabled ? c.toCrm : false);
+        }
+        setCrm(c);
+      });
+    return () => {
+      alive = false;
+    };
+    // Se lee una vez al abrir la configuración
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const snapshot = JSON.stringify([defs, wholesaleTag, useCod, goals, draft, rules, auto.enabled, auto.remove_prev, auto.tags, phones.map((p) => p.phone), crmMap, crmDetect, crmAuto]);
+  useEffect(() => {
+    if (crm !== undefined) setSavedSnapshot((s) => s || snapshot);
+  }, [snapshot, crm]);
   const dirty = Boolean(savedSnapshot) && savedSnapshot !== snapshot;
   const close = () => {
     if (!dirty || window.confirm('Tienes cambios sin guardar. ¿Salir sin guardarlos?')) onClose();
@@ -356,15 +398,29 @@ function StageConfig({
     setError('');
     setSavedMsg('');
     try {
-      if (auto.enabled && !Object.keys(auto.tags).length) throw new Error('Elige al menos una etiqueta para el etiquetado automático, o desactívalo.');
+      if (!crm && auto.enabled && !Object.keys(auto.tags).length) throw new Error('Elige al menos una etiqueta para el etiquetado automático, o desactívalo.');
       if (defs.some((s) => !s.label.trim())) throw new Error('Todas las etapas necesitan un nombre.');
       await sendJson('/api/pancake/etapas', 'PUT', {
         stage_tags: Object.fromEntries(defs.map((s) => [s.key, draft[s.key] || []])),
         stage_config: { stages: defs, wholesale_tags: wholesaleTag.split(','), use_cod: useCod, kpi_goals: goals },
         ...(rulesTouched ? { stage_rules: rules } : {}),
         ...(phonesTouched ? { test_phones: phones.map((p) => `+${p.phone}`) } : {}),
-        ...(autoTouched ? { stage_autotag: { enabled: auto.enabled, remove_prev: auto.remove_prev, tags: auto.tags } } : {}),
+        ...(!crm && autoTouched ? { stage_autotag: { enabled: auto.enabled, remove_prev: auto.remove_prev, tags: auto.tags } } : {}),
       });
+      // Sin sincronización activa todavía, «Guardar cambios» también la activa
+      if (crm && (crmTouched || !crm.enabled)) {
+        const keys = new Set(defs.map((s) => s.key));
+        const map = Object.fromEntries(Object.entries(crmMap).filter(([k, v]) => v && keys.has(k)));
+        const detect = Object.fromEntries(Object.entries(crmDetect).filter(([k, v]) => v.length && keys.has(k)));
+        const next = await sendJson<CrmData>('/api/pancake/crm', 'PUT', {
+          enabled: Boolean(Object.keys(map).length || Object.keys(detect).length),
+          to_crm: crmAuto,
+          map,
+          detect,
+        });
+        setCrm(next);
+        setCrmTouched(false);
+      }
       setRulesTouched(false);
       setPhonesTouched(false);
       setAutoTouched(false);
@@ -404,7 +460,12 @@ function StageConfig({
             </div>
           </div>
   );
-  const current = SECTIONS.find((x) => x.id === section) || SECTIONS[0];
+  const byLead = crm ? true : crm === undefined && Boolean(data.crmOn);
+  const sections = SECTIONS.map((x) => (byLead ? { ...x, ...CRM_SECTIONS[x.id] } : x));
+  const current = sections.find((x) => x.id === section) || sections[0];
+  const crmStages = defs.filter((s) => !s.hidden && (useCod || s.branch !== 'contra_entrega'));
+  const crmLoading = <div style={small}>{crm === undefined ? 'Leyendo los estados del CRM…' : ''}</div>;
+  const crmError = crm?.error ? <Notice tone="bad">{crm.error}</Notice> : null;
   const setGoal = (k: KpiKey, idx: 0 | 1, raw: string) =>
     setGoals((g) => {
       const next: [number, number] = [g[k][0], g[k][1]];
@@ -426,7 +487,7 @@ function StageConfig({
           Volver al embudo
         </button>
         <div style={{ fontSize: 18, fontWeight: 800, color: ds.textPrimary, padding: '2px 8px 8px' }}>Configuraciones</div>
-        {SECTIONS.map(({ id, label: text, icon: Icon }) => {
+        {sections.map(({ id, label: text, icon: Icon }) => {
           const on = id === current.id;
           return (
             <button
@@ -551,7 +612,26 @@ function StageConfig({
           </>
         ) : null}
 
-        {current.id === 'etiquetas' ? (
+        {current.id === 'etiquetas' && byLead ? (
+          crm ? (
+            <>
+              {crmError}
+              <CrmDetectFields
+                stages={crmStages}
+                statuses={crm.statuses}
+                value={crmDetect}
+                onChange={(v) => {
+                  setCrmDetect(v);
+                  setCrmTouched(true);
+                }}
+              />
+            </>
+          ) : (
+            crmLoading
+          )
+        ) : null}
+
+        {current.id === 'etiquetas' && !byLead ? (
           <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {defs.map((s) => (
@@ -584,7 +664,31 @@ function StageConfig({
           </>
         ) : null}
 
-        {current.id === 'autotag' ? (
+        {current.id === 'autotag' && byLead ? (
+          crm ? (
+            <>
+              {crmError}
+              <CrmAutoFields
+                stages={crmStages}
+                crm={crm}
+                enabled={crmAuto}
+                onEnabled={(v) => {
+                  setCrmAuto(v);
+                  setCrmTouched(true);
+                }}
+                value={crmMap}
+                onChange={(v) => {
+                  setCrmMap(v);
+                  setCrmTouched(true);
+                }}
+              />
+            </>
+          ) : (
+            crmLoading
+          )
+        ) : null}
+
+        {current.id === 'autotag' && !byLead ? (
           <>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: ds.textPrimary, cursor: 'pointer', marginBottom: 12 }}>
               <input type="checkbox" checked={auto.enabled} onChange={(e) => patchAuto({ enabled: e.target.checked })} />

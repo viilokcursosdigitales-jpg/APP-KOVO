@@ -378,7 +378,7 @@ async function syncOrganization(pool, organizationId, opts = {}) {
       }
       // Estados del CRM (el asesor manda). Su fallo no corta el sync.
       try {
-        await syncCrm(pool, conn, creds.pageToken);
+        await syncCrm(pool, conn);
       } catch (e) {
         console.error(`[pancake-crm] org ${organizationId}:`, e.message);
       }
@@ -448,7 +448,7 @@ async function quickSyncOrganization(pool, organizationId) {
     const tagged = conversations ? (await applyAutoTags(pool, conn, pageToken)).tagged : 0;
     await pool.query('UPDATE pancake_connections SET last_quick_sync_at = $2 WHERE organization_id = $1', [organizationId, startedAt]);
     // Aunque no haya mensajes nuevos: el asesor puede haber movido prospectos en el CRM
-    await syncCrm(pool, conn, pageToken);
+    await syncCrm(pool, conn);
     return { conversations, analyzed, tagged };
   } finally {
     runningOrgs.delete(organizationId);
