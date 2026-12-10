@@ -299,31 +299,22 @@ module.exports = function createNegocioFisicoRouter({ pool, verifyToken, scopeTo
       const conn = await pool.query('SELECT status, last_error, last_sync_at FROM dropi_connections WHERE organization_id=$1', [orgId]);
       if (!conn.rows[0]) return res.json({ connected: false, orders: [] });
       const q = await pool.query(
-        `SELECT status, total, city, carrier, items, to_char(order_created_at, 'YYYY-MM-DD') AS day FROM dropi_orders
+        `SELECT status, total, city, carrier, items, customer_name, customer_phone, to_char(order_created_at, 'YYYY-MM-DD') AS day FROM dropi_orders
           WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
         [orgId, since, until],
       );
-      const costs = await loadCosts(orgId);
       const orders = q.rows.map((o) => {
         const f = dropiFlags(o.status);
         const items = Array.isArray(o.items) ? o.items : [];
-        let cost = 0;
-        let missing = false;
-        for (const it of items) {
-          const c = costs.get(productKey(it));
-          if (!c || c.unit_cost == null || c.avg_freight == null) missing = true;
-          if (f.del && c && c.unit_cost != null) cost += c.unit_cost * (num(it.qty) || 1);
-        }
-        const freight = (f.del || f.ret) && items.length ? Math.max(0, ...items.map((it) => (costs.get(productKey(it)) || {}).avg_freight || 0)) : 0;
         return {
           day: o.day,
           group: f.canc ? 'cancelado' : f.del ? 'entregado' : f.ret ? 'devolucion' : f.ship ? 'transito' : 'pendiente',
           total: num(o.total),
           city: o.city || '',
           carrier: o.carrier || '',
+          customer: o.customer_name || '',
+          phone: o.customer_phone || '',
           products: [...new Set(items.map((it) => String(it.name || '').trim()).filter(Boolean))],
-          cost: cost + freight,
-          missing,
         };
       });
       res.json({ connected: true, ...conn.rows[0], orders });

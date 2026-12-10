@@ -11,7 +11,7 @@ import { Notice } from '../../fisico/ui';
 import { addDays, compareRange, dateKey, parseKey, presetValue, type CompareMode, type DateRangeValue } from '../../utils/dateRange';
 
 type Group = 'entregado' | 'transito' | 'pendiente' | 'devolucion' | 'cancelado';
-type Order = { day: string; group: Group; total: number; city: string; carrier: string; products: string[]; cost: number; missing: boolean };
+type Order = { day: string; group: Group; total: number; city: string; carrier: string; customer: string; phone: string; products: string[] };
 type Data = { connected: boolean; last_sync_at?: string | null; last_error?: string | null; orders: Order[] };
 
 const GROUPS: Array<{ id: Group; label: string; color: string }> = [
@@ -25,13 +25,9 @@ const GROUPS: Array<{ id: Group; label: string; color: string }> = [
 function summarize(orders: Order[]) {
   const count: Record<Group, number> = { entregado: 0, transito: 0, pendiente: 0, devolucion: 0, cancelado: 0 };
   let ventas = 0;
-  let costos = 0;
-  let missing = false;
   for (const o of orders) {
     count[o.group] += 1;
     if (o.group === 'entregado') ventas += o.total;
-    costos += o.cost;
-    if (o.missing) missing = true;
   }
   const cerrados = count.entregado + count.devolucion;
   return {
@@ -39,11 +35,10 @@ function summarize(orders: Order[]) {
     count,
     ventas,
     tasa: cerrados ? (count.entregado / cerrados) * 100 : null,
-    utilidad: missing ? null : ventas - costos,
   };
 }
 
-type Row = { name: string; pedidos: number; entregados: number; devoluciones: number; ventas: number };
+type Row = { name: string; id?: string; sub?: string; pedidos: number; entregados: number; devoluciones: number; ventas: number };
 
 function breakdown(orders: Order[], keys: (o: Order) => string[]): Row[] {
   const map = new Map<string, Row>();
@@ -60,6 +55,19 @@ function breakdown(orders: Order[], keys: (o: Order) => string[]): Row[] {
     }
   }
   return [...map.values()].sort((a, b) => b.pedidos - a.pedidos || a.name.localeCompare(b.name, 'es'));
+}
+
+/** Compradores con alguna devolución; se reconocen por el teléfono (el nombre puede escribirse distinto). */
+function byCustomer(orders: Order[]): Row[] {
+  const idOf = (o: Order) => o.phone.replace(/\D/g, '').slice(-10) || o.customer.trim().toLowerCase() || 'sin-datos';
+  const first = new Map<string, Order>();
+  for (const o of orders) if (!first.has(idOf(o))) first.set(idOf(o), o);
+  return breakdown(orders, (o) => [idOf(o)])
+    .filter((r) => r.devoluciones > 0)
+    .map((r) => {
+      const o = first.get(r.name)!;
+      return { ...r, id: r.name, name: o.customer.trim() || 'Sin nombre', sub: o.phone };
+    });
 }
 
 const productsOf = (o: Order) => (o.products.length ? o.products : ['Sin producto']);
@@ -234,8 +242,11 @@ function Table({
             {shown.map((r) => {
               const rate = efectividad(r);
               return (
-                <tr key={r.name}>
-                  <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', paddingLeft: 0, overflowWrap: 'anywhere' }}>{r.name}</td>
+                <tr key={r.id ?? r.name}>
+                  <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', paddingLeft: 0, overflowWrap: 'anywhere' }}>
+                    {r.name}
+                    {r.sub ? <span style={{ display: 'block', fontSize: 11.5, color: ds.textMuted }}>{r.sub}</span> : null}
+                  </td>
                   <td style={td}>{fmt.n(r.pedidos)}</td>
                   <td style={td}>{fmt.n(r.entregados)}</td>
                   <td style={td}>{fmt.n(r.devoluciones)}</td>
@@ -295,15 +306,17 @@ function Breakdowns({ orders, fmt }: { orders: Order[]; fmt: ReturnType<typeof u
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const toggle = (id: string) => () => setOpen((o) => ({ ...o, [id]: !o[id] }));
   const [sorts, setSorts] = useState<Record<string, Sort>>({});
-  const sortOf = (id: string) => sorts[id] || DEFAULT_SORT;
+  const defaultOf = (id: string): Sort => (id === 'customer' ? { key: 'devoluciones', desc: true } : DEFAULT_SORT);
+  const sortOf = (id: string) => sorts[id] || defaultOf(id);
   // Otro clic en la misma columna invierte el orden; los nombres empiezan por la A y las cifras por la mayor
   const sortBy = (id: string) => (key: SortKey) =>
     setSorts((all) => {
-      const cur = all[id] || DEFAULT_SORT;
+      const cur = all[id] || defaultOf(id);
       return { ...all, [id]: { key, desc: cur.key === key ? !cur.desc : key !== 'name' } };
     });
   const sorting = (id: string) => ({ sort: sortOf(id), onSort: sortBy(id) });
   const products = sortRows(breakdown(orders, productsOf), sortOf('producto'));
+  const customers = sortRows(byCustomer(orders), sortOf('customer'));
   return (
     <>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }}>
@@ -313,6 +326,11 @@ function Breakdowns({ orders, fmt }: { orders: Order[]; fmt: ReturnType<typeof u
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(520px, 100%), 1fr))', alignItems: 'start' }}>
         <Table heading="Por transportadora" first="Transportadora" rows={sortRows(breakdown(orders, carrierOf), sortOf('carrier'))} fmt={fmt} all={Boolean(open.carrier)} onAll={toggle('carrier')} {...sorting('carrier')} />
         <Table heading="Por ciudad" first="Ciudad" rows={sortRows(breakdown(orders, cityOf), sortOf('city'))} fmt={fmt} all={Boolean(open.city)} onAll={toggle('city')} {...sorting('city')} />
+        {customers.length ? (
+          <Table heading={`Devoluciones por usuario (${fmt.n(customers.length)})`} first="Usuario" rows={customers} fmt={fmt} all={Boolean(open.customer)} onAll={toggle('customer')} {...sorting('customer')} />
+        ) : (
+          <Notice tone="info">Ningún usuario tiene devoluciones en este período.</Notice>
+        )}
       </div>
     </>
   );
@@ -408,12 +426,6 @@ export default function DropiDashboard() {
             <Stat label="En tránsito" value={fmt.n(now.count.transito)} delta={<Delta cur={now.count.transito} prev={prev?.count.transito} />} />
             <Stat label="Cancelados" value={fmt.n(now.count.cancelado)} delta={<Delta cur={now.count.cancelado} prev={prev?.count.cancelado} inverse />} />
             <Stat label="Ventas entregadas" value={fmt.money(now.ventas)} delta={<Delta cur={now.ventas} prev={prev?.ventas} />} />
-            <Stat
-              label="Utilidad estimada"
-              value={now.utilidad === null ? '—' : fmt.money(now.utilidad)}
-              delta={now.utilidad === null ? null : <Delta cur={now.utilidad} prev={prev ? prev.utilidad : undefined} />}
-              extra={now.utilidad === null ? <Link to="/logistica/complementario">Faltan costos de productos</Link> : 'sin publicidad'}
-            />
           </div>
 
           {now.pedidos === 0 ? (
