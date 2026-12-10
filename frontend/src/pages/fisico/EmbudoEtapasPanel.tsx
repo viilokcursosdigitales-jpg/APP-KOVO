@@ -181,6 +181,19 @@ const KPI_ROWS: Array<[KpiKey, string, boolean]> = [
   ['entrega', 'Entrega (contra entrega)', true],
 ];
 
+/** Etiquetas del filtro: primero las que ya están en chats, luego el resto del catálogo de Pancake. */
+function tagGroups(used: string[], catalog: string[], selected: string): Array<[string, string[]]> {
+  const key = (t: string) => t.trim().toUpperCase();
+  const inChats = [...new Set([...used, ...(selected && !catalog.includes(selected) ? [selected] : [])])];
+  const seen = new Set(inChats.map(key));
+  const rest = catalog.filter((t) => !seen.has(key(t)));
+  const byName = (a: string, b: string) => a.localeCompare(b, 'es');
+  return ([
+    ['En tus chats', inChats.sort(byName)],
+    ['Sin chats todavía', rest.sort(byName)],
+  ] as Array<[string, string[]]>).filter(([, list]) => list.length);
+}
+
 const pctOf = (v: number, base: number) => (base > 0 ? (v / base) * 100 : 0);
 
 function StageConfig({
@@ -420,8 +433,8 @@ function StageConfig({
   return (
     <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
       <datalist id="kv-pancake-tags">
-        {data.tags.map((t) => (
-          <option key={t.text} value={t.text} />
+        {[...new Set([...(pancakeTags || []), ...data.tags.map((t) => t.text)])].map((t) => (
+          <option key={t} value={t} />
         ))}
       </datalist>
 
@@ -926,6 +939,30 @@ export function EmbudoEtapasPanel({
   const [loading, setLoading] = useState(false);
   const [segment, setSegment] = useState<Segment>('todos');
   const [tagFilter, setTagFilter] = useState('');
+  // Catálogo de etiquetas creadas en Pancake (data.tags solo trae las que ya están en algún chat)
+  const [catalog, setCatalog] = useState<string[]>([]);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+  const connected = Boolean(data?.connected);
+  useEffect(() => {
+    if (!connected) return undefined;
+    let alive = true;
+    void (async () => {
+      try {
+        const r = await apiFetch('/api/pancake/etapas/etiquetas');
+        const j = (await r.json()) as { tags?: Array<{ text: string }> };
+        if (!r.ok) throw new Error('catálogo');
+        if (alive) {
+          setCatalog((j.tags || []).map((t) => t.text));
+          setCatalogFailed(!j.tags?.length);
+        }
+      } catch {
+        if (alive) setCatalogFailed(true);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [connected, reloadKey]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -980,13 +1017,16 @@ export function EmbudoEtapasPanel({
           style={{ ...toolbarBtn, padding: '4px 8px', fontSize: 12, maxWidth: 240, ...(tagFilter ? { borderColor: ds.brand, color: ds.brand, fontWeight: 600 } : {}) }}
         >
           <option value="">Todas las etiquetas</option>
-          {[...new Set([...(data.tags || []).map((t) => t.text), ...(tagFilter ? [tagFilter] : [])])]
-            .sort((a, b) => a.localeCompare(b, 'es'))
-            .map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
+          {tagGroups((data.tags || []).map((t) => t.text), catalog, tagFilter).map(([title, list]) => (
+            <optgroup key={title} label={title}>
+              {list.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          {catalogFailed ? <option disabled>No se pudo leer la lista completa de Pancake</option> : null}
         </select>
       ) : null}
       {data?.connected && loading ? <span style={{ fontSize: 12, color: ds.textMuted }}>Cargando…</span> : null}
