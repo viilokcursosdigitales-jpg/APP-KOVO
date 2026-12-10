@@ -1253,7 +1253,7 @@ export function EmbudoEtapasPanel({
           <div style={{ display: 'grid', gridTemplateColumns: stageColumns(Boolean(data.crmBoard)), alignItems: 'end', gap: 10, padding: '0 6px', fontSize: 10.5, color: ds.textMuted, textAlign: 'right', lineHeight: 1.2 }}>
             <span />
             <span />
-            {data.crmBoard ? <span style={{ color: ds.brand, fontWeight: 700 }}>Ahora</span> : null}
+            {data.crmBoard ? <span style={{ color: ds.brand, fontWeight: 700 }}>CRM</span> : null}
             <span>Pasaron</span>
             <span style={{ color: ds.textPrimary, fontWeight: 700 }}>% entre etapas</span>
             <span>% del total</span>
