@@ -127,7 +127,7 @@ async function loadOrderSignals(pool, orgId, sinceIso) {
  * @param {import('pg').Pool} pool
  * @param {number} orgId
  * @param {{ since: Date, until: Date }} range
- * @param {{ segment?: 'todos' | 'mayorista' | 'detal' }} [opts]
+ * @param {{ segment?: 'todos' | 'mayorista' | 'detal', tag?: string }} [opts] tag: solo los chats que tienen esa etiqueta
  */
 async function buildStages(pool, orgId, range, opts = {}) {
   const segment = opts.segment === 'mayorista' || opts.segment === 'detal' ? opts.segment : 'todos';
@@ -140,6 +140,8 @@ async function buildStages(pool, orgId, range, opts = {}) {
   const stageConfig = stageConfigOf(conn.stage_config);
   const defs = stageConfig.stages;
   const hasPos = Boolean(conn.pos_shop_id);
+  const tag = norm(opts.tag);
+  const hasTag = (tags) => !tag || (Array.isArray(tags) ? tags : []).some((t) => t && norm(t.text) === tag);
   const inSegment = (tags) => segment === 'todos' || isWholesale(tags, stageConfig.wholesale_tags) === (segment === 'mayorista');
 
   // Etiqueta (normalizada) → índice de etapa (en la lista del negocio)
@@ -195,7 +197,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
       sinChat += 1;
       continue;
     }
-    if (!inSegment(c.tags)) continue;
+    if (!hasTag(c.tags) || !inSegment(c.tags)) continue;
     waOrders.push(o);
     const when = isoOf(o.created_at);
     const prevAt = firstOrderByConv.get(c.conversation_id);
@@ -222,7 +224,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
   let pendientes = 0;
 
   for (const c of convQ.rows) {
-    if (platformOf(c.page_id) !== 'whatsapp') continue;
+    if (platformOf(c.page_id) !== 'whatsapp' || !hasTag(c.tags)) continue;
     const isNew = inRange(c.first_at, range);
     const person = c.phone || c.conversation_id;
     if (isNew) (isWholesale(c.tags, stageConfig.wholesale_tags) ? mayoristas : detal).add(person);
@@ -358,7 +360,8 @@ async function buildStages(pool, orgId, range, opts = {}) {
     allStages: defs.map(full),
     pairs,
     pedidos,
-    pedidosSinChat: sinChat,
+    // Sin chat no hay etiqueta con la que filtrar
+    pedidosSinChat: tag ? 0 : sinChat,
     datosConPedido,
     nuevosConPedido: nuevosConPedido.size,
   };

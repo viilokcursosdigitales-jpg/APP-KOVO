@@ -925,12 +925,13 @@ export function EmbudoEtapasPanel({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [segment, setSegment] = useState<Segment>('todos');
+  const [tagFilter, setTagFilter] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment });
+      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment, ...(tagFilter ? { tag: tagFilter } : {}) });
       const r = await apiFetch(`/api/pancake/etapas?${qs.toString()}`);
       const j = (await r.json().catch(() => ({}))) as EtapasData & { error?: string };
       if (!r.ok) throw new Error(j.error || 'No se pudo leer el embudo de WhatsApp');
@@ -940,7 +941,7 @@ export function EmbudoEtapasPanel({
     } finally {
       setLoading(false);
     }
-  }, [since, until, segment]);
+  }, [since, until, segment, tagFilter]);
 
   useEffect(() => {
     void load();
@@ -970,6 +971,25 @@ export function EmbudoEtapasPanel({
           ))}
         </div>
       ) : null}
+      {data?.connected ? (
+        <select
+          value={tagFilter}
+          onChange={(e) => setTagFilter(e.target.value)}
+          aria-label="Filtrar por etiqueta"
+          title="Solo los chats que tienen esa etiqueta en Pancake"
+          style={{ ...toolbarBtn, padding: '4px 8px', fontSize: 12, maxWidth: 240, ...(tagFilter ? { borderColor: ds.brand, color: ds.brand, fontWeight: 600 } : {}) }}
+        >
+          <option value="">Todas las etiquetas</option>
+          {[...new Set([...(data.tags || []).map((t) => t.text), ...(tagFilter ? [tagFilter] : [])])]
+            .sort((a, b) => a.localeCompare(b, 'es'))
+            .map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+        </select>
+      ) : null}
+      {data?.connected && loading ? <span style={{ fontSize: 12, color: ds.textMuted }}>Cargando…</span> : null}
       {data?.connected ? (
         <button type="button" style={{ ...toolbarBtn, marginLeft: 'auto' }} onClick={() => onConfig('kpis')}>
           Configurar etapas

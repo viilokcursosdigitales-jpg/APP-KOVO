@@ -317,7 +317,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
   router.get('/etapas', async (req, res) => {
     try {
       const range = parseRange(req.query);
-      res.json(await buildStages(pool, req.organizationId, range, { segment: String(req.query.segment || '') }));
+      res.json(await buildStages(pool, req.organizationId, range, { segment: String(req.query.segment || ''), tag: String(req.query.tag || '').slice(0, 80) }));
     } catch (e) {
       console.error('[pancake] etapas', e);
       res.status(500).json({ error: 'No se pudo calcular el embudo por etapas' });
