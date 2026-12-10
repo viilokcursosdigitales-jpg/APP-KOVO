@@ -699,6 +699,8 @@ ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS from_id TEXT;
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS stage_signals JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS signals_conv_updated TIMESTAMPTZ;
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_rules JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- Etapas del embudo personalizadas por negocio, etiquetas de mayorista y uso de contra entrega (pancakeStageConfig)
+ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_config JSONB NOT NULL DEFAULT '{}'::jsonb;
 -- Etiquetado automático por etapa (pancakeAutoTag): configuración y etapa más alta ya etiquetada
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS stage_autotag JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS autotag_stage SMALLINT;

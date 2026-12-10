@@ -6,6 +6,7 @@ const { fetchConversationsPage, fetchPosShops, fetchPosOrdersPage } = require('.
 const { syncOrganization } = require('../pancake/pancakeSync');
 const { buildFunnel } = require('../pancake/pancakeFunnel');
 const { buildStages, sanitizeStageTags } = require('../pancake/pancakeStages');
+const { stageConfigOf } = require('../pancake/pancakeStageConfig');
 const { sanitizeStageRules } = require('../pancake/pancakeSignals');
 const { sanitizeAutoTag, listWhatsappTags } = require('../pancake/pancakeAutoTag');
 const { sanitizeTestPhones, resetTestPhone } = require('../pancake/pancakeTestPhones');
@@ -316,7 +317,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
   router.get('/etapas', async (req, res) => {
     try {
       const range = parseRange(req.query);
-      res.json(await buildStages(pool, req.organizationId, range));
+      res.json(await buildStages(pool, req.organizationId, range, { segment: String(req.query.segment || '') }));
     } catch (e) {
       console.error('[pancake] etapas', e);
       res.status(500).json({ error: 'No se pudo calcular el embudo por etapas' });
@@ -361,6 +362,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       ]);
       const prevRow = prevQ.rows[0] || {};
       const testPhones = body.test_phones !== undefined ? sanitizeTestPhones(body.test_phones, prevRow.test_phones, prevRow.default_country_code) : null;
+      const stageConfig = body.stage_config !== undefined ? stageConfigOf(body.stage_config) : null;
       let autotag = null;
       if (body.stage_autotag !== undefined) {
         autotag = sanitizeAutoTag(body.stage_autotag);
@@ -371,7 +373,8 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       const r = await pool.query(
         `UPDATE pancake_connections
             SET stage_tags = $2::jsonb, stage_rules = COALESCE($3::jsonb, stage_rules),
-                stage_autotag = COALESCE($4::jsonb, stage_autotag), test_phones = COALESCE($5::jsonb, test_phones)
+                stage_autotag = COALESCE($4::jsonb, stage_autotag), test_phones = COALESCE($5::jsonb, test_phones),
+                stage_config = COALESCE($6::jsonb, stage_config)
           WHERE organization_id = $1`,
         [
           req.organizationId,
@@ -379,6 +382,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
           stageRules ? JSON.stringify(stageRules) : null,
           autotag ? JSON.stringify(autotag) : null,
           testPhones ? JSON.stringify(testPhones) : null,
+          stageConfig ? JSON.stringify(stageConfig) : null,
         ],
       );
       if (!r.rowCount) return res.status(404).json({ error: 'Primero conecta Pancake.' });

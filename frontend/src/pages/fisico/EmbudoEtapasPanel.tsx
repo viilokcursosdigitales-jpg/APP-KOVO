@@ -7,12 +7,16 @@ import { sendJson } from '../../fisico/data';
 import type { Fmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { panel, small, toolbarBtn } from '../../whop/whopShared';
+import { EmbudoStagesEditor, type StageDef } from './EmbudoStagesEditor';
 
 /* Embudo de conversación de WhatsApp por etapas (etiquetas de Pancake / Botcake). */
 
-type StageKey = 'inicio' | 'interesado' | 'oferta' | 'datos' | 'link_pago' | 'captura_pago' | 'confirmado_ce';
-type Stage = { key: StageKey; label: string; branch?: 'comun' | 'anticipado' | 'contra_entrega'; tags: string[]; source: 'etiqueta' | 'auto' | 'pos'; pasaron: number; ahora: number };
-type RuleKey = 'gateways' | 'offer_words' | 'interest_words' | 'data_words' | 'cod_words' | 'capture_words';
+/** Etapas base (inicio, interesado, oferta, datos, link_pago, captura_pago, confirmado_ce) o propias (x_…). */
+type StageKey = string;
+type Stage = StageDef & { tags: string[]; source: 'etiqueta' | 'auto' | 'pos' | 'sin_etiqueta'; pasaron: number; ahora: number };
+type Pair = { from: string; to: string; fromLabel: string; toLabel: string; num: number; den: number; goal: [number, number] | null };
+type Segment = 'todos' | 'mayorista' | 'detal';
+type RuleKey = 'bank_words' | 'gateways' | 'offer_words' | 'interest_words' | 'data_words' | 'cod_words' | 'capture_words';
 type Rules = Record<RuleKey, string[]>;
 type Money = { n: number; total: number; confirmados?: number; guias?: number; despachados?: number; entregados?: number; devueltos?: number; totalEntregado?: number };
 type TestPhone = { phone: string; label?: string; reset_at?: string | null };
@@ -65,9 +69,17 @@ type EtapasData = {
   testPhones?: TestPhone[];
   countryCode?: string;
   pedidos?: { anticipado: Money; contraEntrega: Money; sinDato: Money };
+  pedidosSinChat?: number;
+  datosConPedido?: number;
+  nuevosConPedido?: number;
+  allStages?: Stage[];
+  pairs?: Pair[];
+  segmentos?: { mayorista: number; detal: number };
+  wholesaleTags?: string[];
+  useCod?: boolean;
 };
 
-const SUGGESTED: Record<StageKey, string> = {
+const SUGGESTED: Record<string, string> = {
   inicio: 'INICIO',
   interesado: 'INTERESADO',
   oferta: 'OFERTA',
@@ -83,6 +95,10 @@ const RULE_LABELS: Record<RuleKey, { label: string; hint: string }> = {
     label: 'Palabras de datos de entrega',
     hint: 'El cliente escribe 2 o más de estas palabras, o 1 en un mensaje largo con números (dirección o teléfono): pasa a «Datos enviados». También cuenta un pedido creado en el POS.',
   },
+  bank_words: {
+    label: 'Cuentas bancarias',
+    hint: 'Si la tienda envía un banco o tipo de cuenta junto al número, cuenta como «cuentas o link de pago enviado». Agrega aquí tus bancos.',
+  },
   gateways: { label: 'Pasarelas o links de pago', hint: 'Si la tienda envía un enlace con alguna de estas palabras, cuenta como «link de pago enviado».' },
   offer_words: { label: 'Palabras de oferta', hint: 'Además de cualquier precio ($ o COP/USD), cuentan como oferta los mensajes de la tienda con estas palabras.' },
   capture_words: { label: 'Palabras de pago del cliente', hint: 'El cliente envía una imagen después del link, o escribe alguna de estas frases.' },
@@ -92,6 +108,7 @@ const RULE_LABELS: Record<RuleKey, { label: string; hint: string }> = {
 function sourceHint(s: Stage): string {
   if (s.source === 'etiqueta') return `Etiqueta: ${s.tags.join(', ')}`;
   if (s.source === 'pos') return 'Pedidos confirmados en el POS';
+  if (s.source === 'sin_etiqueta') return 'Etapa propia: asígnale una etiqueta';
   if (s.key === 'inicio') return 'Automático: el cliente escribió';
   if (s.key === 'datos') return 'Automático: chat o pedido en el POS';
   return 'Automático: leído en el chat';
@@ -115,13 +132,18 @@ function ChipList({ values, onRemove }: { values: string[]; onRemove: (v: string
 const pctOf = (v: number, base: number) => (base > 0 ? (v / base) * 100 : 0);
 
 function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: () => void; onClose: () => void }) {
+  const allStages = data.allStages || data.stages;
+  const [defs, setDefs] = useState<StageDef[]>(() => allStages.map(({ key, label, branch, segment, hidden, goal, custom }) => ({ key, label, branch, segment, hidden, goal, custom })));
+  const [wholesaleTag, setWholesaleTag] = useState(() => (data.wholesaleTags || ['MAYORISTA']).join(', '));
+  const [useCod, setUseCod] = useState(data.useCod !== false);
   const [draft, setDraft] = useState<Record<StageKey, string[]>>(() => {
     const d = {} as Record<StageKey, string[]>;
-    for (const s of data.stages) d[s.key] = [...(data.config[s.key] || [])];
+    for (const s of allStages) d[s.key] = [...(data.config[s.key] || [])];
     return d;
   });
   const [input, setInput] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Rules>(() => ({
+    bank_words: [],
     gateways: [],
     offer_words: [],
     interest_words: [],
@@ -246,18 +268,20 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
   const add = (k: StageKey, raw: string) => {
     const t = raw.trim();
     if (!t) return;
-    setDraft((d) => ({ ...d, [k]: d[k].some((x) => x.toUpperCase() === t.toUpperCase()) ? d[k] : [...d[k], t] }));
+    setDraft((d) => ({ ...d, [k]: (d[k] || []).some((x) => x.toUpperCase() === t.toUpperCase()) ? d[k] : [...(d[k] || []), t] }));
     setInput((i) => ({ ...i, [k]: '' }));
   };
-  const remove = (k: StageKey, t: string) => setDraft((d) => ({ ...d, [k]: d[k].filter((x) => x !== t) }));
+  const remove = (k: StageKey, t: string) => setDraft((d) => ({ ...d, [k]: (d[k] || []).filter((x) => x !== t) }));
 
   const save = async () => {
     setSaving(true);
     setError('');
     try {
       if (auto.enabled && !Object.keys(auto.tags).length) throw new Error('Elige al menos una etiqueta para el etiquetado automático, o desactívalo.');
+      if (defs.some((s) => !s.label.trim())) throw new Error('Todas las etapas necesitan un nombre.');
       await sendJson('/api/pancake/etapas', 'PUT', {
-        stage_tags: draft,
+        stage_tags: Object.fromEntries(defs.map((s) => [s.key, draft[s.key] || []])),
+        stage_config: { stages: defs, wholesale_tags: wholesaleTag.split(','), use_cod: useCod },
         ...(rulesTouched ? { stage_rules: rules } : {}),
         ...(phonesTouched ? { test_phones: phones.map((p) => `+${p.phone}`) } : {}),
         ...(autoTouched ? { stage_autotag: { enabled: auto.enabled, remove_prev: auto.remove_prev, tags: auto.tags } } : {}),
@@ -274,6 +298,22 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
 
   return (
     <div style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 14, marginBottom: 14, background: ds.bgSubtle }}>
+      <EmbudoStagesEditor stages={defs} onChange={setDefs} />
+      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center', marginBottom: 18 }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: ds.textPrimary, fontWeight: 600 }}>
+          Etiqueta de mayoristas
+          <input
+            value={wholesaleTag}
+            list="kv-pancake-tags"
+            onChange={(e) => setWholesaleTag(e.target.value)}
+            style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary, width: 180 }}
+          />
+        </label>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: ds.textPrimary, cursor: 'pointer' }}>
+          <input type="checkbox" checked={useCod} onChange={(e) => setUseCod(e.target.checked)} />
+          Este negocio vende contra entrega
+        </label>
+      </div>
       <div style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary, marginBottom: 4 }}>Detección automática</div>
       <div style={{ ...small, marginBottom: 12 }}>
         KOVO lee los mensajes de WhatsApp y detecta cada etapa solo. Ajusta aquí tus pasarelas y las palabras que usas en tus mensajes.
@@ -319,7 +359,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
         actividad desde que lo actives, y nunca hace retroceder un chat. Las etiquetas deben existir ya en Pancake.
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10, opacity: auto.enabled ? 1 : 0.55 }}>
-        {data.stages.map((s) => (
+        {defs.filter((s) => !s.custom).map((s) => (
           <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,260px)', gap: 12, alignItems: 'center' }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{s.label}</div>
             <select
@@ -453,11 +493,11 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
         ))}
       </datalist>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {data.stages.map((s) => (
+        {defs.map((s) => (
           <div key={s.key} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr)', gap: 12, alignItems: 'center' }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{s.label}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-              {draft[s.key].map((t) => (
+              {(draft[s.key] || []).map((t) => (
                 <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 8px', borderRadius: 999, background: ds.brandBg, color: ds.brand, fontSize: 12, fontWeight: 600 }}>
                   {t}
                   {countOf(t) != null ? <span style={{ color: ds.textMuted, fontWeight: 400 }}>{countOf(t)}</span> : null}
@@ -469,7 +509,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
               <input
                 list="kv-pancake-tags"
                 value={input[s.key] || ''}
-                placeholder={`Ej.: ${SUGGESTED[s.key]}`}
+                placeholder={`Ej.: ${SUGGESTED[s.key] || s.label.toUpperCase()}`}
                 onChange={(e) => setInput((i) => ({ ...i, [s.key]: e.target.value }))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -505,7 +545,7 @@ function StageConfig({ data, onSaved, onClose }: { data: EtapasData; onSaved: ()
 
 /* ---------- Gráficos ---------- */
 
-const STAGE_SHADES: Record<StageKey, string> = {
+const STAGE_SHADES: Record<string, string> = {
   inicio: '#dbe7fd',
   interesado: '#b9d0fa',
   oferta: '#8cb1f3',
@@ -610,16 +650,37 @@ function Donut({ segs, center, sub, fmt }: { segs: Seg[]; center: string; sub: s
   );
 }
 
-function RateRing({ label, num, den, fmt }: { label: string; num: number; den: number; fmt: Fmt }) {
+/* Semáforo de las tasas: [desde cuánto es excelente, desde cuánto es buena]. Las metas de la conversación y del pago
+   las define cada negocio en «Configurar etapas»; estas son las de pedidos y entrega. */
+const RANGES = {
+  pedido: [90, 75],
+  total: [15, 8],
+  confirmado: [90, 80],
+  guia: [97, 90],
+  entrega: [80, 70],
+} satisfies Record<string, [number, number]>;
+/** Con menos casos que esto, el porcentaje todavía cambia mucho con cada persona. */
+const MIN_SAMPLE = 20;
+const LEVELS = {
+  excelente: { label: 'Excelente', color: '#16a34a' },
+  buena: { label: 'Buena', color: '#d97706' },
+  mala: { label: 'Mala', color: '#dc2626' },
+};
+
+function RateRing({ label, num, den, range, fmt }: { label: string; num: number; den: number; range?: [number, number] | null; fmt: Fmt }) {
   const pct = den > 0 ? Math.min(100, (num / den) * 100) : 0;
+  const [top, ok] = range || [0, 0];
+  const level = range && den > 0 ? LEVELS[Math.round(pct) >= top ? 'excelente' : Math.round(pct) >= ok ? 'buena' : 'mala'] : null;
+  const few = den > 0 && den < MIN_SAMPLE;
+  const color = level?.color || ds.brand;
   const R = 22;
   const C = 2 * Math.PI * R;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }} title={`${label}: ${fmt.n(num)} de ${fmt.n(den)}`}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }} title={`${label}: ${fmt.n(num)} de ${fmt.n(den)}${range ? `\nExcelente: ${top} % o más · Buena: desde ${ok} % · Mala: menos de ${ok} %` : '\nSin meta definida'}`}>
       <svg width={56} height={56} viewBox="0 0 56 56" style={{ flex: '0 0 auto' }} aria-hidden>
         <circle cx={28} cy={28} r={R} fill="none" stroke={ds.bgSubtle} strokeWidth={6} />
         {pct > 0 ? (
-          <circle cx={28} cy={28} r={R} fill="none" stroke={ds.brand} strokeWidth={6} strokeLinecap="round" strokeDasharray={`${(pct / 100) * C} ${C}`} transform="rotate(-90 28 28)" />
+          <circle cx={28} cy={28} r={R} fill="none" stroke={color} strokeWidth={6} strokeLinecap="round" strokeDasharray={`${(pct / 100) * C} ${C}`} transform="rotate(-90 28 28)" />
         ) : null}
         <text x={28} y={32} textAnchor="middle" style={{ fontSize: 11.5, fontWeight: 800, fill: 'var(--color-text-primary)' }}>
           {den > 0 ? `${Math.round(pct)}%` : '—'}
@@ -630,6 +691,12 @@ function RateRing({ label, num, den, fmt }: { label: string; num: number; den: n
         <div style={{ fontSize: 11, color: ds.textMuted }}>
           {fmt.n(num)} de {fmt.n(den)}
         </div>
+        {level ? (
+          <div style={{ fontSize: 11, fontWeight: 700, color }}>
+            {level.label}
+            {few ? <span style={{ fontWeight: 400, color: ds.textMuted }}> · pocos datos</span> : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -640,12 +707,13 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [segment, setSegment] = useState<Segment>('todos');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()) });
+      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment });
       const r = await apiFetch(`/api/pancake/etapas?${qs.toString()}`);
       const j = (await r.json().catch(() => ({}))) as EtapasData & { error?: string };
       if (!r.ok) throw new Error(j.error || 'No se pudo leer el embudo de WhatsApp');
@@ -655,7 +723,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
     } finally {
       setLoading(false);
     }
-  }, [since, until]);
+  }, [since, until, segment]);
 
   useEffect(() => {
     void load();
@@ -665,6 +733,29 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
       <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Embudo de conversación · WhatsApp</span>
       {data?.connected ? <Pill tone="good">Pancake</Pill> : null}
+      {data?.connected ? (
+        <div role="group" aria-label="Tipo de cliente" style={{ display: 'inline-flex', gap: 4, marginLeft: 8 }}>
+          {([
+            ['todos', 'Todos'],
+            ['detal', 'Detal'],
+            ['mayorista', 'Mayorista'],
+          ] as Array<[Segment, string]>).map(([id, text]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={segment === id}
+              onClick={() => {
+                setEditing(false);
+                setSegment(id);
+              }}
+              title={id === 'todos' ? 'Todos los chats' : `Números nuevos: ${data.segmentos?.[id] ?? 0} (etiqueta ${(data.wholesaleTags || []).join(', ')})`}
+              style={{ ...toolbarBtn, padding: '4px 12px', fontSize: 12, ...(segment === id ? { background: ds.brand, color: ds.textOnBrand, borderColor: ds.brand, fontWeight: 600 } : {}) }}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {data?.connected ? (
         <button type="button" style={{ ...toolbarBtn, marginLeft: 'auto' }} onClick={() => setEditing((v) => !v)}>
           Configurar etapas
@@ -702,41 +793,34 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
   const n0 = (v?: number) => v || 0;
   const noPayment = ant.n + ce.n === 0 && ped.sinDato.n > 0;
   const pedidosTot = ant.n + ce.n + ped.sinDato.n;
-  const comunKeys: StageKey[] = ['inicio', 'interesado', 'oferta', 'datos'];
-  const maxComun = Math.max(nuevos, ...comunKeys.map(val), 1);
-  const antMax = Math.max(val('link_pago'), val('captura_pago'), ant.n, 1);
+  const comun = st.filter((s) => s.branch === 'comun');
+  const pago = st.filter((s) => s.branch === 'anticipado');
+  const useCod = data.useCod !== false;
+  const pairs = data.pairs || [];
+  const maxComun = Math.max(nuevos, ...comun.map((s) => s.pasaron), 1);
+  const antMax = Math.max(...pago.map((s) => s.pasaron), ant.n, 1);
+  const pagoBase = pago[0]?.pasaron || 0;
   const ceMax = Math.max(ce.n, 1);
   const cobrado = n0(ant.totalEntregado) + n0(ce.totalEntregado);
 
-  const ahoraSegs: Seg[] = st.map((s) => ({ label: s.label, value: s.ahora, color: STAGE_SHADES[s.key] || ds.brand }));
+  const ahoraSegs: Seg[] = st.map((s) => ({ label: s.label, value: s.ahora, color: STAGE_SHADES[s.key] || '#7c8db5' }));
   if ((data.sinEtapa || 0) > 0) ahoraSegs.push({ label: 'Sin etapa', value: data.sinEtapa || 0, color: '#94a3b8' });
   const ahoraTot = ahoraSegs.reduce((a, s) => a + s.value, 0);
 
   const paySegs: Seg[] = [
-    { label: 'Anticipado', value: ant.n, color: PAY_COLORS.anticipado, extra: fmt.money(ant.total) },
+    { label: 'Transferencia / anticipado', value: ant.n, color: PAY_COLORS.anticipado, extra: fmt.money(ant.total) },
     { label: 'Contra entrega', value: ce.n, color: PAY_COLORS.contraEntrega, extra: fmt.money(ce.total) },
     ...(ped.sinDato.n ? [{ label: 'Sin forma de pago', value: ped.sinDato.n, color: PAY_COLORS.sinDato }] : []),
   ];
 
-  const label = (k: StageKey) => stage(k)?.label || k;
-  const pairs: Array<[StageKey, StageKey]> = [
-    ['inicio', 'interesado'],
-    ['interesado', 'oferta'],
-    ['oferta', 'datos'],
-    ['link_pago', 'captura_pago'],
-  ];
   const losses = [
-    ...pairs.map(([a, b]) => {
-      const prev = val(a);
-      const lost = Math.max(0, prev - val(b));
-      return { key: `${a}-${b}`, label: `${label(a)} → ${label(b)}`, lost, pct: prev > 0 ? (lost / prev) * 100 : 0 };
+    ...pairs.map((p) => {
+      const lost = Math.max(0, p.den - p.num);
+      return { key: `${p.from}-${p.to}`, label: `${p.fromLabel} → ${p.toLabel}`, lost, pct: p.den > 0 ? (lost / p.den) * 100 : 0 };
     }),
-    {
-      key: 'ce-devueltos',
-      label: 'Contra entrega: en reparto → devolución',
-      lost: n0(ce.devueltos),
-      pct: n0(ce.despachados) > 0 ? (n0(ce.devueltos) / n0(ce.despachados)) * 100 : 0,
-    },
+    ...(useCod
+      ? [{ key: 'ce-devueltos', label: 'Contra entrega: en reparto → devolución', lost: n0(ce.devueltos), pct: n0(ce.despachados) > 0 ? (n0(ce.devueltos) / n0(ce.despachados)) * 100 : 0 }]
+      : []),
   ].sort((x, y) => y.pct - x.pct);
 
   const branchTitle = (text: string, color: string, extra?: string) => (
@@ -773,23 +857,29 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
         <div style={{ ...box, flex: '1.4 1 420px' }}>
           {branchTitle('Conversación', ds.brand, 'personas · % de los nuevos')}
           <FunnelRow label="Números nuevos" hint="Primer mensaje en el rango" value={nuevos} base={nuevos} max={maxComun} color={ds.brand} fmt={fmt} strong />
-          {comunKeys.map((k) => {
-            const s = stage(k);
-            return s ? <FunnelRow key={k} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={nuevos} max={maxComun} color={ds.brand} fmt={fmt} /> : null;
-          })}
+          {comun.map((s) => (
+            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={nuevos} max={maxComun} color={ds.brand} fmt={fmt} />
+          ))}
         </div>
 
         {/* Tasas */}
         <div style={{ ...box, flex: '1 1 300px', display: 'flex', flexDirection: 'column' }}>
           <div style={boxTitle}>Tasa de paso</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 14, alignContent: 'start' }}>
-            <RateRing label="Nuevos → interesado" num={val('interesado')} den={nuevos} fmt={fmt} />
-            <RateRing label="Interesado → oferta" num={val('oferta')} den={val('interesado')} fmt={fmt} />
-            <RateRing label="Oferta → datos" num={val('datos')} den={val('oferta')} fmt={fmt} />
-            <RateRing label="Datos → pedido" num={ant.n + ce.n} den={val('datos')} fmt={fmt} />
-            <RateRing label="Pagan anticipado" num={ant.n} den={ant.n + ce.n} fmt={fmt} />
-            <RateRing label="Entrega contra entrega" num={n0(ce.entregados)} den={n0(ce.despachados)} fmt={fmt} />
-            <RateRing label="Confirmado → guía" num={n0(ce.guias)} den={n0(ce.confirmados)} fmt={fmt} />
+            {pairs.map((p) => (
+              <RateRing key={`${p.from}-${p.to}`} label={`${p.fromLabel} → ${p.toLabel}`} num={p.num} den={p.den} range={p.goal} fmt={fmt} />
+            ))}
+            {stage('datos') ? <RateRing label={`${stage('datos')?.label} → pedido`} num={n0(data.datosConPedido)} den={val('datos')} range={RANGES.pedido} fmt={fmt} /> : null}
+            <RateRing label="Nuevos → pedido" num={n0(data.nuevosConPedido)} den={nuevos} range={RANGES.total} fmt={fmt} />
+            <RateRing label="Pedido pagado → guía" num={n0(ant.guias)} den={ant.n} range={RANGES.guia} fmt={fmt} />
+            {useCod ? (
+              <>
+                <RateRing label="Pagan anticipado" num={ant.n} den={ant.n + ce.n} fmt={fmt} />
+                <RateRing label="Pedido → confirmado" num={n0(ce.confirmados)} den={ce.n} range={RANGES.confirmado} fmt={fmt} />
+                <RateRing label="Confirmado → guía" num={n0(ce.guias)} den={n0(ce.confirmados)} range={RANGES.guia} fmt={fmt} />
+                <RateRing label="Entrega contra entrega" num={n0(ce.entregados)} den={n0(ce.entregados) + n0(ce.devueltos)} range={RANGES.entrega} fmt={fmt} />
+              </>
+            ) : null}
           </div>
         </div>
       </div>
@@ -797,19 +887,17 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
       {/* Dos ramas */}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch', marginTop: 12 }}>
         <div style={{ ...box, flex: '1 1 340px' }}>
-          {branchTitle('Pago anticipado', PAY_COLORS.anticipado, '% del primer paso')}
-          {stage('link_pago') ? (
-            <FunnelRow label={label('link_pago')} hint={sourceHint(stage('link_pago') as Stage)} value={val('link_pago')} base={val('link_pago')} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" />
-          ) : null}
-          {stage('captura_pago') ? (
-            <FunnelRow label={label('captura_pago')} hint={sourceHint(stage('captura_pago') as Stage)} value={val('captura_pago')} base={val('link_pago')} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" />
-          ) : null}
-          <FunnelRow label="Pedidos anticipados" hint={`POS · ${fmt.money(ant.total)}`} value={ant.n} base={val('link_pago')} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" strong />
+          {branchTitle('Transferencia / pago anticipado', PAY_COLORS.anticipado, '% del primer paso')}
+          {pago.map((s) => (
+            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="del primer paso" />
+          ))}
+          <FunnelRow label="Pedidos pagados" hint={`POS · ${fmt.money(ant.total)}`} value={ant.n} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" strong />
           <FunnelRow label="Guía generada" hint="POS: impreso, esperando recogida o con guía" value={n0(ant.guias)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
           <FunnelRow label="En reparto" hint="POS: enviado a la transportadora" value={n0(ant.despachados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
           <FunnelRow label="Entregado" hint={`POS · ${fmt.money(n0(ant.totalEntregado))}`} value={n0(ant.entregados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" strong />
           <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ant.devueltos)} base={ant.n} max={antMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" />
         </div>
+        {useCod ? (
         <div style={{ ...box, flex: '1 1 340px' }}>
           {branchTitle('Contra entrega', PAY_COLORS.contraEntrega, '% de los pedidos')}
           <FunnelRow label="Pedidos contra entrega" hint={`POS · ${fmt.money(ce.total)}`} value={ce.n} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" strong />
@@ -819,6 +907,7 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
           <FunnelRow label="Entregado" hint={`POS · cobrado ${fmt.money(n0(ce.totalEntregado))}`} value={n0(ce.entregados)} base={ce.n} max={ceMax} color={PAY_COLORS.contraEntrega} fmt={fmt} baseLabel="de los pedidos" strong />
           <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ce.devueltos)} base={ce.n} max={ceMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" />
         </div>
+        ) : null}
       </div>
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch', marginTop: 12 }}>
@@ -833,7 +922,10 @@ export function EmbudoEtapasPanel({ since, until, reloadKey, fmt }: { since: str
             Cobrado (entregados): <b style={{ color: ds.textPrimary }}>{fmt.money(cobrado)}</b>
           </div>
           {noPayment ? <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 6 }}>Sin forma de pago aún: recarga el histórico de Pancake en Integraciones.</div> : null}
-          <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 6 }}>Pedidos del POS creados en el rango, de todos los canales.</div>
+          <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 6 }}>
+            Pedidos del POS del rango que vienen de un chat de WhatsApp.
+            {data.pedidosSinChat ? ` Otros ${fmt.n(data.pedidosSinChat)} sin chat previo no se cuentan aquí.` : ''}
+          </div>
         </div>
         <div style={{ ...box, flex: '1 1 280px' }}>
           <div style={boxTitle}>Dónde se pierden más</div>

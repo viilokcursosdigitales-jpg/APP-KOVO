@@ -4,7 +4,7 @@
  * Fases automáticas del embudo de WhatsApp, sin etiquetas.
  * Lee los mensajes de cada conversación en Pancake y detecta cuándo:
  *  - offer_at:   la tienda (o el bot) envió un precio u oferta
- *  - link_at:    la tienda envió un link de pago (pasarelas conocidas o configuradas)
+ *  - link_at:    la tienda envió un link de pago (pasarelas conocidas o configuradas) o los datos de su cuenta bancaria
  *  - capture_at: el cliente mandó una imagen o «ya pagué / comprobante» después del link (o de la oferta)
  *  - cod_at:     se habló de contra entrega y el cliente respondió
  *  - interest_at: el cliente preguntó por un producto, precio o información (palabras de interés)
@@ -25,6 +25,11 @@ const DEFAULT_RULES = {
     'mercadopago', 'mpago.la', 'mpago.li', 'wompi', 'bold.co', 'payu', 'stripe', 'paypal', 'epayco', 'addi',
     'sistecredito', 'kushki', 'placetopay', 'conekta', 'openpay', 'clip.mx', 'izipay', 'culqi', 'flow.cl',
     'webpay', 'checkout', 'pke.gg', 'whop.com', 'link de pago', 'linkdepago',
+  ],
+  bank_words: [
+    'cuenta de ahorro', 'cuenta ahorro', 'cta de ahorro', 'cta ahorro', 'cta. ahorro', 'cuenta corriente', 'cta corriente', 'cta. cte',
+    'número de cuenta', 'numero de cuenta', 'banco pichincha', 'banco guayaquil', 'produbanco', 'banco del pacífico', 'banco del pacifico',
+    'banco bolivariano', 'bancolombia', 'davivienda', 'nequi', 'daviplata', 'clabe', 'cbu', 'cci',
   ],
   offer_words: ['precio', 'promoción', 'promocion', 'oferta', 'descuento', 'envío gratis', 'envio gratis'],
   cod_words: ['contra entrega', 'contraentrega', 'contra-entrega', 'pago contra', 'pagar al recibir', 'pago al recibir', 'pagas al recibir', 'paga al recibir', 'pago en casa'],
@@ -113,7 +118,9 @@ const looksLikeData = (text, words) => {
   const n = countWords(text, words);
   return n >= 2 || (n >= 1 && text.length >= 30 && /\d/.test(text));
 };
-const SIGNALS_VERSION = '2';
+/** Datos de una cuenta para transferir: nombre de banco o tipo de cuenta junto a un número de 6 cifras o más. */
+const looksLikeBankAccount = (text, words) => /\d{6,}/.test(text) && words.some((w) => new RegExp(`(^|[^a-záéíóúñ])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text));
+const SIGNALS_VERSION = '3';
 
 /**
  * Analiza una lista de mensajes de una conversación.
@@ -139,7 +146,7 @@ function analyzeMessages(messages, { pageId, customerId, rules, after }) {
     if (!isCustomer) {
       if (!sig.offer_at && (PRICE_RE.test(text) || anyWord(text, rules.offer_words))) sig.offer_at = at;
       const linkHit = urls.some((u) => rules.gateways.some((g) => u.includes(g))) || anyWord(text, rules.gateways.filter((g) => g.includes(' ')));
-      if (!sig.link_at && linkHit) sig.link_at = at;
+      if (!sig.link_at && (linkHit || looksLikeBankAccount(text, rules.bank_words))) sig.link_at = at;
     } else {
       const after = sig.link_at || sig.offer_at;
       const paidWords = anyWord(text, rules.capture_words);

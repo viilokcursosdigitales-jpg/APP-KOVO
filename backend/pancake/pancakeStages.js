@@ -10,11 +10,14 @@
  * Se cuentan dos cosas en el rango:
  *  - pasaron: conversaciones que llegaron a la etapa dentro del rango.
  *  - ahora:   etapa actual de cada conversación del rango (la más avanzada a la que llegó).
- * Además: números nuevos (primer mensaje en el rango) y pedidos del POS por forma de pago.
+ * Además: números nuevos (primer mensaje en el rango) y, por forma de pago, los pedidos del POS ligados a un chat
+ * de WhatsApp que empezó antes del pedido (misma regla que las tarjetas de arriba del tablero).
  */
 
 const { platformOf } = require('./pancakePlatform');
 const { rulesFor, sanitizeStageRules, DEFAULT_RULES } = require('./pancakeSignals');
+const { makeLinker } = require('../embudos/embudosService');
+const { isStageKey, stageConfigOf, isWholesale } = require('./pancakeStageConfig');
 
 // En orden de avance. Tramo común: inicio → interesado → oferta → datos. Luego dos ramas:
 // pago anticipado (link_pago → captura_pago) y contra entrega (confirmado_ce, del POS).
@@ -27,7 +30,6 @@ const STAGES = [
   { key: 'captura_pago', label: 'Envió comprobante', branch: 'anticipado' },
   { key: 'confirmado_ce', label: 'Confirmó contra entrega', branch: 'contra_entrega' },
 ];
-const STAGE_KEYS = new Set(STAGES.map((s) => s.key));
 const IDX = Object.fromEntries(STAGES.map((s, i) => [s.key, i]));
 
 const norm = (s) => String(s || '').trim().toUpperCase();
@@ -37,7 +39,7 @@ function sanitizeStageTags(input) {
   const out = {};
   if (!input || typeof input !== 'object') return out;
   for (const [k, v] of Object.entries(input)) {
-    if (!STAGE_KEYS.has(k) || !Array.isArray(v)) continue;
+    if (!isStageKey(k) || !Array.isArray(v)) continue;
     const tags = [...new Set(v.map((t) => String(t || '').trim()).filter((t) => t && t.length <= 80))].slice(0, 10);
     if (tags.length) out[k] = tags;
   }
@@ -125,22 +127,28 @@ async function loadOrderSignals(pool, orgId, sinceIso) {
  * @param {import('pg').Pool} pool
  * @param {number} orgId
  * @param {{ since: Date, until: Date }} range
+ * @param {{ segment?: 'todos' | 'mayorista' | 'detal' }} [opts]
  */
-async function buildStages(pool, orgId, range) {
-  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_autotag, stage_autotag_status, last_sync_at, last_conversations_sync_at, test_phones, default_country_code, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
+async function buildStages(pool, orgId, range, opts = {}) {
+  const segment = opts.segment === 'mayorista' || opts.segment === 'detal' ? opts.segment : 'todos';
+  const connQ = await pool.query('SELECT stage_tags, stage_rules, stage_config, stage_autotag, stage_autotag_status, last_sync_at, last_conversations_sync_at, test_phones, default_country_code, pos_shop_id FROM pancake_connections WHERE organization_id = $1', [orgId]);
   if (!connQ.rows[0]) {
-    return { connected: false, config: {}, tags: [], stages: STAGES.map((s) => ({ ...s, tags: [], source: 'auto', pasaron: 0, ahora: 0 })) };
+    return { connected: false, config: {}, tags: [], stages: [] };
   }
   const conn = connQ.rows[0];
   const config = sanitizeStageTags(conn.stage_tags || {});
+  const stageConfig = stageConfigOf(conn.stage_config);
+  const defs = stageConfig.stages;
   const hasPos = Boolean(conn.pos_shop_id);
+  const inSegment = (tags) => segment === 'todos' || isWholesale(tags, stageConfig.wholesale_tags) === (segment === 'mayorista');
 
-  // Etiqueta (normalizada) → índice de etapa
+  // Etiqueta (normalizada) → índice de etapa (en la lista del negocio)
   const tagStage = new Map();
-  STAGES.forEach((s, i) => {
+  defs.forEach((s, i) => {
     for (const t of config[s.key] || []) tagStage.set(norm(t), i);
   });
-  const byTag = STAGES.map((s) => Boolean((config[s.key] || []).length));
+  const byTag = defs.map((s) => Boolean((config[s.key] || []).length));
+  const at = Object.fromEntries(defs.map((s, i) => [s.key, i]));
 
   // Etiquetas existentes (para elegir en la configuración), solo de WhatsApp
   const tagsQ = await pool.query(
@@ -160,6 +168,40 @@ async function buildStages(pool, orgId, range) {
   // Pedidos del POS: dan «datos enviados» y «confirmó contra entrega» automáticos
   const orderSig = hasPos ? await loadOrderSignals(pool, orgId, range.since.toISOString()) : { orderAt: () => null, codAt: () => null };
 
+  // Pedidos del rango ligados a un chat de WhatsApp (sin los borrados en el POS)
+  const linkStart = new Date(range.since.getTime() - (range.until.getTime() - range.since.getTime()) - 30 * 86400000);
+  const linkQ = await pool.query(
+    `SELECT conversation_id, page_id, phone, alt_phones, first_at, tags
+       FROM pancake_conversations
+      WHERE organization_id = $1 AND first_at >= $2 AND first_at < $3`,
+    [orgId, linkStart, range.until],
+  );
+  const ordQ = await pool.query(
+    `SELECT phone, conversation_id, payment_type, total_price, created_at, confirmed_at, shipped_at, delivered_at, returned_at,
+            (guide_at IS NOT NULL OR shipped_at IS NOT NULL OR tracking_code IS NOT NULL OR status IN (9, 13)
+              OR EXISTS (SELECT 1 FROM jsonb_array_elements(status_history) h WHERE (h->>'status') IN ('9', '13'))) AS guia
+       FROM pancake_orders
+      WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3
+        AND (status IS NULL OR status <> 7) AND NOT test_excluded`,
+    [orgId, range.since, range.until],
+  );
+  const linker = makeLinker(linkQ.rows);
+  const waOrders = [];
+  let sinChat = 0;
+  const firstOrderByConv = new Map();
+  for (const o of ordQ.rows) {
+    const c = linker(o);
+    if (!c || platformOf(c.page_id) !== 'whatsapp') {
+      sinChat += 1;
+      continue;
+    }
+    if (!inSegment(c.tags)) continue;
+    waOrders.push(o);
+    const when = isoOf(o.created_at);
+    const prevAt = firstOrderByConv.get(c.conversation_id);
+    if (!prevAt || when < prevAt) firstOrderByConv.set(c.conversation_id, when);
+  }
+
   const convQ = await pool.query(
     `SELECT conversation_id, page_id, phone, first_at, tags, tag_history, stage_signals, signals_conv_updated, reset_at
        FROM pancake_conversations
@@ -168,8 +210,13 @@ async function buildStages(pool, orgId, range) {
   );
 
   const nuevos = new Set();
-  const passed = STAGES.map(() => new Set());
-  const now = STAGES.map(() => 0);
+  const nuevosConPedido = new Set();
+  const mayoristas = new Set();
+  const detal = new Set();
+  const passed = defs.map(() => new Set());
+  const now = defs.map(() => 0);
+  // Etapas que se muestran en esta vista
+  const shown = defs.map((s) => !s.hidden && (s.segment === 'todos' || s.segment === segment) && (stageConfig.use_cod || s.branch !== 'contra_entrega'));
   let sinEtapa = 0;
   let analizadas = 0;
   let pendientes = 0;
@@ -177,11 +224,17 @@ async function buildStages(pool, orgId, range) {
   for (const c of convQ.rows) {
     if (platformOf(c.page_id) !== 'whatsapp') continue;
     const isNew = inRange(c.first_at, range);
-    if (isNew) nuevos.add(c.phone || c.conversation_id);
+    const person = c.phone || c.conversation_id;
+    if (isNew) (isWholesale(c.tags, stageConfig.wholesale_tags) ? mayoristas : detal).add(person);
+    if (!inSegment(c.tags)) continue;
+    if (isNew) {
+      nuevos.add(person);
+      if (firstOrderByConv.has(c.conversation_id)) nuevosConPedido.add(person);
+    }
     const firstAt = isoOf(c.first_at);
 
     // Fecha en que la conversación llegó a cada etapa (null = no llegó)
-    const reached = STAGES.map(() => null);
+    const reached = defs.map(() => null);
 
     // 1) Etapas por etiqueta
     const current = (Array.isArray(c.tags) ? c.tags : []).map((t) => norm(t && t.text));
@@ -192,27 +245,35 @@ async function buildStages(pool, orgId, range) {
       if (resetIso && (!isoOf(h.at) || isoOf(h.at) <= resetIso)) continue; // etiquetas de antes de «Limpiar chat»
       const tag = norm(h.text);
       const i = tagStage.get(tag);
-      const at = isoOf(h.at);
-      if (i == null || !at) continue;
-      if (!reached[i] || at < reached[i]) reached[i] = at;
-      if (current.includes(tag) && (!lastTag || at > lastTag.at)) lastTag = { i, at };
+      const when = isoOf(h.at);
+      if (i == null || !when) continue;
+      if (!reached[i] || when < reached[i]) reached[i] = when;
+      if (current.includes(tag) && (!lastTag || when > lastTag.at)) lastTag = { i, at: when };
     }
     for (const tag of current) {
       const i = tagStage.get(tag);
       if (i != null && !reached[i]) reached[i] = firstAt; // etiqueta puesta sin historial
     }
 
-    // 2) Etapas automáticas (las que no tienen etiqueta)
+    // 2) Etapas automáticas (las base que no tienen etiqueta)
     if (c.signals_conv_updated) analizadas += 1;
     else if (isNew) pendientes += 1;
-    const auto = autoReached(c, { hasPos, codPos: orderSig.codAt(c), orderAt: orderSig.orderAt(c) });
-    STAGES.forEach((_, i) => {
-      if (!byTag[i]) reached[i] = auto[i];
+    const orderAt = minIso(orderSig.orderAt(c), firstOrderByConv.get(c.conversation_id));
+    const auto = autoReached(c, { hasPos, codPos: orderSig.codAt(c), orderAt });
+    STAGES.forEach((s, i) => {
+      if (!byTag[at[s.key]]) reached[at[s.key]] = auto[i];
     });
+    // Si llegó a una etapa propia posterior de la conversación, también pasó por las etapas base anteriores
+    let later = null;
+    for (let i = defs.length - 1; i >= 0; i -= 1) {
+      if (defs[i].branch !== 'comun') continue;
+      if (!defs[i].custom && firstAt && later) reached[i] = minIso(reached[i], later);
+      later = minIso(later, reached[i]);
+    }
 
     let touched = false;
-    reached.forEach((at, i) => {
-      if (at && inRange(at, range)) {
+    reached.forEach((when, i) => {
+      if (when && inRange(when, range)) {
         passed[i].add(c.conversation_id);
         touched = true;
       }
@@ -221,45 +282,55 @@ async function buildStages(pool, orgId, range) {
     if (!isNew && !touched) continue;
     // Etapa actual: la más avanzada a la que llegó; con etiquetas, la última etiqueta puesta si va más adelante
     let best = -1;
-    reached.forEach((at, i) => {
-      if (at) best = i;
+    reached.forEach((when, i) => {
+      if (when && shown[i]) best = i;
     });
-    if (lastTag && lastTag.i > best) best = lastTag.i;
+    if (lastTag && shown[lastTag.i] && lastTag.i > best) best = lastTag.i;
     if (best >= 0) now[best] += 1;
     else if (isNew) sinEtapa += 1;
   }
 
-  const ordQ = await pool.query(
-    `SELECT COALESCE(payment_type, 'sin_dato') AS tipo, count(*)::int AS n, COALESCE(sum(total_price), 0)::float AS total,
-            count(confirmed_at)::int AS confirmados, count(shipped_at)::int AS despachados,
-            count(*) FILTER (WHERE guide_at IS NOT NULL OR shipped_at IS NOT NULL OR tracking_code IS NOT NULL
-              OR status IN (9, 13)
-              OR EXISTS (SELECT 1 FROM jsonb_array_elements(status_history) h WHERE (h->>'status') IN ('9', '13')))::int AS guias,
-            count(delivered_at)::int AS entregados, count(returned_at)::int AS devueltos,
-            COALESCE(sum(total_price) FILTER (WHERE delivered_at IS NOT NULL), 0)::float AS total_entregado
-       FROM pancake_orders
-      WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3
-        AND (status IS NULL OR status NOT IN (6, 7)) AND NOT test_excluded
-      GROUP BY 1`,
-    [orgId, range.since, range.until],
-  );
-  // Posventa por forma de pago (pedidos del POS creados en el rango, sin cancelados)
+  // Posventa por forma de pago (pedidos ligados a WhatsApp creados en el rango, cancelados incluidos)
   const blank = () => ({ n: 0, total: 0, confirmados: 0, guias: 0, despachados: 0, entregados: 0, devueltos: 0, totalEntregado: 0 });
   const pedidos = { anticipado: blank(), contraEntrega: blank(), sinDato: blank() };
-  for (const r of ordQ.rows) {
-    const k = r.tipo === 'prepaid' ? 'anticipado' : r.tipo === 'cod' ? 'contraEntrega' : 'sinDato';
-    const p = pedidos[k];
-    p.n += r.n;
-    p.total += r.total;
-    p.confirmados += r.confirmados;
-    p.despachados += r.despachados;
-    p.guias += r.guias;
-    p.entregados += r.entregados;
-    p.devueltos += r.devueltos;
-    p.totalEntregado += r.total_entregado;
+  for (const o of waOrders) {
+    const p = pedidos[o.payment_type === 'prepaid' ? 'anticipado' : o.payment_type === 'cod' ? 'contraEntrega' : 'sinDato'];
+    const total = Number(o.total_price) || 0;
+    p.n += 1;
+    p.total += total;
+    if (o.confirmed_at) p.confirmados += 1;
+    if (o.shipped_at) p.despachados += 1;
+    if (o.guia) p.guias += 1;
+    if (o.returned_at) p.devueltos += 1;
+    if (o.delivered_at) {
+      p.entregados += 1;
+      p.totalEntregado += total;
+    }
   }
 
-  const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
+  // Pasos entre etapas seguidas de la conversación y del pago: de quienes llegaron a una, cuántos a la siguiente
+  const pairs = [];
+  for (const branch of ['comun', 'anticipado']) {
+    const list = defs.map((s, i) => ({ s, i })).filter(({ s, i }) => s.branch === branch && shown[i]);
+    for (let k = 1; k < list.length; k += 1) {
+      const a = list[k - 1];
+      const b = list[k];
+      pairs.push({
+        from: a.s.key,
+        to: b.s.key,
+        branch,
+        fromLabel: a.s.key === 'inicio' ? 'Nuevos' : a.s.label,
+        toLabel: b.s.label,
+        num: [...passed[b.i]].filter((id) => passed[a.i].has(id)).length,
+        den: passed[a.i].size,
+        goal: b.s.goal,
+      });
+    }
+  }
+  const datosConPedido = [...passed[at.datos]].filter((id) => firstOrderByConv.has(id)).length;
+
+  const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : s.custom ? 'sin_etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
+  const full = (s, i) => ({ ...s, tags: config[s.key] || [], source: sourceOf(s, i), pasaron: passed[i].size, ahora: now[i] });
   return {
     connected: true,
     configured: true,
@@ -272,11 +343,20 @@ async function buildStages(pool, orgId, range) {
     testPhones: Array.isArray(conn.test_phones) ? conn.test_phones : [],
     countryCode: conn.default_country_code || '57',
     tags,
+    segment,
+    segmentos: { mayorista: mayoristas.size, detal: detal.size },
+    wholesaleTags: stageConfig.wholesale_tags,
+    useCod: stageConfig.use_cod,
     nuevos: nuevos.size,
     sinEtapa,
     analisis: { analizadas, pendientes },
-    stages: STAGES.map((s, i) => ({ ...s, tags: config[s.key] || [], source: sourceOf(s, i), pasaron: passed[i].size, ahora: now[i] })),
+    stages: defs.map(full).filter((_, i) => shown[i]),
+    allStages: defs.map(full),
+    pairs,
     pedidos,
+    pedidosSinChat: sinChat,
+    datosConPedido,
+    nuevosConPedido: nuevosConPedido.size,
   };
 }
 

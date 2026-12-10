@@ -111,8 +111,8 @@ async function resetTestPhone(pool, conn, mainToken, rawPhone) {
 
   const ordQ = await pool.query(
     `UPDATE pancake_orders SET test_excluded = true
-      WHERE organization_id = $1 AND phone = $2 AND created_at <= $3 AND NOT test_excluded`,
-    [orgId, phone, now],
+      WHERE organization_id = $1 AND (phone = $2 OR conversation_id = ANY($4::text[])) AND created_at <= $3 AND NOT test_excluded`,
+    [orgId, phone, now, convQ.rows.map((c) => c.conversation_id)],
   );
 
   // Guarda la fecha de limpieza en la lista (y añade el número si no estaba)
