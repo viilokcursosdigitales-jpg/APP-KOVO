@@ -52,13 +52,20 @@ async function crmRequest({ workspaceId, apiKey }, path, { params, body } = {}) 
   return json.data;
 }
 
+// Estados propios del CRM, que la API entrega en vietnamita: «Convertido», «Sin potencial» y «Fusionado» no son etapas
+// del embudo (no se ofrecen ni se tocan) y «Mới» es «Nuevo».
+const HIDDEN_STATUSES = new Set(['Đã chuyển đổi', 'Không tiềm năng', 'Đã gộp'].map((s) => s.normalize('NFC')));
+const NEW_STATUS = 'Mới'.normalize('NFC');
+
 /** Estados de la tabla de prospectos, en el orden del tablero. */
 async function fetchLeadStatuses(auth) {
   const data = await crmRequest(auth, '/module_statuses', { params: { table_id: 'lead' } });
   const list = Array.isArray(data) ? data : (data && data.lead) || [];
   return list
     .filter((s) => s && s.id != null)
-    .map((s) => ({ id: String(s.id), name: String(s.value || s.name || s.id), color: s.color || null, position: Number(s.position) || 0 }))
+    .map((s) => ({ id: String(s.id), name: String(s.value || s.name || s.id).normalize('NFC'), color: s.color || null, position: Number(s.position) || 0 }))
+    .filter((s) => !HIDDEN_STATUSES.has(s.name))
+    .map((s) => (s.name === NEW_STATUS ? { ...s, name: 'Nuevo' } : s))
     .sort((a, b) => a.position - b.position);
 }
 
