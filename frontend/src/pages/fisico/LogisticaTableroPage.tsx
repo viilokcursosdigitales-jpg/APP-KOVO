@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { DateRangePicker } from '../../components/DateRangePicker';
+import '../../design-system/hoverCard.css';
 import { PageHeader } from '../../design-system/PageHeader';
 import { ds } from '../../design-system/ds';
 import { IconCalculadora, IconPencil } from '../../design-system/icons';
@@ -59,7 +60,7 @@ function PlatformCard({
   actions: ReactNode;
 }) {
   return (
-    <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <section className="kv-hover-card" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         {icon}
         <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: ds.textPrimary, flex: 1 }}>{title}</h2>
@@ -98,7 +99,6 @@ export default function LogisticaTableroPage() {
     <div>
       <PageHeader
         title="Tablero de logística"
-        subtitle="Tus envíos por plataforma: lo que llega de la conexión y lo que anotas a mano."
         right={
           <DateRangePicker
             value={range}
@@ -129,7 +129,7 @@ export default function LogisticaTableroPage() {
                 </>
               }
               actions={
-                <LinkButton to="/reporte-2-dropi" primary>
+                <LinkButton to={`/reporte-2-dropi?desde=${range.from}&hasta=${range.to}`} primary>
                   Ver reporte
                 </LinkButton>
               }

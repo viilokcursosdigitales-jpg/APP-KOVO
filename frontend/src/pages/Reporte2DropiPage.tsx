@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   IconCurrencyDollar,
   IconPackage,
@@ -20,6 +20,8 @@ import {
   type DropiRow,
 } from '../utils/dropiExcel';
 import { getOrgLocale } from '../utils/orgCurrency';
+import { apiFetch } from '../auth/api';
+import DropiDashboard from './fisico/DropiDashboard';
 
 type ProductRow = {
   producto: string;
@@ -65,7 +67,24 @@ function aggregateByProduct(rows: DropiRow[]): ProductRow[] {
     .sort((a, b) => b.venta - a.venta || a.producto.localeCompare(b.producto, 'es'));
 }
 
+/** Con Dropi conectado se ve el dashboard de una vez; sin conexión, el reporte a partir del Excel. */
 export default function Reporte2DropiPage() {
+  const [connected, setConnected] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void apiFetch('/api/dropi/connection')
+      .then((r) => r.json())
+      .then((j: { connected?: boolean }) => alive && setConnected(Boolean(j.connected)))
+      .catch(() => alive && setConnected(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (connected === null) return <p style={{ color: ds.textSecondary, fontSize: 14 }}>Cargando reporte…</p>;
+  return connected ? <DropiDashboard /> : <Reporte2DropiExcel />;
+}
+
+function Reporte2DropiExcel() {
   const [rawRows, setRawRows] = useState<DropiRow[]>([]);
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState<string | null>(null);

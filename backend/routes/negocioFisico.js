@@ -288,6 +288,51 @@ module.exports = function createNegocioFisicoRouter({ pool, verifyToken, scopeTo
     }
   });
 
+  /* ---------- Dashboard de Dropi: un registro por pedido, con el mismo criterio que el resumen ---------- */
+
+  router.get('/logistica/dropi', async (req, res) => {
+    try {
+      const orgId = req.organizationId;
+      const since = String(req.query.since || '');
+      const until = String(req.query.until || '');
+      if (!YMD.test(since) || !YMD.test(until) || since > until) return res.status(400).json({ error: 'Rango de fechas no válido' });
+      const conn = await pool.query('SELECT status, last_error, last_sync_at FROM dropi_connections WHERE organization_id=$1', [orgId]);
+      if (!conn.rows[0]) return res.json({ connected: false, orders: [] });
+      const q = await pool.query(
+        `SELECT status, total, city, carrier, items, to_char(order_created_at, 'YYYY-MM-DD') AS day FROM dropi_orders
+          WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
+        [orgId, since, until],
+      );
+      const costs = await loadCosts(orgId);
+      const orders = q.rows.map((o) => {
+        const f = dropiFlags(o.status);
+        const items = Array.isArray(o.items) ? o.items : [];
+        let cost = 0;
+        let missing = false;
+        for (const it of items) {
+          const c = costs.get(productKey(it));
+          if (!c || c.unit_cost == null || c.avg_freight == null) missing = true;
+          if (f.del && c && c.unit_cost != null) cost += c.unit_cost * (num(it.qty) || 1);
+        }
+        const freight = (f.del || f.ret) && items.length ? Math.max(0, ...items.map((it) => (costs.get(productKey(it)) || {}).avg_freight || 0)) : 0;
+        return {
+          day: o.day,
+          group: f.canc ? 'cancelado' : f.del ? 'entregado' : f.ret ? 'devolucion' : f.ship ? 'transito' : 'pendiente',
+          total: num(o.total),
+          city: o.city || '',
+          carrier: o.carrier || '',
+          products: [...new Set(items.map((it) => String(it.name || '').trim()).filter(Boolean))],
+          cost: cost + freight,
+          missing,
+        };
+      });
+      res.json({ connected: true, ...conn.rows[0], orders });
+    } catch (e) {
+      console.error('[fisico] logistica dropi', e.message);
+      res.status(500).json({ error: 'No se pudieron leer los pedidos de Dropi' });
+    }
+  });
+
   /* ---------- Resumen para el tablero de Logística y el Panel CEO ---------- */
 
   router.get('/logistica/resumen', async (req, res) => {

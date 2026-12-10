@@ -1,0 +1,325 @@
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { apiFetch, clearApiGetCache } from '../../auth/api';
+import { ComparePicker } from '../../components/ComparePicker';
+import { DateRangePicker } from '../../components/DateRangePicker';
+import { FilterMenu, type FilterDef } from '../../components/FilterMenu';
+import { ds } from '../../design-system/ds';
+import '../../design-system/hoverCard.css';
+import { card, useFmt } from '../../fisico/format';
+import { Notice } from '../../fisico/ui';
+import { addDays, compareRange, dateKey, parseKey, presetValue, type CompareMode, type DateRangeValue } from '../../utils/dateRange';
+
+type Group = 'entregado' | 'transito' | 'pendiente' | 'devolucion' | 'cancelado';
+type Order = { day: string; group: Group; total: number; city: string; carrier: string; products: string[]; cost: number; missing: boolean };
+type Data = { connected: boolean; last_sync_at?: string | null; last_error?: string | null; orders: Order[] };
+
+const GROUPS: Array<{ id: Group; label: string; color: string }> = [
+  { id: 'entregado', label: 'Entregados', color: '#16a34a' },
+  { id: 'transito', label: 'En tránsito', color: '#1d5bd8' },
+  { id: 'pendiente', label: 'Pendientes', color: '#d97706' },
+  { id: 'devolucion', label: 'Devoluciones', color: '#dc2626' },
+  { id: 'cancelado', label: 'Cancelados', color: '#94a3b8' },
+];
+
+function summarize(orders: Order[]) {
+  const count: Record<Group, number> = { entregado: 0, transito: 0, pendiente: 0, devolucion: 0, cancelado: 0 };
+  let ventas = 0;
+  let costos = 0;
+  let missing = false;
+  for (const o of orders) {
+    count[o.group] += 1;
+    if (o.group === 'entregado') ventas += o.total;
+    costos += o.cost;
+    if (o.missing) missing = true;
+  }
+  const cerrados = count.entregado + count.devolucion;
+  return {
+    pedidos: orders.length,
+    count,
+    ventas,
+    tasa: cerrados ? (count.entregado / cerrados) * 100 : null,
+    utilidad: missing ? null : ventas - costos,
+  };
+}
+
+type Row = { name: string; pedidos: number; entregados: number; devoluciones: number; ventas: number };
+
+function breakdown(orders: Order[], keys: (o: Order) => string[]): Row[] {
+  const map = new Map<string, Row>();
+  for (const o of orders) {
+    for (const name of keys(o)) {
+      const r = map.get(name) || { name, pedidos: 0, entregados: 0, devoluciones: 0, ventas: 0 };
+      r.pedidos += 1;
+      if (o.group === 'entregado') {
+        r.entregados += 1;
+        r.ventas += o.total;
+      }
+      if (o.group === 'devolucion') r.devoluciones += 1;
+      map.set(name, r);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.pedidos - a.pedidos || a.name.localeCompare(b.name, 'es'));
+}
+
+const productsOf = (o: Order) => (o.products.length ? o.products : ['Sin producto']);
+const carrierOf = (o: Order) => [o.carrier || 'Sin transportadora'];
+const cityOf = (o: Order) => [o.city || 'Sin ciudad'];
+
+const options = (rows: Row[]) => rows.map((r) => ({ value: r.name, label: `${r.name} (${r.pedidos})` }));
+
+/** % frente al período comparado; «inverse» = subir es malo. */
+function Delta({ cur, prev, inverse }: { cur: number | null; prev: number | null | undefined; inverse?: boolean }) {
+  if (prev === undefined) return null;
+  if (cur === null || !prev) return <span style={{ fontSize: 11.5, color: ds.textMuted }}>sin dato anterior</span>;
+  const d = ((cur - prev) / Math.abs(prev)) * 100;
+  const good = d === 0 ? null : d > 0 !== Boolean(inverse);
+  return (
+    <span style={{ fontSize: 12, fontWeight: 700, color: good === null ? ds.textMuted : good ? ds.successText : ds.dangerText }}>
+      {d > 0 ? '▲' : d < 0 ? '▼' : '='} {Math.abs(d).toFixed(0)} %
+    </span>
+  );
+}
+
+function Stat({ label, value, extra, delta }: { label: string; value: ReactNode; extra?: ReactNode; delta: ReactNode }) {
+  return (
+    <div className="kv-hover-card" style={{ ...card, padding: '14px 16px' }}>
+      <div style={{ fontSize: 12, color: ds.textSecondary }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 800, color: ds.textPrimary, margin: '6px 0 2px' }}>{value}</div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', minHeight: 18 }}>
+        {delta}
+        {extra ? <span style={{ fontSize: 11.5, color: ds.textMuted }}>{extra}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+const title: CSSProperties = { margin: '0 0 12px', fontSize: 14, fontWeight: 700, color: ds.textPrimary };
+
+/** Pedidos por día (o por semana si el rango es largo). */
+function Daily({ orders, from, to, fmtN }: { orders: Order[]; from: string; to: string; fmtN: (n: number) => string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const bars = useMemo(() => {
+    const days: string[] = [];
+    for (let d = parseKey(from); dateKey(d) <= to && days.length < 800; d = addDays(d, 1)) days.push(dateKey(d));
+    const size = days.length > 45 ? 7 : 1;
+    const out: Array<{ from: string; to: string; total: number; entregados: number }> = [];
+    const at = new Map<string, number>();
+    days.forEach((day, i) => {
+      if (i % size === 0) out.push({ from: day, to: day, total: 0, entregados: 0 });
+      out[out.length - 1].to = day;
+      at.set(day, out.length - 1);
+    });
+    for (const o of orders) {
+      const b = out[at.get(o.day) ?? -1];
+      if (!b) continue;
+      b.total += 1;
+      if (o.group === 'entregado') b.entregados += 1;
+    }
+    return out;
+  }, [orders, from, to]);
+  const max = Math.max(1, ...bars.map((b) => b.total));
+  const short = (k: string) => `${k.slice(8)}/${k.slice(5, 7)}`;
+  const label = (b: (typeof bars)[number]) => (b.from === b.to ? short(b.from) : `${short(b.from)} – ${short(b.to)}`);
+  const active = hover === null ? null : bars[hover];
+  return (
+    <section style={card}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>
+        <h2 style={title}>{bars.length && bars[0].from !== bars[0].to ? 'Pedidos por semana' : 'Pedidos por día'}</h2>
+        <span style={{ fontSize: 12, color: ds.textSecondary }}>
+          {active ? `${label(active)}: ${fmtN(active.total)} pedidos · ${fmtN(active.entregados)} entregados` : `Máximo: ${fmtN(max)}`}
+        </span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 160, borderBottom: `1px solid ${ds.borderCard}` }} onMouseLeave={() => setHover(null)}>
+        {bars.map((b, i) => (
+          <div key={b.from} onMouseEnter={() => setHover(i)} title={`${label(b)}: ${b.total}`} style={{ flex: 1, height: '100%', display: 'flex', alignItems: 'flex-end', minWidth: 0 }}>
+            <div
+              style={{ width: '100%', height: `${(b.total / max) * 100}%`, background: ds.brand, opacity: hover === null || hover === i ? 1 : 0.45, borderRadius: '4px 4px 0 0' }}
+            />
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: ds.textMuted, marginTop: 6 }}>
+        <span>{short(from)}</span>
+        <span>{short(to)}</span>
+      </div>
+    </section>
+  );
+}
+
+function Table({ heading, first, rows, fmt }: { heading: string; first: string; rows: Row[]; fmt: ReturnType<typeof useFmt> }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, 8);
+  const th: CSSProperties = { textAlign: 'right', fontSize: 11, fontWeight: 600, color: ds.textMuted, padding: '0 8px 8px', whiteSpace: 'nowrap' };
+  const td: CSSProperties = { textAlign: 'right', fontSize: 13, color: ds.textPrimary, padding: '8px', borderTop: `1px solid ${ds.borderCard}`, whiteSpace: 'nowrap' };
+  return (
+    <section style={{ ...card, minWidth: 0 }}>
+      <h2 style={title}>{heading}</h2>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>
+              <th style={{ ...th, textAlign: 'left' }}>{first}</th>
+              <th style={th}>Pedidos</th>
+              <th style={th}>Entregados</th>
+              <th style={th}>Devoluciones</th>
+              <th style={th}>Tasa de entrega</th>
+              <th style={th}>Ventas entregadas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => {
+              const cerrados = r.entregados + r.devoluciones;
+              return (
+                <tr key={r.name}>
+                  <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', minWidth: 160 }}>{r.name}</td>
+                  <td style={td}>{fmt.n(r.pedidos)}</td>
+                  <td style={td}>{fmt.n(r.entregados)}</td>
+                  <td style={td}>{fmt.n(r.devoluciones)}</td>
+                  <td style={td}>{cerrados ? fmt.pct((r.entregados / cerrados) * 100, 0) : '—'}</td>
+                  <td style={td}>{fmt.money(r.ventas)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 8 ? (
+        <button type="button" onClick={() => setAll((v) => !v)} style={{ border: 'none', background: 'transparent', color: ds.brand, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '10px 8px 0' }}>
+          {all ? 'Ver menos' : `Ver los ${rows.length}`}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+const isDay = (v: string | null): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
+
+export default function DropiDashboard() {
+  const [params] = useSearchParams();
+  const [range, setRange] = useState<DateRangeValue>(() => {
+    const from = params.get('desde');
+    const to = params.get('hasta');
+    return isDay(from) && isDay(to) && from <= to ? { from, to, label: null } : presetValue('Últimos 30 días');
+  });
+  const [compare, setCompare] = useState<CompareMode>('previous');
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<{ key: string; data?: Data; error?: string } | null>(null);
+  const fmt = useFmt();
+
+  const before = compareRange(range, compare);
+  // Una sola consulta trae el período y el comparado
+  const since = before && before.from < range.from ? before.from : range.from;
+  const key = `${since}|${range.to}`;
+  useEffect(() => {
+    let alive = true;
+    clearApiGetCache('/api/fisico/logistica/dropi');
+    void (async () => {
+      try {
+        const r = await apiFetch(`/api/fisico/logistica/dropi?since=${since}&until=${range.to}`);
+        const j = (await r.json().catch(() => ({}))) as Data & { error?: string };
+        if (!r.ok) throw new Error(j.error || 'No se pudo leer Dropi');
+        if (alive) setResult({ key, data: j });
+      } catch (e) {
+        if (alive) setResult({ key, error: (e as Error).message });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [since, range.to, key]);
+
+  const data = result?.key === key ? result.data : undefined;
+  const error = result?.key === key ? result.error : undefined;
+
+  const match = (o: Order) =>
+    (!filters.estado || o.group === filters.estado) &&
+    (!filters.producto || productsOf(o).includes(filters.producto)) &&
+    (!filters.transportadora || carrierOf(o)[0] === filters.transportadora) &&
+    (!filters.ciudad || cityOf(o)[0] === filters.ciudad);
+  const within = (o: Order, r: { from: string; to: string }) => o.day >= r.from && o.day <= r.to;
+
+  const inRange = (data?.orders || []).filter((o) => within(o, range));
+  const orders = inRange.filter(match);
+  const now = summarize(orders);
+  const prev = data && before ? summarize(data.orders.filter((o) => within(o, before) && match(o))) : undefined;
+
+  const filterDefs: FilterDef[] = [
+    { id: 'estado', label: 'Estado', options: GROUPS.map((g) => ({ value: g.id, label: g.label })) },
+    { id: 'producto', label: 'Producto', options: options(breakdown(inRange, productsOf)) },
+    { id: 'transportadora', label: 'Transportadora', options: options(breakdown(inRange, carrierOf)) },
+    { id: 'ciudad', label: 'Ciudad', options: options(breakdown(inRange, cityOf)) },
+  ];
+  const share = (n: number) => (now.pedidos ? `${fmt.pct((n / now.pedidos) * 100, 0)} de los pedidos` : undefined);
+
+  return (
+    <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
+        <Link
+          to="/logistica/tablero"
+          aria-label="Volver al tablero de logística"
+          style={{ ...card, padding: '7px 12px', borderRadius: 8, textDecoration: 'none', color: ds.textPrimary }}
+        >
+          ←
+        </Link>
+        <DateRangePicker value={range} onChange={setRange} align="left" />
+        <ComparePicker range={range} value={compare} onChange={setCompare} />
+        <div style={{ marginLeft: 'auto' }}>
+          <FilterMenu filters={filterDefs} value={filters} onChange={setFilters} />
+        </div>
+      </div>
+
+      {error ? <Notice tone="bad">{error}</Notice> : null}
+      {data?.last_error ? <Notice tone="bad">Dropi: {data.last_error}</Notice> : null}
+      {!data && !error ? <p style={{ color: ds.textSecondary, fontSize: 14 }}>Cargando pedidos…</p> : null}
+
+      {data ? (
+        <>
+          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+            <Stat label="Pedidos" value={fmt.n(now.pedidos)} delta={<Delta cur={now.pedidos} prev={prev?.pedidos} />} />
+            <Stat label="Entregados" value={fmt.n(now.count.entregado)} delta={<Delta cur={now.count.entregado} prev={prev?.count.entregado} />} />
+            <Stat label="Tasa de entrega" value={now.tasa === null ? '—' : fmt.pct(now.tasa, 0)} delta={<Delta cur={now.tasa} prev={prev ? prev.tasa : undefined} />} />
+            <Stat label="Devoluciones" value={fmt.n(now.count.devolucion)} delta={<Delta cur={now.count.devolucion} prev={prev?.count.devolucion} inverse />} />
+            <Stat label="En tránsito" value={fmt.n(now.count.transito)} delta={<Delta cur={now.count.transito} prev={prev?.count.transito} />} />
+            <Stat label="Cancelados" value={fmt.n(now.count.cancelado)} delta={<Delta cur={now.count.cancelado} prev={prev?.count.cancelado} inverse />} />
+            <Stat label="Ventas entregadas" value={fmt.money(now.ventas)} delta={<Delta cur={now.ventas} prev={prev?.ventas} />} />
+            <Stat
+              label="Utilidad estimada"
+              value={now.utilidad === null ? '—' : fmt.money(now.utilidad)}
+              delta={now.utilidad === null ? null : <Delta cur={now.utilidad} prev={prev ? prev.utilidad : undefined} />}
+              extra={now.utilidad === null ? <Link to="/logistica/complementario">Faltan costos de productos</Link> : 'sin publicidad'}
+            />
+          </div>
+
+          {now.pedidos === 0 ? (
+            <Notice tone="info">No hay pedidos de Dropi con estos filtros.</Notice>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+                <Daily orders={orders} from={range.from} to={range.to} fmtN={fmt.n} />
+                <section style={card}>
+                  <h2 style={title}>Estado de los pedidos</h2>
+                  {GROUPS.map((g) => (
+                    <div key={g.id} title={share(now.count[g.id])} style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr) 52px 44px', gap: 10, alignItems: 'center', padding: '6px 0' }}>
+                      <span style={{ fontSize: 12.5, color: ds.textPrimary }}>{g.label}</span>
+                      <span style={{ height: 14, background: ds.bgSubtle, borderRadius: 4 }}>
+                        <span style={{ display: 'block', height: '100%', width: `${(now.count[g.id] / now.pedidos) * 100}%`, background: g.color, borderRadius: '0 4px 4px 0' }} />
+                      </span>
+                      <span style={{ textAlign: 'right', fontSize: 13, fontWeight: 700, color: ds.textPrimary }}>{fmt.n(now.count[g.id])}</span>
+                      <span style={{ textAlign: 'right', fontSize: 11.5, color: ds.textMuted }}>{fmt.pct((now.count[g.id] / now.pedidos) * 100, 0)}</span>
+                    </div>
+                  ))}
+                </section>
+              </div>
+              <Table heading="Por producto" first="Producto" rows={breakdown(orders, productsOf)} fmt={fmt} />
+              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(520px, 1fr))' }}>
+                <Table heading="Por transportadora" first="Transportadora" rows={breakdown(orders, carrierOf)} fmt={fmt} />
+                <Table heading="Por ciudad" first="Ciudad" rows={breakdown(orders, cityOf)} fmt={fmt} />
+              </div>
+            </>
+          )}
+        </>
+      ) : null}
+    </div>
+  );
+}
