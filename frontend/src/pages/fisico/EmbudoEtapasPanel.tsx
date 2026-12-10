@@ -860,6 +860,9 @@ const PAY_COLORS = { anticipado: '#1d5bd8', contraEntrega: '#d97706', sinDato: '
 const box: CSSProperties = { border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: '12px 14px', minWidth: 0 };
 const boxTitle: CSSProperties = { fontSize: 13, fontWeight: 700, color: ds.textPrimary, marginBottom: 10 };
 
+/** Columnas de la tabla de etapas: etapa, barra, [Ahora], cantidad, % entre etapas y % del total. */
+const stageColumns = (withNow: boolean) => `170px minmax(40px,1fr)${withNow ? ' 48px' : ''} 56px 62px 62px`;
+
 function FunnelRow({
   label,
   hint,
@@ -871,7 +874,10 @@ function FunnelRow({
   strong,
   baseLabel = 'de los nuevos',
   now,
+  step,
 }: {
+  /** Tabla de etapas: cantidad de la etapa anterior; null deja los porcentajes en blanco. */
+  step?: number | null;
   /** Columna «Ahora» (embudo contado sobre el CRM): null deja el hueco. */
   now?: number | null;
   label: string;
@@ -888,8 +894,8 @@ function FunnelRow({
   return (
     <div
       className="kv-cycle-row"
-      title={`${label}: ${fmt.n(value)}${base > 0 ? ` · ${fmt.pct(pctOf(value, base), 0)} ${baseLabel}` : ''}`}
-      style={{ display: 'grid', gridTemplateColumns: now === undefined ? '170px minmax(0,1fr) 48px 42px' : '170px minmax(0,1fr) 52px 48px 42px', alignItems: 'center', gap: 10, padding: '4px 6px', borderRadius: 6 }}
+      title={`${label}: ${fmt.n(value)}${step ? ` · ${fmt.pct(pctOf(value, step), 0)} de la etapa anterior` : ''}${base > 0 && step !== null ? ` · ${fmt.pct(pctOf(value, base), 0)} ${baseLabel}` : ''}`}
+      style={{ display: 'grid', gridTemplateColumns: step !== undefined ? stageColumns(now !== undefined) : now === undefined ? '170px minmax(0,1fr) 48px 42px' : '170px minmax(0,1fr) 52px 48px 42px', alignItems: 'center', gap: 10, padding: '4px 6px', borderRadius: 6 }}
     >
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 12.5, fontWeight: strong ? 700 : 600, color: ds.textPrimary, lineHeight: 1.25 }}>{label}</div>
@@ -900,7 +906,14 @@ function FunnelRow({
       </div>
       {now === undefined ? null : <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 800, color: ds.brand }}>{now === null ? '' : fmt.n(now)}</div>}
       <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 700, color: ds.textPrimary }}>{fmt.n(value)}</div>
-      <div style={{ textAlign: 'right', fontSize: 11.5, color: ds.textMuted }}>{base > 0 ? fmt.pct(pctOf(value, base), 0) : '—'}</div>
+      {step === undefined ? (
+        <div style={{ textAlign: 'right', fontSize: 11.5, color: ds.textMuted }}>{base > 0 ? fmt.pct(pctOf(value, base), 0) : '—'}</div>
+      ) : (
+        <>
+          <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 700, color: ds.textPrimary }}>{step === null ? '' : step > 0 ? fmt.pct(pctOf(value, step), 0) : '—'}</div>
+          <div style={{ textAlign: 'right', fontSize: 12, color: ds.textMuted }}>{step === null ? '' : base > 0 ? fmt.pct(pctOf(value, base), 0) : '—'}</div>
+        </>
+      )}
     </div>
   );
 }
@@ -1174,8 +1187,9 @@ export function EmbudoEtapasPanel({
   const pago = st.filter((s) => s.branch === 'anticipado');
   const useCod = data.useCod !== false;
   const pairs = data.pairs || [];
-  const maxComun = Math.max(nuevos, ...comun.map((s) => s.pasaron), 1);
-  const antMax = Math.max(...pago.map((s) => s.pasaron), ant.n, 1);
+  const tabla = [...comun, ...pago];
+  const maxComun = Math.max(nuevos, ...tabla.map((s) => s.pasaron), 1);
+  const antMax = Math.max(ant.n, 1);
   const pagoBase = pago[0]?.pasaron || 0;
   const ceMax = Math.max(ce.n, 1);
   const cobrado = n0(ant.totalEntregado) + n0(ce.totalEntregado);
@@ -1220,18 +1234,17 @@ export function EmbudoEtapasPanel({
       ) : null}
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch' }}>
-        {/* Tramo común */}
-        <div style={{ ...box, flex: '1.4 1 420px' }}>
-          {branchTitle('Conversación', ds.brand, data.crmBoard ? 'Ahora: todo el tablero · Pasaron: creados en el rango' : 'personas · % de los nuevos')}
-          {data.crmBoard ? (
-            <div style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr) 52px 48px 42px', gap: 10, padding: '0 6px', fontSize: 10.5, color: ds.textMuted, textAlign: 'right' }}>
-              <span />
-              <span />
-              <span style={{ color: ds.brand, fontWeight: 700 }}>Ahora</span>
-              <span>Pasaron</span>
-              <span>%</span>
-            </div>
-          ) : null}
+        {/* Etapas: una tabla con todo el recorrido */}
+        <div style={{ ...box, flex: '1.6 1 520px', overflowX: 'auto' }}>
+          {branchTitle('Conversación', ds.brand, data.crmBoard ? 'Ahora: todo el tablero · Pasaron: creados en el rango' : 'personas del rango')}
+          <div style={{ display: 'grid', gridTemplateColumns: stageColumns(Boolean(data.crmBoard)), alignItems: 'end', gap: 10, padding: '0 6px', fontSize: 10.5, color: ds.textMuted, textAlign: 'right', lineHeight: 1.2 }}>
+            <span />
+            <span />
+            {data.crmBoard ? <span style={{ color: ds.brand, fontWeight: 700 }}>Ahora</span> : null}
+            <span>Pasaron</span>
+            <span style={{ color: ds.textPrimary, fontWeight: 700 }}>% entre etapas</span>
+            <span>% del total</span>
+          </div>
           <FunnelRow
             label={data.crmBoard ? 'Prospectos nuevos' : 'Números nuevos'}
             hint={data.crmBoard ? 'Creados en el rango' : 'Primer mensaje en el rango'}
@@ -1241,10 +1254,22 @@ export function EmbudoEtapasPanel({
             color={ds.brand}
             fmt={fmt}
             strong
+            step={null}
             now={data.crmBoard ? null : undefined}
           />
-          {comun.map((s) => (
-            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={nuevos} max={maxComun} color={ds.brand} fmt={fmt} now={data.crmBoard ? s.ahora : undefined} />
+          {tabla.map((s, i) => (
+            <FunnelRow
+              key={s.key}
+              label={s.label}
+              hint={sourceHint(s)}
+              value={s.pasaron}
+              base={nuevos}
+              max={maxComun}
+              color={ds.brand}
+              fmt={fmt}
+              step={s.key === 'inicio' ? null : i > 0 ? tabla[i - 1].pasaron : nuevos}
+              now={data.crmBoard ? s.ahora : undefined}
+            />
           ))}
         </div>
 
@@ -1273,15 +1298,12 @@ export function EmbudoEtapasPanel({
       {/* Dos ramas */}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch', marginTop: 12 }}>
         <div style={{ ...box, flex: '1 1 340px' }}>
-          {branchTitle('Transferencia / pago anticipado', PAY_COLORS.anticipado, '% del primer paso')}
-          {pago.map((s) => (
-            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="del primer paso" now={data.crmBoard ? s.ahora : undefined} />
-          ))}
-          <FunnelRow label="Pedidos pagados" hint={`POS · ${fmt.money(ant.total)}`} value={ant.n} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" strong now={data.crmBoard ? null : undefined} />
-          <FunnelRow label="Guía generada" hint="POS: impreso, esperando recogida o con guía" value={n0(ant.guias)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" now={data.crmBoard ? null : undefined} />
-          <FunnelRow label="En reparto" hint="POS: enviado a la transportadora" value={n0(ant.despachados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" now={data.crmBoard ? null : undefined} />
-          <FunnelRow label="Entregado" hint={`POS · ${fmt.money(n0(ant.totalEntregado))}`} value={n0(ant.entregados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" strong now={data.crmBoard ? null : undefined} />
-          <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ant.devueltos)} base={ant.n} max={antMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" now={data.crmBoard ? null : undefined} />
+          {branchTitle('Transferencia / pago anticipado', PAY_COLORS.anticipado, '% de los pedidos')}
+          <FunnelRow label="Pedidos pagados" hint={`POS · ${fmt.money(ant.total)}`} value={ant.n} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" strong />
+          <FunnelRow label="Guía generada" hint="POS: impreso, esperando recogida o con guía" value={n0(ant.guias)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="En reparto" hint="POS: enviado a la transportadora" value={n0(ant.despachados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="Entregado" hint={`POS · ${fmt.money(n0(ant.totalEntregado))}`} value={n0(ant.entregados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" strong />
+          <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ant.devueltos)} base={ant.n} max={antMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" />
         </div>
         {useCod ? (
         <div style={{ ...box, flex: '1 1 340px' }}>
