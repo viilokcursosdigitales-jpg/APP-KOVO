@@ -1035,6 +1035,8 @@ export function EmbudoEtapasPanel({
   const [segment, setSegment] = useState<Segment>('todos');
   const [tagFilter, setTagFilter] = useState('');
   const [channel, setChannel] = useState('');
+  // Embudo del CRM: '' = todo el tablero, 'rango' = solo los creados en las fechas elegidas
+  const [period, setPeriod] = useState('');
   // Colores de las etiquetas en Pancake
   const [tagColors, setTagColors] = useState<Record<string, string | null>>({});
   const connected = Boolean(data?.connected);
@@ -1062,7 +1064,7 @@ export function EmbudoEtapasPanel({
     }
     try {
       clearApiGetCache('/api/pancake/etapas');
-      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment, ...(tagFilter ? { tag: tagFilter } : {}), ...(channel ? { channel } : {}) });
+      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment, ...(tagFilter ? { tag: tagFilter } : {}), ...(channel ? { channel } : {}), ...(period ? { period } : {}) });
       const r = await apiFetch(`/api/pancake/etapas?${qs.toString()}`);
       const j = (await r.json().catch(() => ({}))) as EtapasData & { error?: string };
       if (!r.ok) throw new Error(j.error || 'No se pudo leer el embudo de WhatsApp');
@@ -1072,7 +1074,7 @@ export function EmbudoEtapasPanel({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [since, until, segment, tagFilter, channel]);
+  }, [since, until, segment, tagFilter, channel, period]);
 
   // Con el CRM conectado el embudo se refresca solo mientras está a la vista
   const live = Boolean(data?.crmOn) && !config;
@@ -1114,6 +1116,17 @@ export function EmbudoEtapasPanel({
       ) : null}
       {data?.connected ? (
         <>
+        {data.crmBoard ? (
+          <select
+            value={period}
+            aria-label="Qué prospectos contar"
+            onChange={(e) => setPeriod(e.target.value)}
+            style={{ padding: '6px 10px', borderRadius: 8, border: `1px solid ${ds.borderCard}`, fontSize: 12.5, background: ds.bgCard, color: ds.textPrimary }}
+          >
+            <option value="">Todo el tablero</option>
+            <option value="rango">Creados en el rango</option>
+          </select>
+        ) : null}
         {data.crmBoard ? (
           <select
             value={channel}
@@ -1236,7 +1249,7 @@ export function EmbudoEtapasPanel({
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch' }}>
         {/* Etapas: una tabla con todo el recorrido */}
         <div style={{ ...box, flex: '1.6 1 520px', overflowX: 'auto' }}>
-          {branchTitle('Conversación', ds.brand, data.crmBoard ? 'Ahora: todo el tablero · Pasaron: creados en el rango' : 'personas del rango')}
+          {branchTitle('Conversación', ds.brand, data.crmBoard ? (period ? 'Prospectos creados en el rango' : 'Todos los prospectos del tablero') : 'personas del rango')}
           <div style={{ display: 'grid', gridTemplateColumns: stageColumns(Boolean(data.crmBoard)), alignItems: 'end', gap: 10, padding: '0 6px', fontSize: 10.5, color: ds.textMuted, textAlign: 'right', lineHeight: 1.2 }}>
             <span />
             <span />
@@ -1246,8 +1259,8 @@ export function EmbudoEtapasPanel({
             <span>% del total</span>
           </div>
           <FunnelRow
-            label={data.crmBoard ? 'Prospectos nuevos' : 'Números nuevos'}
-            hint={data.crmBoard ? 'Creados en el rango' : 'Primer mensaje en el rango'}
+            label={data.crmBoard ? (period ? 'Prospectos nuevos' : 'Prospectos') : 'Números nuevos'}
+            hint={data.crmBoard ? (period ? 'Creados en el rango' : 'En el CRM, de cualquier fecha') : 'Primer mensaje en el rango'}
             value={nuevos}
             base={nuevos}
             max={maxComun}

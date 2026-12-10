@@ -2,8 +2,9 @@
 
 /**
  * Embudo contado sobre los prospectos de Pancake CRM (tabla pancake_crm_leads, la llena pancakeCrm).
- *  - «Ahora»: prospectos que hoy están en cada estado, sin filtro de fechas: es la columna del tablero del CRM.
- *  - «Pasaron»: prospectos creados en el rango que están en esa etapa o en una más avanzada.
+ *  Las dos columnas cuentan los mismos prospectos: todo el tablero o, si se pide, solo los creados en el rango.
+ *  - «Ahora»: los que hoy están en cada estado.
+ *  - «Pasaron»: los que están en esa etapa o en una más avanzada; al retroceder en el CRM dejan de contar.
  *  Convertido cuenta en todas las etapas; Sin potencial, hasta la última en que se vio; Fusionado no cuenta.
  */
 
@@ -11,7 +12,7 @@ const { platformOf } = require('./pancakePlatform');
 
 async function loadCrmLeads(pool, orgId) {
   const q = await pool.query(
-    'SELECT record_id, stage, last_stage, kind, page_id, conversation_id, tags, created_at FROM pancake_crm_leads WHERE organization_id = $1',
+    'SELECT record_id, stage, last_stage, kind, page_id, channel, conversation_id, tags, created_at FROM pancake_crm_leads WHERE organization_id = $1',
     [orgId],
   );
   return q.rows;
@@ -26,7 +27,7 @@ const passedThrough = (defs, target, i) => {
 
 /**
  * @param {{ defs: Array<object>, shown: boolean[], range: { since: Date, until: Date }, hasTag: Function, inSegment: Function,
- *   isWholesale: Function, channel?: string, ordered: Map<string, string> }} o
+ *   isWholesale: Function, channel?: string, onlyRange?: boolean, ordered: Map<string, string> }} o
  */
 function countCrmLeads(leads, o) {
   const at = Object.fromEntries(o.defs.map((s, i) => [s.key, i]));
@@ -43,13 +44,13 @@ function countCrmLeads(leads, o) {
   };
   for (const lead of leads) {
     if (lead.kind === 'merged') continue;
-    if (o.channel && platformOf(lead.page_id) !== o.channel) continue;
+    if (o.channel && (lead.channel || platformOf(lead.page_id)) !== o.channel) continue;
     const tags = Array.isArray(lead.tags) ? lead.tags : [];
     for (const t of tags) if (t && t.text) out.tags.set(t.text, (out.tags.get(t.text) || 0) + 1);
     if (!o.hasTag(tags)) continue;
     const created = lead.created_at ? new Date(lead.created_at) : null;
-    const isNew = Boolean(created && created >= o.range.since && created < o.range.until);
-    if (isNew) (o.isWholesale(tags) ? out.mayoristas : out.detal).add(lead.record_id);
+    if (o.onlyRange && !(created && created >= o.range.since && created < o.range.until)) continue;
+    (o.isWholesale(tags) ? out.mayoristas : out.detal).add(lead.record_id);
     if (!o.inSegment(tags)) continue;
 
     const stage = lead.stage != null ? at[lead.stage] : null;
@@ -57,7 +58,6 @@ function countCrmLeads(leads, o) {
       if (stage != null && o.shown[stage]) out.now[stage] += 1;
       else if (stage == null) out.sinEtapa += 1;
     }
-    if (!isNew) continue;
     out.nuevos.add(lead.record_id);
     const hasOrder = Boolean(lead.conversation_id && o.ordered.has(lead.conversation_id));
     if (hasOrder) out.nuevosConPedido.add(lead.record_id);

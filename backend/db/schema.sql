@@ -733,6 +733,7 @@ CREATE TABLE IF NOT EXISTS pancake_crm_leads (
   created_at TIMESTAMPTZ,
   PRIMARY KEY (organization_id, record_id)
 );
+ALTER TABLE pancake_crm_leads ADD COLUMN IF NOT EXISTS channel TEXT;
 -- Guía generada en el POS (impreso, esperando recogida o enviado) y número de guía de la transportadora
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS guide_at TIMESTAMPTZ;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS tracking_code TEXT;

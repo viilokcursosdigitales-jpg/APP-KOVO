@@ -122,6 +122,31 @@ function leadPageId(lead, pageIds) {
   return m ? m[1] : null;
 }
 
+const CHANNELS = [['whatsapp', /whats|waba/i], ['instagram', /insta/i], ['facebook', /facebook|messenger/i], ['tiktok', /tik ?tok/i]];
+
+/** Fuentes del CRM (id → { name, parent }): dan el canal de los prospectos sin chat, p. ej. los creados a mano. */
+async function fetchSources(auth) {
+  const data = await crmRequest(auth, '/sources');
+  const list = Array.isArray(data) ? data : [];
+  return new Map(list.map((x) => [String(x.id), { name: String(x.name || ''), parent: x.parent_id == null ? null : String(x.parent_id) }]));
+}
+
+/** Canal del prospecto: el de su página y, si no tiene, el de su «Fuente del Cliente». */
+function leadChannel(lead, pageId, sources) {
+  const platform = pageId ? platformOf(pageId) : 'other';
+  if (platform !== 'other') return platform;
+  for (let id of [].concat(lead.source || []).map(String)) {
+    for (let depth = 0; id && depth < 3; depth += 1) {
+      const source = sources.get(id);
+      if (!source) break;
+      const hit = CHANNELS.find(([, re]) => re.test(source.name));
+      if (hit) return hit[0];
+      id = source.parent;
+    }
+  }
+  return null;
+}
+
 /** Etiquetas del prospecto como [{ text }]: vienen como objetos o como «<page_id>_<id de etiqueta>» (el id se repite entre páginas). */
 function leadTags(lead, byId, conv) {
   const out = new Map();
@@ -145,12 +170,12 @@ function leadTags(lead, byId, conv) {
 async function saveLeads(pool, orgId, rows) {
   if (!rows.length) return; // una respuesta vacía no borra lo que ya había
   await pool.query(
-    `INSERT INTO pancake_crm_leads (organization_id, record_id, stage, last_stage, kind, page_id, conversation_id, tags, created_at)
-     SELECT $1::int, x.record_id, x.stage, x.stage, x.kind, x.page_id, x.conversation_id, x.tags, x.created_at
-       FROM jsonb_to_recordset($2::jsonb) AS x(record_id text, stage text, kind text, page_id text, conversation_id text, tags jsonb, created_at timestamptz)
+    `INSERT INTO pancake_crm_leads (organization_id, record_id, stage, last_stage, kind, page_id, channel, conversation_id, tags, created_at)
+     SELECT $1::int, x.record_id, x.stage, x.stage, x.kind, x.page_id, x.channel, x.conversation_id, x.tags, x.created_at
+       FROM jsonb_to_recordset($2::jsonb) AS x(record_id text, stage text, kind text, page_id text, channel text, conversation_id text, tags jsonb, created_at timestamptz)
      ON CONFLICT (organization_id, record_id) DO UPDATE SET
        stage = EXCLUDED.stage, last_stage = COALESCE(EXCLUDED.stage, pancake_crm_leads.last_stage), kind = EXCLUDED.kind,
-       page_id = EXCLUDED.page_id, conversation_id = EXCLUDED.conversation_id, tags = EXCLUDED.tags, created_at = EXCLUDED.created_at`,
+       page_id = EXCLUDED.page_id, channel = EXCLUDED.channel, conversation_id = EXCLUDED.conversation_id, tags = EXCLUDED.tags, created_at = EXCLUDED.created_at`,
     [orgId, JSON.stringify(rows)],
   );
   await pool.query('DELETE FROM pancake_crm_leads WHERE organization_id = $1 AND record_id <> ALL($2::text[])', [orgId, rows.map((r) => r.record_id)]);
@@ -321,6 +346,12 @@ async function runCrmSync(pool, conn) {
   } catch (e) {
     console.error(`[pancake-crm] org ${orgId} etiquetas:`, e.message);
   }
+  let sources = new Map();
+  try {
+    sources = await fetchSources(auth);
+  } catch (e) {
+    console.error(`[pancake-crm] org ${orgId} fuentes:`, e.message);
+  }
   const stageOf = statusStages(cfg);
   const kindOf = new Map(allStatuses.map((s) => [s.id, s.kind]));
   const convOfLead = new Map();
@@ -338,6 +369,7 @@ async function runCrmSync(pool, conn) {
       stage: stageOf.get(status) || null,
       kind: kindOf.get(status) || null,
       page_id: pageId,
+      channel: leadChannel(lead, pageId, sources),
       conversation_id: conv ? conv.conversation_id : null,
       tags: leadTags(lead, byTagId, conv),
       created_at: crmDate(lead.created_on || lead.inserted_at || lead.modified_on),
@@ -418,4 +450,4 @@ async function syncCrm(pool, conn, { force = false, minMs = MIN_INTERVAL_MS } = 
   }
 }
 
-module.exports = { leadPageId, leadTags, sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };
+module.exports = { leadChannel, leadPageId, leadTags, sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };

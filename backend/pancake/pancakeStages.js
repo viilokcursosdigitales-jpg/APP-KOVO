@@ -357,6 +357,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
       inSegment,
       isWholesale: (t) => isWholesale(t, stageConfig.wholesale_tags),
       channel,
+      onlyRange: opts.period === 'rango',
       ordered: firstOrderByConv,
     });
     r.passed.forEach((set, i) => (passed[i] = set));
