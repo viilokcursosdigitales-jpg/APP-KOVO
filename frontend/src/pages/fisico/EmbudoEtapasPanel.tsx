@@ -8,6 +8,7 @@ import type { Fmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { panel, small, toolbarBtn } from '../../whop/whopShared';
 import { EmbudoStagesEditor, type StageDef } from './EmbudoStagesEditor';
+import { EmbudoTagFilter, tagKey } from './EmbudoTagFilter';
 
 /* Embudo de conversación de WhatsApp por etapas (etiquetas de Pancake / Botcake). */
 
@@ -180,19 +181,6 @@ const KPI_ROWS: Array<[KpiKey, string, boolean]> = [
   ['confirmado', 'Pedido → confirmado (contra entrega)', true],
   ['entrega', 'Entrega (contra entrega)', true],
 ];
-
-/** Etiquetas del filtro: primero las que ya están en chats, luego el resto del catálogo de Pancake. */
-function tagGroups(used: string[], catalog: string[], selected: string): Array<[string, string[]]> {
-  const key = (t: string) => t.trim().toUpperCase();
-  const inChats = [...new Set([...used, ...(selected && !catalog.includes(selected) ? [selected] : [])])];
-  const seen = new Set(inChats.map(key));
-  const rest = catalog.filter((t) => !seen.has(key(t)));
-  const byName = (a: string, b: string) => a.localeCompare(b, 'es');
-  return ([
-    ['En tus chats', inChats.sort(byName)],
-    ['Sin chats todavía', rest.sort(byName)],
-  ] as Array<[string, string[]]>).filter(([, list]) => list.length);
-}
 
 const pctOf = (v: number, base: number) => (base > 0 ? (v / base) * 100 : 0);
 
@@ -939,9 +927,8 @@ export function EmbudoEtapasPanel({
   const [loading, setLoading] = useState(false);
   const [segment, setSegment] = useState<Segment>('todos');
   const [tagFilter, setTagFilter] = useState('');
-  // Catálogo de etiquetas creadas en Pancake (data.tags solo trae las que ya están en algún chat)
-  const [catalog, setCatalog] = useState<string[]>([]);
-  const [catalogFailed, setCatalogFailed] = useState(false);
+  // Colores de las etiquetas en Pancake
+  const [tagColors, setTagColors] = useState<Record<string, string | null>>({});
   const connected = Boolean(data?.connected);
   useEffect(() => {
     if (!connected) return undefined;
@@ -949,14 +936,10 @@ export function EmbudoEtapasPanel({
     void (async () => {
       try {
         const r = await apiFetch('/api/pancake/etapas/etiquetas');
-        const j = (await r.json()) as { tags?: Array<{ text: string }> };
-        if (!r.ok) throw new Error('catálogo');
-        if (alive) {
-          setCatalog((j.tags || []).map((t) => t.text));
-          setCatalogFailed(!j.tags?.length);
-        }
+        const j = (await r.json()) as { tags?: Array<{ text: string; color?: string | null }> };
+        if (r.ok && alive) setTagColors(Object.fromEntries((j.tags || []).map((t) => [tagKey(t.text), t.color || null])));
       } catch {
-        if (alive) setCatalogFailed(true);
+        /* sin colores: las etiquetas salen en gris */
       }
     })();
     return () => {
@@ -1008,27 +991,7 @@ export function EmbudoEtapasPanel({
           ))}
         </div>
       ) : null}
-      {data?.connected ? (
-        <select
-          value={tagFilter}
-          onChange={(e) => setTagFilter(e.target.value)}
-          aria-label="Filtrar por etiqueta"
-          title="Solo los chats que tienen esa etiqueta en Pancake"
-          style={{ ...toolbarBtn, padding: '4px 8px', fontSize: 12, maxWidth: 240, ...(tagFilter ? { borderColor: ds.brand, color: ds.brand, fontWeight: 600 } : {}) }}
-        >
-          <option value="">Todas las etiquetas</option>
-          {tagGroups((data.tags || []).map((t) => t.text), catalog, tagFilter).map(([title, list]) => (
-            <optgroup key={title} label={title}>
-              {list.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-          {catalogFailed ? <option disabled>No se pudo leer la lista completa de Pancake</option> : null}
-        </select>
-      ) : null}
+      {data?.connected ? <EmbudoTagFilter tags={(data.tags || []).map((t) => t.text)} colors={tagColors} value={tagFilter} onChange={setTagFilter} /> : null}
       {data?.connected && loading ? <span style={{ fontSize: 12, color: ds.textMuted }}>Cargando…</span> : null}
       {data?.connected ? (
         <button type="button" style={{ ...toolbarBtn, marginLeft: 'auto' }} onClick={() => onConfig('kpis')}>
