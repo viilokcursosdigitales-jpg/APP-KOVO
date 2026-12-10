@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { apiFetch } from '../../auth/api';
+import { Link } from 'react-router-dom';
+import { apiFetch, clearApiGetCache } from '../../auth/api';
 import { ds } from '../../design-system/ds';
 import { toolbarBtn, small } from '../../whop/whopShared';
 import { sendJson } from '../../fisico/data';
@@ -26,8 +27,6 @@ function suggest(stages: StageDef[], statuses: CrmStatus[]) {
 
 export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
   const [data, setData] = useState<CrmData | null>(null);
-  const [workspace, setWorkspace] = useState('');
-  const [apiKey, setApiKey] = useState('');
   const [enabled, setEnabled] = useState(false);
   const [toCrm, setToCrm] = useState(true);
   const [map, setMap] = useState<Record<string, string>>({});
@@ -38,7 +37,6 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
   const apply = useCallback(
     (d: CrmData) => {
       setData(d);
-      setWorkspace(d.workspaceId);
       setEnabled(d.enabled);
       setToCrm(d.toCrm);
       setMap(Object.keys(d.map).length ? d.map : suggest(stages, d.statuses));
@@ -51,6 +49,7 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
 
   const load = useCallback(async () => {
     try {
+      clearApiGetCache('/api/pancake');
       const r = await apiFetch('/api/pancake/crm');
       const j = (await r.json().catch(() => ({}))) as CrmData & { error?: string };
       if (!r.ok) throw new Error(j.error || 'No se pudo leer la configuración del CRM');
@@ -77,20 +76,17 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
     }
   };
 
-  const save = (extra: Record<string, unknown> = {}, ok = 'Cambios guardados.') =>
+  const save = () =>
     run('save', async () => {
       const keys = new Set(stages.map((s) => s.key));
       const d = await sendJson<CrmData>('/api/pancake/crm', 'PUT', {
-        workspace_id: workspace,
-        ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
         enabled,
         to_crm: toCrm,
         map: Object.fromEntries(Object.entries(map).filter(([k, v]) => v && keys.has(k))),
-        ...extra,
       });
+      clearApiGetCache('/api/pancake');
       apply(d);
-      setApiKey('');
-      setMessage(ok);
+      setMessage('Cambios guardados.');
     });
 
   const syncNow = () =>
@@ -112,30 +108,16 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 520 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, fontWeight: 600, color: ds.textPrimary }}>
-          Espacio de trabajo del CRM
-          <input value={workspace} onChange={(e) => setWorkspace(e.target.value)} placeholder="Pega la dirección del CRM o su número de espacio" style={input} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, fontWeight: 600, color: ds.textPrimary }}>
-          API key del CRM
-          <input
-            type="password"
-            autoComplete="off"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={data.hasKey ? 'Guardada. Escribe otra solo si quieres cambiarla' : 'CRM → Configuración → Herramientas → Webhook - API'}
-            style={input}
-          />
-        </label>
-        {!connected ? (
-          <div>
-            <button type="button" style={primary} disabled={Boolean(busy)} onClick={() => void save({ enabled: false }, 'Conectado. Revisa el emparejamiento y activa la sincronización.')}>
-              {busy === 'save' ? 'Conectando…' : 'Conectar CRM'}
-            </button>
+      {!data.hasKey ? (
+        <div style={{ fontSize: 13, color: ds.textSecondary }}>
+          Primero conecta tu CRM en Integraciones.
+          <div style={{ marginTop: 10 }}>
+            <Link to="/conexion-pancake-crm" style={{ ...primary, textDecoration: 'none', display: 'inline-block' }}>
+              Conectar CRM
+            </Link>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {connected ? (
         <>
@@ -191,18 +173,6 @@ export function EmbudoCrmSection({ stages }: { stages: StageDef[] }) {
         <span role="status" style={{ fontSize: 12, color: ds.successText, marginRight: 'auto' }}>
           {message}
         </span>
-        {data.hasKey ? (
-          <button
-            type="button"
-            style={toolbarBtn}
-            disabled={Boolean(busy)}
-            onClick={() => {
-              if (window.confirm('¿Quitar la conexión con el CRM? KOVO borra la API key y deja de sincronizar.')) void save({ remove_key: true }, 'Conexión quitada.');
-            }}
-          >
-            Quitar conexión
-          </button>
-        ) : null}
         {data.enabled ? (
           <button type="button" style={toolbarBtn} disabled={Boolean(busy)} onClick={() => void syncNow()}>
             {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar ahora'}

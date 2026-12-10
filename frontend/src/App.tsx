@@ -61,6 +61,7 @@ const ReporteDropiPage = lazy(() => import('./pages/ReporteDropiPage'));
 const Reporte2DropiPage = lazy(() => import('./pages/Reporte2DropiPage'));
 const AdsFunnelPage = lazy(() => import('./pages/AdsFunnelPage'));
 const ConexionPancakePage = lazy(() => import('./pages/ConexionPancakePage'));
+const ConexionPancakeCrmPage = lazy(() => import('./pages/ConexionPancakeCrmPage'));
 const IntegracionesPage = lazy(() => import('./pages/IntegracionesPage'));
 const PresentacionesPage = lazy(() => import('./pages/PresentacionesPage'));
 const ConexionDominioPage = lazy(() => import('./pages/ConexionDominioPage'));
@@ -161,6 +162,7 @@ export default function App() {
               <Route path="/conexion-meta" element={<ConexionMetaPage />} />
               <Route path="/ads-funnel" element={<AdsFunnelPage />} />
               <Route path="/conexion-pancake" element={<ConexionPancakePage />} />
+              <Route path="/conexion-pancake-crm" element={<ConexionPancakeCrmPage />} />
               <Route path="/integraciones" element={<IntegracionesPage />} />
               <Route path="/presentaciones" element={<RouteErrorBoundary><PresentacionesPage /></RouteErrorBoundary>} />
               <Route path="/conexion-dominio" element={<RouteErrorBoundary><ConexionDominioPage /></RouteErrorBoundary>} />

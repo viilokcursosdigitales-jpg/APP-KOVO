@@ -12,7 +12,7 @@ import { IconPlus, IconRefresh } from '../design-system/icons';
  * se sigue creando y gestionando en su pantalla de siempre.
  */
 
-type ProviderId = 'shopify' | 'meta' | 'pancake' | 'dropi' | 'whop' | 'dominio';
+type ProviderId = 'shopify' | 'meta' | 'pancake' | 'crm' | 'dropi' | 'whop' | 'dominio';
 
 type Provider = {
   id: ProviderId;
@@ -54,6 +54,14 @@ const PROVIDERS: Provider[] = [
     path: '/conexion-pancake',
     description: 'Chat de WhatsApp y Pancake POS para el ciclo de venta completo.',
     bullets: ['Conversaciones desde anuncios', 'Pedidos y entregas', 'Ciclo de venta WhatsApp'],
+  },
+  {
+    id: 'crm',
+    name: 'Pancake CRM',
+    moduleId: 'embudo_whatsapp',
+    path: '/conexion-pancake-crm',
+    description: 'Los estados de tus prospectos, sincronizados con las etiquetas del chat y tu embudo.',
+    bullets: ['Estados de prospectos', 'Etiquetas automáticas', 'Embudo de WhatsApp'],
   },
   {
     id: 'dropi',
@@ -98,6 +106,7 @@ const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
   shopify: { src: '/integraciones/shopify.png', alt: 'Shopify' },
   meta: { src: '/integraciones/meta-ads.jpg', alt: 'Meta Ads' },
   pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
+  crm: { src: '/integraciones/pancake.webp', alt: 'Pancake CRM' },
   dropi: { src: '/integraciones/dropi.png', alt: 'Dropi' },
   whop: { src: '/integraciones/whop.webp', alt: 'Whop' },
   dominio: { src: '/integraciones/dominio.svg', alt: 'Dominio propio' },
@@ -410,6 +419,26 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
     );
   }
 
+  if (allowed.has('crm')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/pancake');
+        const r = await apiFetch('/api/pancake/crm');
+        if (!r.ok) return;
+        const j = (await r.json()) as { hasKey?: boolean; enabled?: boolean; workspaceId?: string; error?: string };
+        if (!j.hasKey) return;
+        out.push({
+          key: 'crm',
+          provider: 'crm',
+          title: 'CRM · Pancake',
+          subtitle: `Espacio de trabajo ${j.workspaceId}`,
+          ok: !j.error && Boolean(j.enabled),
+          statusLabel: j.error ? 'Con error' : j.enabled ? 'Conectado' : 'Falta activar la sincronización',
+        });
+      })().catch(() => undefined),
+    );
+  }
+
   if (allowed.has('dropi')) {
     jobs.push(
       (async () => {
@@ -474,7 +503,7 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
   }
 
   await Promise.all(jobs);
-  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'dropi', 'whop', 'dominio'];
+  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'crm', 'dropi', 'whop', 'dominio'];
   out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
   return out;
 }
@@ -532,7 +561,7 @@ export default function IntegracionesPage() {
   };
 
   const counts = useMemo(() => {
-    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, dropi: 0, whop: 0, dominio: 0 };
+    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, crm: 0, dropi: 0, whop: 0, dominio: 0 };
     for (const card of cards) c[card.provider] += 1;
     return c;
   }, [cards]);

@@ -454,7 +454,9 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
       const body = req.body || {};
       const prev = conn.crm_config || {};
-      const cfg = sanitizeCrmConfig(body);
+      // Integraciones envía solo las credenciales y el embudo solo el emparejamiento: lo que no llega se conserva
+      const cfg = sanitizeCrmConfig({ ...prev, ...body });
+      if (prev.workspace_id && cfg.workspace_id !== prev.workspace_id && body.map === undefined) Object.assign(cfg, { map: {}, enabled: false });
       const newKey = String(body.api_key || '').trim();
       if (body.remove_key) {
         await pool.query("UPDATE pancake_connections SET crm_api_key_enc = NULL, crm_config = '{}'::jsonb, crm_status = NULL WHERE organization_id = $1", [req.organizationId]);

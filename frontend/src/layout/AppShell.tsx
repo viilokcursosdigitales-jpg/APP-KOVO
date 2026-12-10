@@ -70,7 +70,7 @@ type CollapsibleGroupId =
 type CollapseState = Record<CollapsibleGroupId, boolean>;
 const SIDEBAR_COLLAPSE_KEY = 'kovo_sidebar_collapsed_v1';
 /** Rutas que se marcan como «Integraciones» en el menú (tablero + pantallas de cada conexión). */
-const INTEGRATION_PATHS = ['/integraciones', '/canales', '/conexion-meta', '/conexion-pancake', '/conexion-dominio'];
+const INTEGRATION_PATHS = ['/integraciones', '/canales', '/conexion-meta', '/conexion-pancake', '/conexion-pancake-crm', '/conexion-dominio'];
 const defaultExpandedState: CollapseState = {
   ventas: true,
   marketing: true,

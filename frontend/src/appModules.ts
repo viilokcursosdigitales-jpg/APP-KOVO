@@ -76,6 +76,7 @@ const PATH_TO_MODULE: Record<string, AppModuleId> = {
   '/reporte-2-dropi': 'reporte_2_dropi',
   '/embudo-whatsapp': 'embudo_whatsapp',
   '/conexion-pancake': 'embudo_whatsapp',
+  '/conexion-pancake-crm': 'embudo_whatsapp',
   '/embudos': 'embudos_venta',
   '/ciclo-venta': 'embudos_venta',
   '/panel-ceo': 'dashboard',
