@@ -330,7 +330,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
         console.error('[pancake] crm antes del embudo', e.message);
       }
       const range = parseRange(req.query);
-      res.json(await buildStages(pool, req.organizationId, range, { segment: String(req.query.segment || ''), tag: String(req.query.tag || '').slice(0, 80) }));
+      res.json(await buildStages(pool, req.organizationId, range, { segment: String(req.query.segment || ''), channel: String(req.query.channel || ''), tag: String(req.query.tag || '').slice(0, 80) }));
     } catch (e) {
       console.error('[pancake] etapas', e);
       res.status(500).json({ error: 'No se pudo calcular el embudo por etapas' });
@@ -478,6 +478,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       const newKey = String(body.api_key || '').trim();
       if (body.remove_key) {
         await pool.query("UPDATE pancake_connections SET crm_api_key_enc = NULL, crm_config = '{}'::jsonb, crm_status = NULL WHERE organization_id = $1", [req.organizationId]);
+        await pool.query('DELETE FROM pancake_crm_leads WHERE organization_id = $1', [req.organizationId]);
         return res.json(await crmView({ ...conn, crm_api_key_enc: null, crm_config: {}, crm_status: null }));
       }
       if (!cfg.workspace_id) return res.status(400).json({ error: 'Escribe el ID del espacio de trabajo o pega la dirección del CRM.' });
@@ -499,7 +500,10 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
         JSON.stringify(cfg),
         keyEnc,
       ]);
-      if (!sameSpace) await pool.query('UPDATE pancake_conversations SET crm_state = NULL WHERE organization_id = $1', [req.organizationId]);
+      if (!sameSpace) {
+        await pool.query('UPDATE pancake_conversations SET crm_state = NULL WHERE organization_id = $1', [req.organizationId]);
+        await pool.query('DELETE FROM pancake_crm_leads WHERE organization_id = $1', [req.organizationId]);
+      }
       res.json(await crmView({ ...conn, crm_config: cfg, crm_api_key_enc: keyEnc }));
     } catch (e) {
       console.error('[pancake] guardar crm', e.message);

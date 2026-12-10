@@ -15,6 +15,7 @@
  */
 
 const { platformOf } = require('./pancakePlatform');
+const { loadCrmLeads, countCrmLeads } = require('./pancakeCrmFunnel');
 const { rulesFor, sanitizeStageRules, DEFAULT_RULES } = require('./pancakeSignals');
 const { makeLinker } = require('../embudos/embudosService');
 const { isStageKey, stageConfigOf, isWholesale } = require('./pancakeStageConfig');
@@ -337,6 +338,37 @@ async function buildStages(pool, orgId, range, opts = {}) {
     }
   }
 
+  let datosConPedido = [...passed[at.datos]].filter((id) => firstOrderByConv.has(id)).length;
+
+  // Con el CRM sincronizado, las etapas se cuentan sobre sus prospectos y no sobre los chats
+  const leads = crmOn ? await loadCrmLeads(pool, orgId) : [];
+  const board = leads.length > 0;
+  let totalNuevos = nuevos;
+  let conPedido = nuevosConPedido;
+  let segmentos = { mayorista: mayoristas.size, detal: detal.size };
+  let tagList = tags;
+  if (board) {
+    const channel = ['whatsapp', 'instagram', 'facebook', 'tiktok'].includes(opts.channel) ? opts.channel : '';
+    const r = countCrmLeads(leads, {
+      defs,
+      shown,
+      range,
+      hasTag,
+      inSegment,
+      isWholesale: (t) => isWholesale(t, stageConfig.wholesale_tags),
+      channel,
+      ordered: firstOrderByConv,
+    });
+    r.passed.forEach((set, i) => (passed[i] = set));
+    r.now.forEach((n, i) => (now[i] = n));
+    totalNuevos = r.nuevos;
+    conPedido = r.nuevosConPedido;
+    sinEtapa = r.sinEtapa;
+    datosConPedido = r.datosConPedido;
+    segmentos = { mayorista: r.mayoristas.size, detal: r.detal.size };
+    tagList = [...r.tags.entries()].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count);
+  }
+
   // Pasos entre etapas seguidas de la conversación y del pago: de quienes llegaron a una, cuántos a la siguiente
   const pairs = [];
   for (const branch of ['comun', 'anticipado']) {
@@ -356,8 +388,6 @@ async function buildStages(pool, orgId, range, opts = {}) {
       });
     }
   }
-  const datosConPedido = [...passed[at.datos]].filter((id) => firstOrderByConv.has(id)).length;
-
   const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : crmHas(s.key) ? 'crm' : s.custom && !s.words.length ? 'sin_etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
   const full = (s, i) => ({ ...s, tags: config[s.key] || [], source: sourceOf(s, i), pasaron: passed[i].size, ahora: now[i] });
   return {
@@ -371,14 +401,15 @@ async function buildStages(pool, orgId, range, opts = {}) {
     lastSyncAt: conn.last_conversations_sync_at || conn.last_sync_at || null,
     testPhones: Array.isArray(conn.test_phones) ? conn.test_phones : [],
     countryCode: conn.default_country_code || '57',
-    tags,
+    tags: tagList,
     crmOn,
+    crmBoard: board,
     segment,
-    segmentos: { mayorista: mayoristas.size, detal: detal.size },
+    segmentos,
     wholesaleTags: stageConfig.wholesale_tags,
     useCod: stageConfig.use_cod,
     kpiGoals: stageConfig.kpi_goals,
-    nuevos: nuevos.size,
+    nuevos: totalNuevos.size,
     sinEtapa,
     analisis: { analizadas, pendientes },
     stages: defs.map(full).filter((_, i) => shown[i]),
@@ -388,7 +419,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
     // Sin chat no hay etiqueta con la que filtrar
     pedidosSinChat: tag ? 0 : sinChat,
     datosConPedido,
-    nuevosConPedido: nuevosConPedido.size,
+    nuevosConPedido: conPedido.size,
   };
 }
 

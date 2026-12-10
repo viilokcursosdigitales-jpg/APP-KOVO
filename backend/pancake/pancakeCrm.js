@@ -13,10 +13,12 @@
  */
 
 const { decryptShopifyToken } = require('../shopifyTokenCrypto');
+const { fetchPageTags } = require('./pancakeClient');
 const { platformOf } = require('./pancakePlatform');
 const { autoReached, loadOrderSignals, isoOf } = require('./pancakeStages');
 const { isStageKey, stageConfigOf, isWholesale } = require('./pancakeStageConfig');
 const { taggableStages, targetStage } = require('./pancakeAutoTag');
+const { tokensFor } = require('./pancakeSignals');
 
 const CRM_BASE = 'https://crm.pancake.vn/api';
 const TIMEOUT_MS = 30_000;
@@ -54,11 +56,11 @@ async function crmRequest({ workspaceId, apiKey }, path, { params, body } = {}) 
 
 // Estados propios del CRM, que la API entrega en vietnamita: «Convertido», «Sin potencial» y «Fusionado» no son etapas
 // del embudo (no se ofrecen ni se tocan) y «Mới» es «Nuevo».
-const HIDDEN_STATUSES = new Set(['Đã chuyển đổi', 'Không tiềm năng', 'Đã gộp'].map((s) => s.normalize('NFC')));
+const SYSTEM_STATUSES = new Map([['Đã chuyển đổi', 'converted'], ['Không tiềm năng', 'lost'], ['Đã gộp', 'merged']].map(([name, kind]) => [name.normalize('NFC'), kind]));
 const NEW_STATUS = 'Mới'.normalize('NFC');
 
 /** Estados de la tabla de prospectos, en el orden del tablero. */
-async function fetchLeadStatuses(auth) {
+async function fetchLeadStatuses(auth, { all = false } = {}) {
   const data = await crmRequest(auth, '/module_statuses', { params: { table_id: 'lead' } });
   const list = Array.isArray(data) ? data : (data && data.lead) || [];
   return list
@@ -72,7 +74,8 @@ async function fetchLeadStatuses(auth) {
       color: s.color || null,
       position: Number(s.position) || 0,
     }))
-    .filter((s) => !HIDDEN_STATUSES.has(s.name))
+    .map((s) => ({ ...s, kind: SYSTEM_STATUSES.get(s.name) || null }))
+    .filter((s) => all || !s.kind)
     .map((s) => (s.name === NEW_STATUS ? { ...s, name: 'Nuevo' } : s))
     .sort((a, b) => a.position - b.position);
 }
@@ -105,6 +108,52 @@ function statusResolver(statuses, leads) {
       return seen.get(id) || (s && (s[usual] || s.value)) || id;
     },
   };
+}
+
+/** Página (red social) de la que llegó el prospecto, según su «cliente Pancake»: <page_id>_<cliente>. */
+function leadPageId(lead, pageIds) {
+  let v = lead.pancake_customer;
+  if (Array.isArray(v)) [v] = v;
+  if (v && typeof v === 'object') v = v.id || v.page_id;
+  const text = String(v || '');
+  const known = pageIds.find((p) => text === p || text.startsWith(`${p}_`));
+  if (known) return known;
+  const m = text.match(/^((?:waba|wa|igo|ig|tt|tiktok)_\d+|\d+)(?:_|$)/i);
+  return m ? m[1] : null;
+}
+
+/** Etiquetas del prospecto como [{ text }]: vienen como objetos o como «<page_id>_<id de etiqueta>» (el id se repite entre páginas). */
+function leadTags(lead, byId, conv) {
+  const out = new Map();
+  const add = (text) => {
+    const t = String(text || '').trim();
+    if (t) out.set(t.toUpperCase(), { text: t });
+  };
+  for (const t of Array.isArray(lead.pancake_tag) ? lead.pancake_tag : []) {
+    if (t && typeof t === 'object') add(t.text || t.name);
+    else {
+      const ref = String(t);
+      // Un código sin nombre conocido no se muestra
+      add(byId.get(ref) || (/^(?:.*_)?\d+$/.test(ref) ? '' : ref));
+    }
+  }
+  for (const t of (conv && Array.isArray(conv.tags) && conv.tags) || []) add(t && t.text);
+  return [...out.values()];
+}
+
+/** Guarda la foto del tablero para que el embudo la cuente. */
+async function saveLeads(pool, orgId, rows) {
+  if (!rows.length) return; // una respuesta vacía no borra lo que ya había
+  await pool.query(
+    `INSERT INTO pancake_crm_leads (organization_id, record_id, stage, last_stage, kind, page_id, conversation_id, tags, created_at)
+     SELECT $1::int, x.record_id, x.stage, x.stage, x.kind, x.page_id, x.conversation_id, x.tags, x.created_at
+       FROM jsonb_to_recordset($2::jsonb) AS x(record_id text, stage text, kind text, page_id text, conversation_id text, tags jsonb, created_at timestamptz)
+     ON CONFLICT (organization_id, record_id) DO UPDATE SET
+       stage = EXCLUDED.stage, last_stage = COALESCE(EXCLUDED.stage, pancake_crm_leads.last_stage), kind = EXCLUDED.kind,
+       page_id = EXCLUDED.page_id, conversation_id = EXCLUDED.conversation_id, tags = EXCLUDED.tags, created_at = EXCLUDED.created_at`,
+    [orgId, JSON.stringify(rows)],
+  );
+  await pool.query('DELETE FROM pancake_crm_leads WHERE organization_id = $1 AND record_id <> ALL($2::text[])', [orgId, rows.map((r) => r.record_id)]);
 }
 
 async function fetchLeads(auth) {
@@ -243,7 +292,8 @@ async function runCrmSync(pool, conn) {
   const auth = { workspaceId: cfg.workspace_id, apiKey: decryptShopifyToken(conn.crm_api_key_enc) };
   const config = stageConfigOf(conn.stage_config);
   const stages = taggableStages(config);
-  const [statuses, leads] = [await fetchLeadStatuses(auth), await fetchLeads(auth)];
+  const [allStatuses, leads] = [await fetchLeadStatuses(auth, { all: true }), await fetchLeads(auth)];
+  const statuses = allStatuses.filter((s) => !s.kind);
 
   const q = await pool.query(
     `SELECT conversation_id, page_id, phone, alt_phones, first_at, updated_at, reset_at, tags, stage_signals, crm_state
@@ -253,7 +303,46 @@ async function runCrmSync(pool, conn) {
   );
   const conversations = q.rows.filter((c) => platformOf(c.page_id) === 'whatsapp' && c.first_at);
   const matches = matchLeads(leads, conversations, conn.default_country_code);
-  const resolver = statusResolver(statuses, leads);
+  const resolver = statusResolver(allStatuses, leads);
+
+  // Foto del tablero. Los nombres de las etiquetas por id se leen de las páginas de Pancake.
+  let pageIds = [String(conn.page_id || '')];
+  const byTagId = new Map();
+  try {
+    const tokens = await tokensFor(pool, conn, decryptShopifyToken(conn.page_access_token_enc));
+    pageIds = [...tokens.keys()].map(String);
+    for (const [pageId, token] of tokens) {
+      try {
+        for (const t of await fetchPageTags({ pageId, token })) byTagId.set(`${pageId}_${t.id}`, t.text);
+      } catch (e) {
+        console.error(`[pancake-crm] org ${orgId} etiquetas de la página ${pageId}:`, e.message);
+      }
+    }
+  } catch (e) {
+    console.error(`[pancake-crm] org ${orgId} etiquetas:`, e.message);
+  }
+  const stageOf = statusStages(cfg);
+  const kindOf = new Map(allStatuses.map((s) => [s.id, s.kind]));
+  const convOfLead = new Map();
+  for (const conv of conversations) {
+    const lead = matches.get(conv.conversation_id);
+    if (lead) convOfLead.set(String(lead.id), conv);
+  }
+  const board = new Map();
+  for (const lead of leads) {
+    const status = resolver.idOf(lead.status);
+    const conv = convOfLead.get(String(lead.id));
+    const pageId = leadPageId(lead, pageIds) || (conv && String(conv.page_id)) || null;
+    board.set(String(lead.id), {
+      record_id: String(lead.id),
+      stage: stageOf.get(status) || null,
+      kind: kindOf.get(status) || null,
+      page_id: pageId,
+      conversation_id: conv ? conv.conversation_id : null,
+      tags: leadTags(lead, byTagId, conv),
+      created_at: crmDate(lead.created_on || lead.inserted_at || lead.modified_on),
+    });
+  }
 
   const hasPos = Boolean(conn.pos_shop_id);
   const orderSig = hasPos
@@ -285,6 +374,7 @@ async function runCrmSync(pool, conn) {
       }
       plan.state.status = plan.push.status;
       plan.state.stage = plan.push.key;
+      board.get(String(lead.id)).stage = plan.push.key;
       plan.state.history[plan.push.key] = plan.state.history[plan.push.key] || now;
       out.moved += 1;
     }
@@ -296,6 +386,7 @@ async function runCrmSync(pool, conn) {
       JSON.stringify(plan.state),
     ]);
   }
+  await saveLeads(pool, orgId, [...board.values()]);
   return out;
 }
 
@@ -327,4 +418,4 @@ async function syncCrm(pool, conn, { force = false, minMs = MIN_INTERVAL_MS } = 
   }
 }
 
-module.exports = { sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };
+module.exports = { leadPageId, leadTags, sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };

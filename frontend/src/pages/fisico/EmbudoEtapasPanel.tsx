@@ -81,6 +81,7 @@ type EtapasData = {
   useCod?: boolean;
   kpiGoals?: Partial<KpiGoals>;
   crmOn?: boolean;
+  crmBoard?: boolean;
 };
 type KpiKey = 'pedido' | 'total' | 'guia' | 'confirmado' | 'entrega';
 type KpiGoals = Record<KpiKey, [number, number]>;
@@ -154,7 +155,7 @@ const STAGE_RULES: Record<string, RuleKey[]> = {
 
 function sourceHint(s: Stage): string {
   if (s.source === 'etiqueta') return `Etiqueta: ${s.tags.join(', ')}`;
-  if (s.source === 'crm') return `Según el CRM · ${s.ahora} aquí ahora`;
+  if (s.source === 'crm') return 'Estado del Lead en el CRM';
   if (s.source === 'pos') return 'Pedidos confirmados en el POS';
   if (s.source === 'sin_etiqueta') return 'Etapa propia: asígnale palabras o etiqueta';
   if (s.key === 'inicio') return 'Automático: el cliente escribió';
@@ -869,7 +870,10 @@ function FunnelRow({
   fmt,
   strong,
   baseLabel = 'de los nuevos',
+  now,
 }: {
+  /** Columna «Ahora» (embudo contado sobre el CRM): null deja el hueco. */
+  now?: number | null;
   label: string;
   hint?: string;
   value: number;
@@ -885,7 +889,7 @@ function FunnelRow({
     <div
       className="kv-cycle-row"
       title={`${label}: ${fmt.n(value)}${base > 0 ? ` · ${fmt.pct(pctOf(value, base), 0)} ${baseLabel}` : ''}`}
-      style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr) 48px 42px', alignItems: 'center', gap: 10, padding: '4px 6px', borderRadius: 6 }}
+      style={{ display: 'grid', gridTemplateColumns: now === undefined ? '170px minmax(0,1fr) 48px 42px' : '170px minmax(0,1fr) 52px 48px 42px', alignItems: 'center', gap: 10, padding: '4px 6px', borderRadius: 6 }}
     >
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 12.5, fontWeight: strong ? 700 : 600, color: ds.textPrimary, lineHeight: 1.25 }}>{label}</div>
@@ -894,6 +898,7 @@ function FunnelRow({
       <div style={{ height: 14, background: ds.bgSubtle, borderRadius: 4 }}>
         <div className="kv-cycle-band" style={{ width: `${w}%`, height: '100%', background: color, borderRadius: '0 4px 4px 0', transition: 'width .3s' }} />
       </div>
+      {now === undefined ? null : <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 800, color: ds.brand }}>{now === null ? '' : fmt.n(now)}</div>}
       <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 700, color: ds.textPrimary }}>{fmt.n(value)}</div>
       <div style={{ textAlign: 'right', fontSize: 11.5, color: ds.textMuted }}>{base > 0 ? fmt.pct(pctOf(value, base), 0) : '—'}</div>
     </div>
@@ -1016,6 +1021,7 @@ export function EmbudoEtapasPanel({
   const [loading, setLoading] = useState(false);
   const [segment, setSegment] = useState<Segment>('todos');
   const [tagFilter, setTagFilter] = useState('');
+  const [channel, setChannel] = useState('');
   // Colores de las etiquetas en Pancake
   const [tagColors, setTagColors] = useState<Record<string, string | null>>({});
   const connected = Boolean(data?.connected);
@@ -1043,7 +1049,7 @@ export function EmbudoEtapasPanel({
     }
     try {
       clearApiGetCache('/api/pancake/etapas');
-      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment, ...(tagFilter ? { tag: tagFilter } : {}) });
+      const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment, ...(tagFilter ? { tag: tagFilter } : {}), ...(channel ? { channel } : {}) });
       const r = await apiFetch(`/api/pancake/etapas?${qs.toString()}`);
       const j = (await r.json().catch(() => ({}))) as EtapasData & { error?: string };
       if (!r.ok) throw new Error(j.error || 'No se pudo leer el embudo de WhatsApp');
@@ -1053,7 +1059,7 @@ export function EmbudoEtapasPanel({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [since, until, segment, tagFilter]);
+  }, [since, until, segment, tagFilter, channel]);
 
   // Con el CRM conectado el embudo se refresca solo mientras está a la vista
   const live = Boolean(data?.crmOn) && !config;
@@ -1071,7 +1077,7 @@ export function EmbudoEtapasPanel({
 
   const header = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-      <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Embudo de conversación · WhatsApp</span>
+      <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Embudo de conversación · {data?.crmBoard ? 'CRM' : 'WhatsApp'}</span>
       {data?.connected ? <Pill tone="good">Pancake</Pill> : null}
       {data?.connected ? (
         <div role="group" aria-label="Tipo de cliente" style={{ display: 'inline-flex', gap: 4, marginLeft: 8 }}>
@@ -1094,6 +1100,21 @@ export function EmbudoEtapasPanel({
         </div>
       ) : null}
       {data?.connected ? (
+        <>
+        {data.crmBoard ? (
+          <select
+            value={channel}
+            aria-label="Filtrar por canal"
+            onChange={(e) => setChannel(e.target.value)}
+            style={{ padding: '6px 10px', borderRadius: 8, border: `1px solid ${ds.borderCard}`, fontSize: 12.5, background: ds.bgCard, color: ds.textPrimary }}
+          >
+            <option value="">Todos los canales</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="instagram">Instagram</option>
+            <option value="facebook">Facebook</option>
+            <option value="tiktok">TikTok</option>
+          </select>
+        ) : null}
         <TagSelect
           tags={(data.tags || []).map((t) => t.text)}
           colors={tagColors}
@@ -1104,6 +1125,7 @@ export function EmbudoEtapasPanel({
           title="Solo los chats que tienen esa etiqueta en Pancake"
           highlight
         />
+        </>
       ) : null}
       {data?.connected && loading ? <span style={{ fontSize: 12, color: ds.textMuted }}>Cargando…</span> : null}
       {data?.connected ? (
@@ -1200,10 +1222,29 @@ export function EmbudoEtapasPanel({
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch' }}>
         {/* Tramo común */}
         <div style={{ ...box, flex: '1.4 1 420px' }}>
-          {branchTitle('Conversación', ds.brand, 'personas · % de los nuevos')}
-          <FunnelRow label="Números nuevos" hint="Primer mensaje en el rango" value={nuevos} base={nuevos} max={maxComun} color={ds.brand} fmt={fmt} strong />
+          {branchTitle('Conversación', ds.brand, data.crmBoard ? 'Ahora: todo el tablero · Pasaron: creados en el rango' : 'personas · % de los nuevos')}
+          {data.crmBoard ? (
+            <div style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr) 52px 48px 42px', gap: 10, padding: '0 6px', fontSize: 10.5, color: ds.textMuted, textAlign: 'right' }}>
+              <span />
+              <span />
+              <span style={{ color: ds.brand, fontWeight: 700 }}>Ahora</span>
+              <span>Pasaron</span>
+              <span>%</span>
+            </div>
+          ) : null}
+          <FunnelRow
+            label={data.crmBoard ? 'Prospectos nuevos' : 'Números nuevos'}
+            hint={data.crmBoard ? 'Creados en el rango' : 'Primer mensaje en el rango'}
+            value={nuevos}
+            base={nuevos}
+            max={maxComun}
+            color={ds.brand}
+            fmt={fmt}
+            strong
+            now={data.crmBoard ? null : undefined}
+          />
           {comun.map((s) => (
-            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={nuevos} max={maxComun} color={ds.brand} fmt={fmt} />
+            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={nuevos} max={maxComun} color={ds.brand} fmt={fmt} now={data.crmBoard ? s.ahora : undefined} />
           ))}
         </div>
 
@@ -1234,13 +1275,13 @@ export function EmbudoEtapasPanel({
         <div style={{ ...box, flex: '1 1 340px' }}>
           {branchTitle('Transferencia / pago anticipado', PAY_COLORS.anticipado, '% del primer paso')}
           {pago.map((s) => (
-            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="del primer paso" />
+            <FunnelRow key={s.key} label={s.label} hint={sourceHint(s)} value={s.pasaron} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="del primer paso" now={data.crmBoard ? s.ahora : undefined} />
           ))}
-          <FunnelRow label="Pedidos pagados" hint={`POS · ${fmt.money(ant.total)}`} value={ant.n} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" strong />
-          <FunnelRow label="Guía generada" hint="POS: impreso, esperando recogida o con guía" value={n0(ant.guias)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
-          <FunnelRow label="En reparto" hint="POS: enviado a la transportadora" value={n0(ant.despachados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" />
-          <FunnelRow label="Entregado" hint={`POS · ${fmt.money(n0(ant.totalEntregado))}`} value={n0(ant.entregados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" strong />
-          <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ant.devueltos)} base={ant.n} max={antMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" />
+          <FunnelRow label="Pedidos pagados" hint={`POS · ${fmt.money(ant.total)}`} value={ant.n} base={pagoBase} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los links" strong now={data.crmBoard ? null : undefined} />
+          <FunnelRow label="Guía generada" hint="POS: impreso, esperando recogida o con guía" value={n0(ant.guias)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" now={data.crmBoard ? null : undefined} />
+          <FunnelRow label="En reparto" hint="POS: enviado a la transportadora" value={n0(ant.despachados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" now={data.crmBoard ? null : undefined} />
+          <FunnelRow label="Entregado" hint={`POS · ${fmt.money(n0(ant.totalEntregado))}`} value={n0(ant.entregados)} base={ant.n} max={antMax} color={PAY_COLORS.anticipado} fmt={fmt} baseLabel="de los pedidos" strong now={data.crmBoard ? null : undefined} />
+          <FunnelRow label="Devolución" hint="POS: devolviendo o devuelto" value={n0(ant.devueltos)} base={ant.n} max={antMax} color="#dc2626" fmt={fmt} baseLabel="de los pedidos" now={data.crmBoard ? null : undefined} />
         </div>
         {useCod ? (
         <div style={{ ...box, flex: '1 1 340px' }}>
@@ -1258,7 +1299,7 @@ export function EmbudoEtapasPanel({
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'stretch', marginTop: 12 }}>
         <div style={{ ...box, flex: '1 1 280px' }}>
           <div style={boxTitle}>Dónde están ahora</div>
-          <Donut segs={ahoraSegs} center={fmt.n(ahoraTot)} sub="chats" fmt={fmt} />
+          <Donut segs={ahoraSegs} center={fmt.n(ahoraTot)} sub={data.crmBoard ? 'prospectos' : 'chats'} fmt={fmt} />
         </div>
         <div style={{ ...box, flex: '1 1 280px' }}>
           <div style={boxTitle}>Forma de pago de los pedidos</div>

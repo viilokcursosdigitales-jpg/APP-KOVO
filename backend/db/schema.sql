@@ -720,6 +720,19 @@ ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS crm_api_key_enc TEXT;
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS crm_status JSONB;
 ALTER TABLE pancake_connections ADD COLUMN IF NOT EXISTS crm_synced_at TIMESTAMPTZ;
 ALTER TABLE pancake_conversations ADD COLUMN IF NOT EXISTS crm_state JSONB;
+-- Prospectos del CRM para contar el embudo (sin nombres ni teléfonos)
+CREATE TABLE IF NOT EXISTS pancake_crm_leads (
+  organization_id INTEGER NOT NULL,
+  record_id TEXT NOT NULL,
+  stage TEXT,
+  last_stage TEXT,
+  kind TEXT,
+  page_id TEXT,
+  conversation_id TEXT,
+  tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ,
+  PRIMARY KEY (organization_id, record_id)
+);
 -- Guía generada en el POS (impreso, esperando recogida o enviado) y número de guía de la transportadora
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS guide_at TIMESTAMPTZ;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS tracking_code TEXT;
