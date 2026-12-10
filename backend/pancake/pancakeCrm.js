@@ -21,7 +21,7 @@ const { taggableStages, targetStage } = require('./pancakeAutoTag');
 const CRM_BASE = 'https://crm.pancake.vn/api';
 const TIMEOUT_MS = 30_000;
 const MAX_PAGES = 200;
-const MIN_INTERVAL_MS = Number(process.env.PANCAKE_CRM_INTERVAL_MS || 120_000);
+const MIN_INTERVAL_MS = Number(process.env.PANCAKE_CRM_INTERVAL_MS || 50_000);
 const MAX_WRITES = 100;
 
 /** Llamada a la API del CRM. Los errores nunca incluyen la URL: lleva la API key. */
@@ -63,10 +63,48 @@ async function fetchLeadStatuses(auth) {
   const list = Array.isArray(data) ? data : (data && data.lead) || [];
   return list
     .filter((s) => s && s.id != null)
-    .map((s) => ({ id: String(s.id), name: String(s.value || s.name || s.id).normalize('NFC'), color: s.color || null, position: Number(s.position) || 0 }))
+    .map((s) => ({
+      id: String(s.id),
+      name: String(s.value || s.name || s.id).normalize('NFC'),
+      // Tal como llegan: los prospectos guardan su estado por texto, no siempre por id
+      value: s.value != null ? String(s.value) : '',
+      key: s.name != null ? String(s.name) : '',
+      color: s.color || null,
+      position: Number(s.position) || 0,
+    }))
     .filter((s) => !HIDDEN_STATUSES.has(s.name))
     .map((s) => (s.name === NEW_STATUS ? { ...s, name: 'Nuevo' } : s))
     .sort((a, b) => a.position - b.position);
+}
+
+/**
+ * El estado de un prospecto llega como texto («Interesado») o como id según el espacio de trabajo.
+ * idOf lo traduce al id que usa la configuración; rawOf da el texto que hay que escribir en el CRM.
+ */
+function statusResolver(statuses, leads) {
+  const norm = (v) => String(v == null ? '' : v).normalize('NFC').trim().toLowerCase();
+  const fields = ['id', 'value', 'key'];
+  const byText = new Map();
+  for (const field of fields) for (const s of statuses) if (s[field] && !byText.has(norm(s[field]))) byText.set(norm(s[field]), { s, field });
+  const seen = new Map();
+  const used = { id: 0, value: 0, key: 0 };
+  for (const lead of leads) {
+    const hit = byText.get(norm(lead.status));
+    if (!hit) continue;
+    used[hit.field] += 1;
+    seen.set(hit.s.id, String(lead.status));
+  }
+  const usual = fields.reduce((a, b) => (used[b] > used[a] ? b : a), 'value');
+  return {
+    idOf: (raw) => {
+      const hit = byText.get(norm(raw));
+      return hit ? hit.s.id : String(raw == null ? '' : raw);
+    },
+    rawOf: (id) => {
+      const s = statuses.find((x) => x.id === id);
+      return seen.get(id) || (s && (s[usual] || s.value)) || id;
+    },
+  };
 }
 
 async function fetchLeads(auth) {
@@ -215,6 +253,7 @@ async function runCrmSync(pool, conn) {
   );
   const conversations = q.rows.filter((c) => platformOf(c.page_id) === 'whatsapp' && c.first_at);
   const matches = matchLeads(leads, conversations, conn.default_country_code);
+  const resolver = statusResolver(statuses, leads);
 
   const hasPos = Boolean(conn.pos_shop_id);
   const orderSig = hasPos
@@ -230,13 +269,13 @@ async function runCrmSync(pool, conn) {
     if (!lead) continue;
     const reached = autoReached(conv, { hasPos, codPos: orderSig.codAt(conv), orderAt: orderSig.orderAt(conv) });
     const detected = targetStage(conv, reached, stages, cfg.map, isWholesale(conv.tags, config.wholesale_tags));
-    const plan = decide({ conv, lead, cfg, stages, statuses, detected, enabledAt: cfg.enabled_at, now });
+    const plan = decide({ conv, lead: { ...lead, status: resolver.idOf(lead.status) }, cfg, stages, statuses, detected, enabledAt: cfg.enabled_at, now });
     if (writes >= MAX_WRITES && plan.push) continue; // el resto, en la próxima pasada
 
     if (plan.push) {
       writes += 1;
       try {
-        await crmRequest(auth, '/lead/records', { body: { id: lead.id, name: lead.name, status: plan.push.status } });
+        await crmRequest(auth, '/lead/records', { body: { id: lead.id, name: lead.name, status: resolver.rawOf(plan.push.status) } });
       } catch (e) {
         // No se guarda el estado nuevo: se reintenta en la próxima pasada
         out.failed += 1;
@@ -263,12 +302,12 @@ async function runCrmSync(pool, conn) {
 const running = new Set();
 
 /**
- * Sincroniza el CRM de una empresa si está activado (como mucho cada 2 minutos, salvo force) y guarda el resultado.
+ * Sincroniza el CRM de una empresa si está activado (como mucho cada minuto, salvo force) y guarda el resultado.
  */
-async function syncCrm(pool, conn, { force = false } = {}) {
+async function syncCrm(pool, conn, { force = false, minMs = MIN_INTERVAL_MS } = {}) {
   const cfg = conn.crm_config || {};
   if (!cfg.enabled || !cfg.workspace_id || !conn.crm_api_key_enc) return { skipped: true };
-  if (!force && conn.crm_synced_at && Date.now() - new Date(conn.crm_synced_at).getTime() < MIN_INTERVAL_MS) return { skipped: true };
+  if (!force && conn.crm_synced_at && Date.now() - new Date(conn.crm_synced_at).getTime() < minMs) return { skipped: true };
   if (running.has(conn.organization_id)) return { skipped: true };
   running.add(conn.organization_id);
   try {
@@ -288,4 +327,4 @@ async function syncCrm(pool, conn, { force = false } = {}) {
   }
 }
 
-module.exports = { sanitizeCrmConfig, statusStages, fetchLeadStatuses, matchLeads, decide, syncCrm };
+module.exports = { sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };

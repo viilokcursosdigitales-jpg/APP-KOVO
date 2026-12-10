@@ -280,6 +280,16 @@ async function buildStages(pool, orgId, range, opts = {}) {
       reached[i] = minIso(reached[i], when);
       if (defs[i].branch !== 'comun') reached[at.datos] = minIso(reached[at.datos], when); // pagar implica haber dado los datos
     }
+    // El CRM manda: con el prospecto en un estado del embudo, cuenta hasta ahí y nada más adelante
+    const crmAt = crmOn && firstAt && crm.stage ? at[crm.stage] : null;
+    if (crmAt != null) {
+      const target = defs[crmAt];
+      const when = isoOf((crm.history || {})[crm.stage]) || firstAt;
+      defs.forEach((s, i) => {
+        const upTo = s.branch === 'comun' ? target.branch !== 'comun' || i <= crmAt : s.branch === target.branch && i <= crmAt;
+        reached[i] = upTo ? reached[i] || when : null;
+      });
+    }
     // Si llegó a una etapa propia posterior de la conversación, también pasó por las etapas base anteriores
     let later = null;
     for (let i = defs.length - 1; i >= 0; i -= 1) {

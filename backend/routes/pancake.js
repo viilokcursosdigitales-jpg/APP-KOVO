@@ -317,6 +317,18 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
 
   router.get('/etapas', async (req, res) => {
     try {
+      // Al mirar el embudo se leen antes los cambios del CRM (sin esperar más de 8 s)
+      try {
+        const q = await pool.query('SELECT * FROM pancake_connections WHERE organization_id = $1', [req.organizationId]);
+        const conn = q.rows[0];
+        if (conn && conn.crm_config && conn.crm_config.enabled) {
+          let timer;
+          await Promise.race([syncCrm(pool, conn, { minMs: 10_000 }), new Promise((resolve) => (timer = setTimeout(resolve, 8000)))]);
+          clearTimeout(timer);
+        }
+      } catch (e) {
+        console.error('[pancake] crm antes del embudo', e.message);
+      }
       const range = parseRange(req.query);
       res.json(await buildStages(pool, req.organizationId, range, { segment: String(req.query.segment || ''), tag: String(req.query.tag || '').slice(0, 80) }));
     } catch (e) {

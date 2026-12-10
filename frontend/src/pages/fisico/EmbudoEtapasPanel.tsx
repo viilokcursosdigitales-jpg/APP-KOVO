@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Eraser, FlaskConical, Gauge, MessageSquareText, Tag, Tags } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { apiFetch } from '../../auth/api';
+import { apiFetch, clearApiGetCache } from '../../auth/api';
 import { ds } from '../../design-system/ds';
 import { sendJson } from '../../fisico/data';
 import type { Fmt } from '../../fisico/format';
@@ -154,7 +154,7 @@ const STAGE_RULES: Record<string, RuleKey[]> = {
 
 function sourceHint(s: Stage): string {
   if (s.source === 'etiqueta') return `Etiqueta: ${s.tags.join(', ')}`;
-  if (s.source === 'crm') return 'Estado del Lead o leído en el chat';
+  if (s.source === 'crm') return `Según el CRM · ${s.ahora} aquí ahora`;
   if (s.source === 'pos') return 'Pedidos confirmados en el POS';
   if (s.source === 'sin_etiqueta') return 'Etapa propia: asígnale palabras o etiqueta';
   if (s.key === 'inicio') return 'Automático: el cliente escribió';
@@ -1036,21 +1036,34 @@ export function EmbudoEtapasPanel({
     };
   }, [connected, reloadKey]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
+      clearApiGetCache('/api/pancake/etapas');
       const qs = new URLSearchParams({ since, until, tz: String(new Date().getTimezoneOffset()), segment, ...(tagFilter ? { tag: tagFilter } : {}) });
       const r = await apiFetch(`/api/pancake/etapas?${qs.toString()}`);
       const j = (await r.json().catch(() => ({}))) as EtapasData & { error?: string };
       if (!r.ok) throw new Error(j.error || 'No se pudo leer el embudo de WhatsApp');
       setData(j);
     } catch (e) {
-      setError((e as Error).message);
+      if (!silent) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [since, until, segment, tagFilter]);
+
+  // Con el CRM conectado el embudo se refresca solo mientras está a la vista
+  const live = Boolean(data?.crmOn) && !config;
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true);
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [live, load]);
 
   useEffect(() => {
     void load();

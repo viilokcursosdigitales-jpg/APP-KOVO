@@ -164,7 +164,7 @@ export function CrmAutoFields({
       </div>
       {crm.enabled ? (
         <div style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 8, padding: 10, background: ds.bgCard, fontSize: 12, color: ds.textSecondary, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div>KOVO sincroniza solo cada 2 a 3 minutos.</div>
+          <div>KOVO sincroniza solo cada minuto, y al abrir el embudo.</div>
           {last ? (
             <div>
               {last.error ? (
