@@ -15,6 +15,7 @@
 const { decryptShopifyToken } = require('../shopifyTokenCrypto');
 const { fetchMessages } = require('./pancakeClient');
 const { platformOf } = require('./pancakePlatform');
+const { wordStagesOf } = require('./pancakeStageConfig');
 
 const MAX_PER_RUN = Number(process.env.PANCAKE_SIGNALS_PER_RUN || 300);
 const LOOKBACK_DAYS = 60;
@@ -126,7 +127,7 @@ const SIGNALS_VERSION = '3';
  * Analiza una lista de mensajes de una conversación.
  * @returns {{ offer_at?: string, link_at?: string, capture_at?: string, cod_at?: string, customer_msgs: number, page_msgs: number }}
  */
-function analyzeMessages(messages, { pageId, customerId, rules, after }) {
+function analyzeMessages(messages, { pageId, customerId, rules, after, wordStages = [] }) {
   const msgs = (messages || [])
     .map((m) => ({ m, at: toIso(m.inserted_at || m.created_at) }))
     .filter((x) => x.at && (!after || x.at > after))
@@ -142,6 +143,12 @@ function analyzeMessages(messages, { pageId, customerId, rules, after }) {
     else sig.page_msgs += 1;
 
     if (anyWord(text, rules.cod_words) && !codMention) codMention = at;
+
+    // Etapas propias del negocio: palabras que escribe la tienda, el cliente o cualquiera de los dos
+    for (const s of wordStages) {
+      if ((sig.x || {})[s.key] || (s.by === 'cliente' && !isCustomer) || (s.by === 'tienda' && isCustomer)) continue;
+      if (anyWord(text, s.words)) sig.x = { ...sig.x, [s.key]: at };
+    }
 
     if (!isCustomer) {
       if (!sig.offer_at && (PRICE_RE.test(text) || anyWord(text, rules.offer_words))) sig.offer_at = at;
@@ -167,6 +174,9 @@ function mergeSignals(prev, next) {
     const b = next[k];
     if (b && (!a || b < a)) out[k] = b;
   }
+  for (const [k, b] of Object.entries(next.x || {})) {
+    if (!(out.x || {})[k] || b < out.x[k]) out.x = { ...out.x, [k]: b };
+  }
   out.customer_msgs = Math.max(Number(out.customer_msgs) || 0, next.customer_msgs || 0);
   out.page_msgs = Math.max(Number(out.page_msgs) || 0, next.page_msgs || 0);
   return out;
@@ -185,9 +195,9 @@ async function tokensFor(pool, conn, mainToken) {
   return map;
 }
 
-async function analyzeOne(pool, orgId, row, token, rules) {
+async function analyzeOne(pool, orgId, row, token, rules, wordStages) {
   const after = row.reset_at ? new Date(row.reset_at).toISOString() : null;
-  const ctx = { pageId: row.page_id, customerId: row.from_id, rules, after };
+  const ctx = { pageId: row.page_id, customerId: row.from_id, rules, after, wordStages };
   let messages = await fetchMessages({ pageId: row.page_id, conversationId: row.conversation_id, token });
   // Conversación larga sin oferta detectada en los últimos mensajes: una página más hacia atrás
   if (messages.length && (row.message_count || 0) > messages.length && !(row.stage_signals || {}).offer_at) {
@@ -215,6 +225,7 @@ async function analyzeOne(pool, orgId, row, token, rules) {
 async function analyzePendingConversations(pool, conn, mainToken, { limit = MAX_PER_RUN } = {}) {
   const orgId = conn.organization_id;
   const rules = rulesFor(conn.stage_rules);
+  const wordStages = wordStagesOf(conn.stage_config);
   const tokens = await tokensFor(pool, conn, mainToken);
   const q = await pool.query(
     `SELECT conversation_id, page_id, from_id, updated_at, stage_signals, message_count, reset_at
@@ -235,7 +246,7 @@ async function analyzePendingConversations(pool, conn, mainToken, { limit = MAX_
     while (idx < rows.length) {
       const row = rows[idx++];
       try {
-        await analyzeOne(pool, orgId, row, tokens.get(String(row.page_id)), rules);
+        await analyzeOne(pool, orgId, row, tokens.get(String(row.page_id)), rules, wordStages);
         done += 1;
       } catch (e) {
         failures += 1;

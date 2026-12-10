@@ -263,6 +263,9 @@ async function buildStages(pool, orgId, range, opts = {}) {
     STAGES.forEach((s, i) => {
       if (!byTag[at[s.key]]) reached[at[s.key]] = auto[i];
     });
+    defs.forEach((s, i) => {
+      if (s.custom && !byTag[i]) reached[i] = (firstAt && s.words.length && isoOf(((c.stage_signals || {}).x || {})[s.key])) || null;
+    });
     // Si llegó a una etapa propia posterior de la conversación, también pasó por las etapas base anteriores
     let later = null;
     for (let i = defs.length - 1; i >= 0; i -= 1) {
@@ -329,7 +332,7 @@ async function buildStages(pool, orgId, range, opts = {}) {
   }
   const datosConPedido = [...passed[at.datos]].filter((id) => firstOrderByConv.has(id)).length;
 
-  const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : s.custom ? 'sin_etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
+  const sourceOf = (s, i) => (byTag[i] ? 'etiqueta' : s.custom && !s.words.length ? 'sin_etiqueta' : s.key === 'confirmado_ce' && hasPos ? 'pos' : 'auto');
   const full = (s, i) => ({ ...s, tags: config[s.key] || [], source: sourceOf(s, i), pasaron: passed[i].size, ahora: now[i] });
   return {
     connected: true,

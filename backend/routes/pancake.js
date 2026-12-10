@@ -6,7 +6,7 @@ const { fetchConversationsPage, fetchPosShops, fetchPosOrdersPage } = require('.
 const { syncOrganization } = require('../pancake/pancakeSync');
 const { buildFunnel } = require('../pancake/pancakeFunnel');
 const { buildStages, sanitizeStageTags } = require('../pancake/pancakeStages');
-const { stageConfigOf } = require('../pancake/pancakeStageConfig');
+const { stageConfigOf, wordStagesOf } = require('../pancake/pancakeStageConfig');
 const { sanitizeStageRules } = require('../pancake/pancakeSignals');
 const { sanitizeAutoTag, listWhatsappTags } = require('../pancake/pancakeAutoTag');
 const { sanitizeTestPhones, resetTestPhone } = require('../pancake/pancakeTestPhones');
@@ -357,7 +357,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       const body = req.body || {};
       const stageTags = sanitizeStageTags(body.stage_tags);
       const stageRules = body.stage_rules !== undefined ? sanitizeStageRules(body.stage_rules) : null;
-      const prevQ = await pool.query('SELECT stage_autotag, test_phones, default_country_code FROM pancake_connections WHERE organization_id = $1', [
+      const prevQ = await pool.query('SELECT stage_autotag, stage_config, test_phones, default_country_code FROM pancake_connections WHERE organization_id = $1', [
         req.organizationId,
       ]);
       const prevRow = prevQ.rows[0] || {};
@@ -390,6 +390,14 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
       if (stageRules) {
         await pool.query(
           `UPDATE pancake_conversations SET signals_conv_updated = NULL, stage_signals = '{}'::jsonb
+            WHERE organization_id = $1 AND updated_at >= now() - interval '60 days'`,
+          [req.organizationId],
+        );
+      }
+      // Si cambiaron las palabras de las etapas propias, se releen los chats (sin perder lo ya detectado en las demás)
+      if (!stageRules && stageConfig && JSON.stringify(wordStagesOf(stageConfig)) !== JSON.stringify(wordStagesOf(prevRow.stage_config))) {
+        await pool.query(
+          `UPDATE pancake_conversations SET signals_conv_updated = NULL, stage_signals = stage_signals - 'x'
             WHERE organization_id = $1 AND updated_at >= now() - interval '60 days'`,
           [req.organizationId],
         );

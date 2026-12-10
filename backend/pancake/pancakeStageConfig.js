@@ -5,7 +5,8 @@
  *   { stages: [{ key, label, branch, segment, hidden, goal }], wholesale_tags: [], use_cod, kpi_goals: {} }
  *
  *  - Etapas base: KOVO las detecta solas. Se pueden renombrar u ocultar, pero no borrar ni reordenar.
- *  - Etapas propias (key x_…): se cuentan por etiqueta de Pancake y van donde el negocio las ponga.
+ *  - Etapas propias (key x_…): se cuentan por palabras clave (words, escritas por by: cliente, tienda o ambos) o por
+ *    etiqueta de Pancake, y van donde el negocio las ponga.
  *  - segment: la etapa aplica a todos, solo a mayoristas o solo a detal.
  *  - goal: [desde cuánto es excelente, desde cuánto es buena] para el paso desde la etapa anterior.
  *  - Un chat es mayorista si tiene alguna de las etiquetas de wholesale_tags.
@@ -38,6 +39,12 @@ function goalOf(v, fallback) {
   const [top, ok] = v.map((n) => Math.round(Number(n)));
   return top >= 1 && top <= 100 && ok >= 0 && ok <= top ? [top, ok] : fallback;
 }
+
+const AUTHORS = ['tienda', 'cliente', 'cualquiera'];
+const wordsOf = (v) => (Array.isArray(v) ? [...new Set(v.map((w) => String(w || '').trim().toLowerCase()).filter((w) => w && w.length <= 60))].slice(0, 40) : []);
+
+/** Etapas propias que se detectan leyendo los mensajes. */
+const wordStagesOf = (raw) => stagesOf(raw).filter((s) => s.custom && s.words.length).map(({ key, words, by }) => ({ key, words, by }));
 
 /** Lista completa y ordenada de etapas: las base siempre están, en su orden; las propias, donde se guardaron. */
 function stagesOf(raw) {
@@ -72,7 +79,17 @@ function stagesOf(raw) {
       if (out.some((x) => x.key === s.key) || out.filter((x) => x.custom).length >= MAX_CUSTOM) continue;
       // Las propias de la conversación van siempre después de «Conversación inicial»
       if (branch === 'comun' && next === 0) pushBase(0);
-      out.push({ key: s.key, label, branch, segment: SEGMENTS.includes(s.segment) ? s.segment : 'todos', hidden: Boolean(s.hidden), goal: goalOf(s.goal, null), custom: true });
+      out.push({
+        key: s.key,
+        label,
+        branch,
+        segment: SEGMENTS.includes(s.segment) ? s.segment : 'todos',
+        hidden: Boolean(s.hidden),
+        goal: goalOf(s.goal, null),
+        custom: true,
+        words: wordsOf(s.words),
+        by: AUTHORS.includes(s.by) ? s.by : 'tienda',
+      });
     }
     pushBase(base.length - 1);
   }
@@ -100,4 +117,4 @@ function isWholesale(tags, wholesaleTags) {
   return (Array.isArray(tags) ? tags : []).some((t) => t && wanted.has(norm(t.text)));
 }
 
-module.exports = { BASE_STAGES, MAX_CUSTOM, isStageKey, stagesOf, stageConfigOf, isWholesale };
+module.exports = { BASE_STAGES, MAX_CUSTOM, isStageKey, stagesOf, wordStagesOf, stageConfigOf, isWholesale };

@@ -137,10 +137,20 @@ const RULE_LABELS: Record<RuleKey, { label: string; hint: string }> = {
   cod_words: { label: 'Palabras de contra entrega', hint: 'Solo se usan si no hay POS conectado: se habla de contra entrega y el cliente responde.' },
 };
 
+/** Qué listas de palabras alimentan cada etapa base. */
+const STAGE_RULES: Record<string, RuleKey[]> = {
+  interesado: ['interest_words'],
+  oferta: ['offer_words'],
+  datos: ['data_words'],
+  link_pago: ['bank_words', 'gateways'],
+  captura_pago: ['capture_words'],
+  confirmado_ce: ['cod_words'],
+};
+
 function sourceHint(s: Stage): string {
   if (s.source === 'etiqueta') return `Etiqueta: ${s.tags.join(', ')}`;
   if (s.source === 'pos') return 'Pedidos confirmados en el POS';
-  if (s.source === 'sin_etiqueta') return 'Etapa propia: asígnale una etiqueta';
+  if (s.source === 'sin_etiqueta') return 'Etapa propia: asígnale palabras o etiqueta';
   if (s.key === 'inicio') return 'Automático: el cliente escribió';
   if (s.key === 'datos') return 'Automático: chat o pedido en el POS';
   return 'Automático: leído en el chat';
@@ -190,7 +200,7 @@ function StageConfig({
   const [savedMsg, setSavedMsg] = useState('');
   const [savedSnapshot, setSavedSnapshot] = useState('');
   const allStages = data.allStages || data.stages;
-  const [defs, setDefs] = useState<StageDef[]>(() => allStages.map(({ key, label, branch, segment, hidden, goal, custom }) => ({ key, label, branch, segment, hidden, goal, custom })));
+  const [defs, setDefs] = useState<StageDef[]>(() => allStages.map(({ key, label, branch, segment, hidden, goal, custom, words, by }) => ({ key, label, branch, segment, hidden, goal, custom, words, by })));
   const [wholesaleTag, setWholesaleTag] = useState(() => (data.wholesaleTags || ['MAYORISTA']).join(', '));
   const [useCod, setUseCod] = useState(data.useCod !== false);
   const [draft, setDraft] = useState<Record<StageKey, string[]>>(() => {
@@ -220,6 +230,13 @@ function StageConfig({
   const removeRule = (k: RuleKey, w: string) => {
     setRules((r) => ({ ...r, [k]: r[k].filter((x) => x !== w) }));
     setRulesTouched(true);
+  };
+  const patchDef = (key: string, p: Partial<StageDef>) => setDefs((l) => l.map((s) => (s.key === key ? { ...s, ...p } : s)));
+  const addStageWord = (s: StageDef) => {
+    const w = (input[`w_${s.key}`] || '').trim().toLowerCase();
+    if (!w) return;
+    if (!(s.words || []).includes(w)) patchDef(s.key, { words: [...(s.words || []), w] });
+    setInput((i) => ({ ...i, [`w_${s.key}`]: '' }));
   };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -366,6 +383,32 @@ function StageConfig({
     }
   };
 
+  const ruleRow = (k: RuleKey) => (
+          <div key={k} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr)', gap: 12, alignItems: 'start' }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{RULE_LABELS[k].label}</div>
+              <div style={{ fontSize: 11, color: ds.textMuted }}>{RULE_LABELS[k].hint}</div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              <ChipList values={rules[k] || []} onRemove={(w) => removeRule(k, w)} />
+              <input
+                value={input[`r_${k}`] || ''}
+                placeholder="Agregar…"
+                onChange={(e) => setInput((i) => ({ ...i, [`r_${k}`]: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addRule(k);
+                  }
+                }}
+                style={{ flex: '0 1 160px', minWidth: 120, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+              />
+              <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => addRule(k)}>
+                Agregar
+              </button>
+            </div>
+          </div>
+  );
   const current = SECTIONS.find((x) => x.id === section) || SECTIONS[0];
   const setGoal = (k: KpiKey, idx: 0 | 1, raw: string) =>
     setGoals((g) => {
@@ -457,35 +500,59 @@ function StageConfig({
 
         {current.id === 'palabras' ? (
           <>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 18 }}>
-        {(Object.keys(RULE_LABELS) as RuleKey[]).map((k) => (
-          <div key={k} style={{ display: 'grid', gridTemplateColumns: '190px minmax(0,1fr)', gap: 12, alignItems: 'start' }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{RULE_LABELS[k].label}</div>
-              <div style={{ fontSize: 11, color: ds.textMuted }}>{RULE_LABELS[k].hint}</div>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-              <ChipList values={rules[k] || []} onRemove={(w) => removeRule(k, w)} />
-              <input
-                value={input[`r_${k}`] || ''}
-                placeholder="Agregar…"
-                onChange={(e) => setInput((i) => ({ ...i, [`r_${k}`]: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addRule(k);
-                  }
-                }}
-                style={{ flex: '0 1 160px', minWidth: 120, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
-              />
-              <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => addRule(k)}>
-                Agregar
-              </button>
-            </div>
-          </div>
-        ))}
-        {rulesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Al guardar, las conversaciones de los últimos 60 días se vuelven a analizar en la próxima sincronización.</div> : null}
-      </div>
+      {defs
+              .filter((s) => useCod || s.branch !== 'contra_entrega')
+              .map((s, n) => (
+                <div key={s.key} style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: '12px 14px', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: ds.textPrimary }}>{`${n + 1}. ${s.label}`}</span>
+                    <span style={{ fontSize: 11.5, color: ds.textMuted }}>
+                      {[s.custom ? 'Etapa propia' : '', s.segment === 'mayorista' ? 'Solo mayorista' : s.segment === 'detal' ? 'Solo detal' : '', s.hidden ? 'Oculta' : '', (draft[s.key] || []).length ? 'Se está contando por etiqueta, no por palabras' : '']
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                  {s.custom ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, color: ds.textSecondary }}>
+                        Quién escribe estas palabras
+                        <select
+                          value={s.by || 'tienda'}
+                          onChange={(e) => patchDef(s.key, { by: e.target.value as StageDef['by'] })}
+                          style={{ padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+                        >
+                          <option value="tienda">La tienda</option>
+                          <option value="cliente">El cliente</option>
+                          <option value="cualquiera">Cualquiera de los dos</option>
+                        </select>
+                      </label>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                        <ChipList values={s.words || []} onRemove={(w) => patchDef(s.key, { words: (s.words || []).filter((x) => x !== w) })} />
+                        <input
+                          value={input[`w_${s.key}`] || ''}
+                          placeholder="Agregar palabra o frase…"
+                          onChange={(e) => setInput((i) => ({ ...i, [`w_${s.key}`]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addStageWord(s);
+                            }
+                          }}
+                          style={{ flex: '0 1 200px', minWidth: 140, padding: '5px 8px', borderRadius: 6, border: `1px solid ${ds.borderCard}`, fontSize: 12, background: ds.bgCard, color: ds.textPrimary }}
+                        />
+                        <button type="button" style={{ ...toolbarBtn, padding: '4px 10px', fontSize: 12 }} onClick={() => addStageWord(s)}>
+                          Agregar
+                        </button>
+                      </div>
+                    </div>
+                  ) : STAGE_RULES[s.key] ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{STAGE_RULES[s.key].map(ruleRow)}</div>
+                  ) : (
+                    <div style={{ fontSize: 12, color: ds.textMuted }}>No necesita palabras: cuenta cuando el cliente escribe por primera vez.</div>
+                  )}
+                </div>
+              ))}
+            {rulesTouched ? <div style={{ fontSize: 12, color: ds.warningText }}>Al guardar, las conversaciones de los últimos 60 días se vuelven a analizar en la próxima sincronización.</div> : null}
           </>
         ) : null}
 
