@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const express = require('express');
 const { sanitizeShopDomain } = require('../shopifyService');
 const { encryptShopifyToken, decryptShopifyToken } = require('../shopifyTokenCrypto');
@@ -55,7 +56,22 @@ function pickAccessTokenField(row) {
   return null;
 }
 
+/** Valida la firma `hmac` que Shopify añade a la vuelta del OAuth (con el Client Secret de la app). */
+function shopifyCallbackHmacIsValid(query, clientSecret) {
+  const given = String(query.hmac || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(given) || !clientSecret) return false;
+  const message = Object.keys(query)
+    .filter((k) => k !== 'hmac' && k !== 'signature')
+    .sort()
+    .map((k) => `${k}=${Array.isArray(query[k]) ? query[k].join(',') : query[k]}`)
+    .join('&');
+  const expected = crypto.createHmac('sha256', clientSecret).update(message).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(given, 'hex'), Buffer.from(expected, 'hex'));
+}
+
 /**
+ * Una organización queda protegida (sin conexión v2) solo si su DUEÑO es uno de los correos protegidos.
+ * Ser administrador invitado en la empresa de un cliente no la bloquea.
  * @param {import('pg').Pool} pool
  * @param {number} organizationId
  */
@@ -64,6 +80,7 @@ async function isProtectedOrganization(pool, organizationId) {
     `SELECT 1
      FROM organization_members m JOIN users u ON u.id = m.user_id
      WHERE m.organization_id = $1
+       AND m.role = 'owner'
        AND lower(trim(u.email)) = ANY($2::text[])
      LIMIT 1`,
     [organizationId, PROTECTED_OWNER_EMAILS.map((email) => email.toLowerCase())],
@@ -180,6 +197,16 @@ function createShopifyV2Router({ pool, verifyToken, scopeToOrganization, require
         return redirectErr();
       }
 
+      if (!shopifyCallbackHmacIsValid(req.query, clientSecret)) {
+        console.warn('[shopify-v2 callback] HMAC inválido', { organizationId });
+        return redirectErr();
+      }
+      const expectedShop = sanitizeShopDomain(row.shop_domain);
+      if (expectedShop && expectedShop !== shop) {
+        console.warn('[shopify-v2 callback] la tienda no coincide con la solicitada', { organizationId });
+        return redirectErr();
+      }
+
       const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -293,3 +320,4 @@ function createShopifyV2Router({ pool, verifyToken, scopeToOrganization, require
 }
 
 module.exports = createShopifyV2Router;
+module.exports.shopifyCallbackHmacIsValid = shopifyCallbackHmacIsValid;
