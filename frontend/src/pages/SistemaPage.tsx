@@ -32,11 +32,12 @@ const PROVIDERS = [
   ['Supabase', 'Base de datos: toda la información guardada'],
   ['Resend', 'Correo: códigos e invitaciones'],
   ['GitHub', 'Código: desde ahí se publican los cambios'],
+  ['Tu equipo', 'Copia de seguridad semanal de la base (el plan gratis de Supabase no la incluye)'],
 ];
 
 /** Lo que KOVO no puede comprobar por sí mismo. */
 const MANUAL_CHECKS = [
-  ['Copias de seguridad', 'El plan gratis de Supabase no las incluye. Confirma que tienes una forma de recuperar la base.'],
+  ['Copias de seguridad', 'Se hacen solas cada lunes a las 10:00 en la carpeta «Copias KOVO» de tu disco D:. Esta pantalla no puede verlas: abre registro.txt y confirma que la última dice OK.'],
   ['Plan de Render', 'En el plan gratis el servidor se duerme tras 15 minutos sin visitas y las tareas automáticas se detienen.'],
   ['Dominio kovo.services', 'Deja activada la renovación automática y la tarjeta al día.'],
   ['Pagos de Render, Supabase y correo', 'Una tarjeta vencida puede apagar el servicio.'],
