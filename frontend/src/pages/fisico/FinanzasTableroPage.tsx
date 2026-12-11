@@ -37,7 +37,14 @@ export default function FinanzasTableroPage() {
     setData(null);
     setOff(false);
     setErr('');
-    Promise.all([loadTablero(cur.since, cur.until), loadSeries(cur.since, cur.until), loadMonthExpenses(monthOf(cur.since)).catch(() => null)])
+    // La serie de publicidad a veces falla un momento (Meta o Shopify): se reintenta una vez antes de rendirse.
+    const seriesWithRetry = async () => {
+      const first = await loadSeries(cur.since, cur.until);
+      if (first.ok || first.notConnected) return first;
+      await new Promise((r) => setTimeout(r, 1500));
+      return loadSeries(cur.since, cur.until);
+    };
+    Promise.all([loadTablero(cur.since, cur.until), seriesWithRetry(), loadMonthExpenses(monthOf(cur.since)).catch(() => null)])
       .then(([t, series, month]) => {
         if (cancelled) return;
         if (!t.connected) {
@@ -60,6 +67,7 @@ export default function FinanzasTableroPage() {
     const { t, ads, month } = data;
     const b: PygBlock = canal === 'all' ? t.total : t[canal];
     const all = canal === 'all';
+    const adsKnown = ads != null;
     const publicidad = all ? ads ?? 0 : 0;
     const profitBruto = b.margen_antes_publicidad - publicidad;
     const adm = month ? month.items.filter((i) => i.kind === 'admin') : [];
@@ -73,7 +81,7 @@ export default function FinanzasTableroPage() {
     const ebitda = profitBruto - gastoAdm;
     const fin = month ? month.items.filter((i) => i.kind === 'fin').reduce((a, i) => a + i.actual, 0) : 0;
     const utilNeta = ebitda - (all ? fin : 0);
-    return { b, all, publicidad, profitBruto, gastoAdm, ebitda, fin: all ? fin : 0, utilNeta, useRate, rate, goal, admActual };
+    return { b, all, adsKnown, publicidad, profitBruto, gastoAdm, ebitda, fin: all ? fin : 0, utilNeta, useRate, rate, goal, admActual };
   }, [data, canal]);
 
   const rows: { label: string; v: number; minus?: boolean; total?: boolean; hide?: boolean }[] = view
@@ -90,12 +98,12 @@ export default function FinanzasTableroPage() {
         { label: 'Comisión de pasarela', v: view.b.pasarela, minus: true },
         { label: 'Impuesto 4x1000', v: view.b.impuesto, minus: true },
         { label: 'Margen antes de publicidad', v: view.b.margen_antes_publicidad, total: true },
-        { label: 'Publicidad (Meta)', v: view.publicidad, minus: true, hide: !view.all },
-        { label: 'Profit bruto', v: view.profitBruto, total: true, hide: !view.all },
-        { label: view.useRate ? `Gastos administrativos (${(view.rate * 100).toFixed(1).replace('.', ',')} % de los ingresos)` : 'Gastos administrativos (real cargado)', v: view.gastoAdm, minus: true, hide: !view.all },
-        { label: 'EBITDA', v: view.ebitda, total: true, hide: !view.all },
-        { label: 'Gastos financieros', v: view.fin, minus: true, hide: !view.all },
-        { label: 'Utilidad neta', v: view.utilNeta, total: true, hide: !view.all },
+        { label: 'Publicidad (Meta)', v: view.publicidad, minus: true, hide: !view.all || !view.adsKnown },
+        { label: 'Profit bruto', v: view.profitBruto, total: true, hide: !view.all || !view.adsKnown },
+        { label: view.useRate ? `Gastos administrativos (${(view.rate * 100).toFixed(1).replace('.', ',')} % de los ingresos)` : 'Gastos administrativos (real cargado)', v: view.gastoAdm, minus: true, hide: !view.all || !view.adsKnown },
+        { label: 'EBITDA', v: view.ebitda, total: true, hide: !view.all || !view.adsKnown },
+        { label: 'Gastos financieros', v: view.fin, minus: true, hide: !view.all || !view.adsKnown },
+        { label: 'Utilidad neta', v: view.utilNeta, total: true, hide: !view.all || !view.adsKnown },
       ]
     : [];
 
@@ -109,7 +117,7 @@ export default function FinanzasTableroPage() {
     if (rc != null && rc >= 0.2) alerts.push({ tone: 'warn', text: `Devoluciones altas en contra entrega: ${pc(rc)} de los pedidos cerrados${ra != null ? ` (en pago anticipado, ${pc(ra)})` : ''}.` });
     if (t.cobertura.productos_sin_costo > 0)
       alerts.push({ tone: 'warn', text: `${t.cobertura.productos_sin_costo} de ${t.cobertura.productos} productos no tienen costo o flete: el margen se ve más alto de lo real. Complétalos en Complementario.` });
-    if (view.all && data.ads == null) alerts.push({ tone: 'info', text: `No se pudo leer la publicidad: ${data.adsErr || 'sin datos de Meta'}. La cascada termina antes de publicidad.` });
+    if (view.all && data.ads == null) alerts.push({ tone: 'bad', text: `No se pudo leer la publicidad (${data.adsErr || 'sin datos de Meta'}). Sin ella no se calcula el EBITDA ni la utilidad neta: recarga la página en un momento.` });
     if (view.all && month && !(month.sales_goal > 0)) alerts.push({ tone: 'info', text: 'Sin meta de ventas del mes: el gasto administrativo usa el valor real cargado. Escríbela en Gastos del mes.' });
     if (view.all && month && month.sales_goal === 0 && view.admActual === 0 && month.items.every((i) => i.budget === 0 && i.actual === 0))
       alerts.push({ tone: 'info', text: 'Aún no cargas gastos del mes: el EBITDA no descuenta gastos administrativos.' });
@@ -150,9 +158,11 @@ export default function FinanzasTableroPage() {
           `${fmt.n(view.b.devueltos)} devueltos · ${fmt.n(view.b.en_transito + view.b.pendientes)} aún abiertos`,
         ],
         view.all
-          ? ['ROAS real', view.publicidad > 0 ? (view.b.ingresos_reales / view.publicidad).toFixed(2) : '—', `publicidad ${fmt.money(view.publicidad)}`]
+          ? ['ROAS real', view.adsKnown && view.publicidad > 0 ? (view.b.ingresos_reales / view.publicidad).toFixed(2) : '—', `publicidad ${fmt.money(view.publicidad)}`]
           : ['Publicidad', 'compartida', 'solo se reparte en «Todo»'],
-        view.all
+        view.all && !view.adsKnown
+          ? ['EBITDA', '—', 'sin dato de publicidad']
+          : view.all
           ? ['EBITDA', fmt.money(view.ebitda), view.b.ingresos_reales > 0 ? `${pc(view.ebitda / view.b.ingresos_reales)} de los ingresos` : '']
           : ['Margen antes de publicidad', fmt.money(view.b.margen_antes_publicidad), view.b.ingresos_reales > 0 ? `${pc(view.b.margen_antes_publicidad / view.b.ingresos_reales)} de los ingresos` : ''],
       ]
