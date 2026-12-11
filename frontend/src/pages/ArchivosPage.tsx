@@ -868,7 +868,7 @@ export default function ArchivosPage() {
     <>
       <header style={hero}>
         <div style={{ flex: '1 1 240px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 14, minWidth: 0 }}>
-          <img src="/brand/raizko-logo.png" alt="Raizko" width={144} height={48} style={{ borderRadius: 12, flexShrink: 0 }} />
+          <img src="/brand/raizko-logo-transparente.png" alt="Raizko" width={131} height={40} style={{ flexShrink: 0 }} />
           <h1 style={{ margin: 0, whiteSpace: 'nowrap', fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
             Archivos
           </h1>
