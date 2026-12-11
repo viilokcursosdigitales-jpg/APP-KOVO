@@ -773,3 +773,28 @@ CREATE TABLE IF NOT EXISTS shopify_privacy_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE shopify_privacy_requests ENABLE ROW LEVEL SECURITY;
+
+-- Archivos: carpetas y documentos privados de la empresa (PDF, Word, Excel, imágenes).
+CREATE TABLE IF NOT EXISTS file_folders (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  parent_id INTEGER REFERENCES file_folders (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS org_files (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  folder_id INTEGER REFERENCES file_folders (id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  data BYTEA NOT NULL,
+  created_by INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_org_files_org ON org_files (organization_id, folder_id);
+ALTER TABLE presentations ADD COLUMN IF NOT EXISTS folder_id INTEGER REFERENCES file_folders (id) ON DELETE SET NULL;
+ALTER TABLE file_folders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org_files ENABLE ROW LEVEL SECURITY;

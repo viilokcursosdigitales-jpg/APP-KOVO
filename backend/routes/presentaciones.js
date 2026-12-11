@@ -24,6 +24,7 @@ const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
 const dns = require('dns').promises;
+const { resolveFolder } = require('./archivos');
 
 const FOUNDER_EMAIL = 'cavimo25@gmail.com';
 const MAX_TOTAL_BYTES = 4 * 1024 * 1024;
@@ -306,6 +307,7 @@ function shapePresentation(row, files, req, domain) {
     public_id: row.public_id,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    folder_id: row.folder_id ?? null,
     files,
     url: custom || fallback,
     custom_url: custom,
@@ -345,7 +347,7 @@ function createPresentacionesRouter({ pool, verifyToken, scopeToOrganization }) 
       const orgId = req.organizationId;
       const domain = await orgDomain(pool, orgId);
       const r = await pool.query(
-        `SELECT id, slug, title, public_id, created_at, updated_at FROM presentations
+        `SELECT id, slug, title, public_id, folder_id, created_at, updated_at FROM presentations
           WHERE organization_id = $1 ORDER BY updated_at DESC`,
         [orgId],
       );
@@ -380,11 +382,12 @@ function createPresentacionesRouter({ pool, verifyToken, scopeToOrganization }) 
     try {
       const orgId = req.organizationId;
       const slug = await uniquePresentationSlug(pool, orgId, (req.body && req.body.slug) || title, null);
+      const folderId = (await resolveFolder(pool, orgId, req.body && req.body.folder_id)) || null;
       await client.query('BEGIN');
       const ins = await client.query(
-        `INSERT INTO presentations (organization_id, slug, title, public_id, created_by)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id, slug, title, public_id, created_at, updated_at`,
-        [orgId, slug, title, crypto.randomBytes(9).toString('base64url'), req.user.userId || null],
+        `INSERT INTO presentations (organization_id, slug, title, public_id, created_by, folder_id)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, slug, title, public_id, folder_id, created_at, updated_at`,
+        [orgId, slug, title, crypto.randomBytes(9).toString('base64url'), req.user.userId || null, folderId],
       );
       await writeFiles(client, ins.rows[0].id, parsed.files);
       await client.query('COMMIT');
@@ -429,7 +432,7 @@ function createPresentacionesRouter({ pool, verifyToken, scopeToOrganization }) 
       await client.query('BEGIN');
       const up = await client.query(
         `UPDATE presentations SET title = $1, slug = $2, updated_at = now() WHERE id = $3
-         RETURNING id, slug, title, public_id, created_at, updated_at`,
+         RETURNING id, slug, title, public_id, folder_id, created_at, updated_at`,
         [title, slug, id],
       );
       if (parsed) await writeFiles(client, id, parsed.files);
@@ -613,4 +616,5 @@ module.exports = {
   createPresentationHostMiddleware,
   createPresentacionesRouter,
   createDominioRouter,
+  founderOnly,
 };

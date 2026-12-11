@@ -1327,6 +1327,12 @@ app.use(
   require('./routes/whopData')({ pool, verifyToken, scopeToOrganization, requireRole }),
 );
 
+// Archivos por carpetas (privados). Mismo acceso que Presentaciones.
+app.use(
+  '/api/archivos',
+  require('./routes/archivos').createArchivosRouter({ pool, verifyToken, scopeToOrganization, guard: presentacionesModule.founderOnly }),
+);
+
 // Presentaciones (HTML propios para compartir) y dominio propio para sus enlaces.
 app.use(
   '/api/presentaciones',

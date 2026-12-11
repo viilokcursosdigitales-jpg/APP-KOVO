@@ -196,7 +196,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('calculadora-precio', <IconCalculadora />, ['servicio']),
     soonItem('calculadora-ltv', <IconCalculadora />, ['plataforma']),
     soonItem('calculadora-lanzamiento', <IconCalculadora />, ['coaching']),
-    { to: '/presentaciones', label: 'Presentaciones', icon: <IconLayout />, moduleId: null, founderOnly: true },
+    { to: '/archivos', label: 'Archivos', icon: <IconLayout />, moduleId: null, founderOnly: true },
   ];
   const integraciones: NavItem[] = [
     { to: '/canales?tab=shopify', label: 'Conexión Shopify', icon: <IconShare />, moduleId: 'canales' },

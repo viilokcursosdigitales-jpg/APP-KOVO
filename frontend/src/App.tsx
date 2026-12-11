@@ -63,7 +63,7 @@ const AdsFunnelPage = lazy(() => import('./pages/AdsFunnelPage'));
 const ConexionPancakePage = lazy(() => import('./pages/ConexionPancakePage'));
 const ConexionPancakeCrmPage = lazy(() => import('./pages/ConexionPancakeCrmPage'));
 const IntegracionesPage = lazy(() => import('./pages/IntegracionesPage'));
-const PresentacionesPage = lazy(() => import('./pages/PresentacionesPage'));
+const ArchivosPage = lazy(() => import('./pages/ArchivosPage'));
 const SistemaPage = lazy(() => import('./pages/SistemaPage'));
 const ConexionDominioPage = lazy(() => import('./pages/ConexionDominioPage'));
 const EmbudoWhatsappPage = lazy(() => import('./pages/EmbudoWhatsappPage'));
@@ -166,7 +166,8 @@ export default function App() {
               <Route path="/conexion-pancake-crm" element={<ConexionPancakeCrmPage />} />
               <Route path="/integraciones" element={<IntegracionesPage />} />
               <Route path="/sistema" element={<RouteErrorBoundary><SistemaPage /></RouteErrorBoundary>} />
-              <Route path="/presentaciones" element={<RouteErrorBoundary><PresentacionesPage /></RouteErrorBoundary>} />
+              <Route path="/archivos" element={<RouteErrorBoundary><ArchivosPage /></RouteErrorBoundary>} />
+              <Route path="/presentaciones" element={<Navigate to="/archivos" replace />} />
               <Route path="/conexion-dominio" element={<RouteErrorBoundary><ConexionDominioPage /></RouteErrorBoundary>} />
               <Route path="/embudo-whatsapp" element={<EmbudoWhatsappPage />} />
               <Route path="/embudos" element={<EmbudosVentaPage />} />

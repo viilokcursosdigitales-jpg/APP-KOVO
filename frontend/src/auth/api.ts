@@ -41,7 +41,8 @@ function requestMethod(init: RequestInit): string {
 }
 
 function isGetCacheableRequest(method: string, init: RequestInit): boolean {
-  return method === 'GET' && init.body === undefined;
+  // «no-store» = sin la memoria de respuestas (obligatorio para descargar archivos: ella guarda texto).
+  return method === 'GET' && init.body === undefined && init.cache !== 'no-store';
 }
 
 export function clearApiGetCache(pathContains?: string): void {

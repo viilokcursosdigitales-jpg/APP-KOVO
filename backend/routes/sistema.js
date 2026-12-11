@@ -32,6 +32,7 @@ const META_VERSION_END = { 'v21.0': '2027-01-21' };
 
 const TABLE_NAMES = {
   presentation_files: 'Presentaciones',
+  org_files: 'Archivos',
   pancake_conversations: 'Conversaciones de WhatsApp',
   dropi_orders: 'Pedidos de Dropi',
   meta_daily_snapshots: 'Historial de Meta',

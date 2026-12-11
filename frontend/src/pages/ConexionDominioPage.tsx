@@ -177,7 +177,7 @@ export default function ConexionDominioPage() {
           <div style={{ flex: 1, minWidth: 200 }}>
             <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary }}>Dominio propio</div>
             <div style={{ fontSize: 13, color: ds.textSecondary, marginTop: 3 }}>
-              Para que los enlaces de tus <Link to="/presentaciones" style={{ color: ds.brand }}>Presentaciones</Link> salgan con tu marca, por ejemplo{' '}
+              Para que los enlaces de tus <Link to="/archivos" style={{ color: ds.brand }}>Archivos</Link> salgan con tu marca, por ejemplo{' '}
               <b>presentaciones.raizko.com/flujo-ventas/</b>.
             </div>
           </div>
