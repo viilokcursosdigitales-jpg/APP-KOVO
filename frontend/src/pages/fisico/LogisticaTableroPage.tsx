@@ -141,11 +141,6 @@ export default function LogisticaTableroPage() {
               <Metric label="En tránsito" value={fmt.n(d.en_transito)} />
               <Metric label="Cancelados" value={fmt.n(d.cancelados)} />
               <Metric label="Ventas entregadas" value={fmt.money(d.ventas_entregadas)} />
-              <Metric
-                label="Utilidad estimada"
-                value={d.utilidad_estimada == null ? '—' : fmt.money(d.utilidad_estimada)}
-                tone={d.utilidad_estimada == null ? undefined : d.utilidad_estimada >= 0 ? 'good' : 'bad'}
-              />
             </PlatformCard>
           ) : (
             <PlatformCard
