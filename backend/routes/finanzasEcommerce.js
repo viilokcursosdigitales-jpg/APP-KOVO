@@ -1,0 +1,287 @@
+'use strict';
+
+/**
+ * Finanzas de ecommerce (productos físicos) — estructura de costos P&G con datos reales de Dropi.
+ *
+ *   GET  /api/fisico/finanzas/config           → ajustes de costos (recaudo, pasarela, 4x1000, flete de devolución)
+ *   PUT  /api/fisico/finanzas/config           → guarda los ajustes (owner/admin)
+ *   GET  /api/fisico/finanzas/pyg-dropi        → cascada por tipo de pago (?since=YYYY-MM-DD&until=YYYY-MM-DD)
+ *   GET  /api/fisico/finanzas/product-links    → pares producto de Dropi ↔ producto de Shopify
+ *   PUT  /api/fisico/finanzas/product-links    → crea o quita un par (owner/admin)
+ *
+ * Tipo de pago: Dropi manda rate_type «CON RECAUDO» (contra entrega) o «SIN RECAUDO» (pago anticipado).
+ * La publicidad y los gastos fijos NO se calculan aquí: se suman en el cliente (Meta y gastos fijos).
+ */
+
+const express = require('express');
+const negocioFisico = require('./negocioFisico');
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86400000;
+
+const num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const str = (v, max = 200) => String(v == null ? '' : v).trim().slice(0, max);
+
+const DEFAULT_SETTINGS = {
+  cod_collection_pct: 0, // % del valor cobrado que cobra la transportadora por el recaudo
+  gateway_pct: 0, // % de comisión de la pasarela sobre ventas con pago anticipado
+  gateway_fixed: 0, // valor fijo por venta con pago anticipado
+  bank_tax_pct: 0.4, // 4x1000 (Colombia). En otros países se pone 0.
+  return_freight_pct: 100, // el flete de vuelta de una devolución, como % del flete de ida
+};
+
+/** Ajusta un porcentaje a un rango válido; vacío o inválido → null. */
+function pct(v, max = 100) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+}
+function money(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Contra entrega (CON RECAUDO) o pago anticipado (SIN RECAUDO). Sin dato se toma como contra entrega. */
+function paymentTypeOf(rateType) {
+  return /SIN\s*RECAUDO/i.test(String(rateType || '')) ? 'ant' : 'cod';
+}
+
+function emptyBlock() {
+  return {
+    pedidos: 0, cancelados: 0, devueltos: 0, entregados: 0, en_transito: 0, pendientes: 0,
+    ventas_tienda: 0, cancelados_monto: 0, devueltos_monto: 0, en_transito_monto: 0,
+    ingresos_reales: 0, costo_producto: 0, envio: 0, devolucion: 0, recaudo: 0, pasarela: 0, impuesto: 0,
+    margen_antes_publicidad: 0,
+  };
+}
+
+/**
+ * Cascada P&G con pedidos reales de Dropi.
+ * Solo se reconocen ingresos y costos de pedidos ya cerrados (entregados o devueltos); lo que sigue en camino se muestra aparte.
+ * @param {Array<{status:string,total:number,rate_type:string,items:any[]}>} orders
+ * @param {Map<string,{unit_cost:number|null,avg_freight:number|null}>} costs
+ */
+function computePyg(orders, costs, settings, flagsOf, keyOf) {
+  const blocks = { cod: emptyBlock(), ant: emptyBlock() };
+  const missing = new Set();
+  const seen = new Set();
+  let entregadosSinCosto = 0;
+
+  for (const o of orders) {
+    const b = blocks[paymentTypeOf(o.rate_type)];
+    const f = flagsOf(o.status);
+    const total = num(o.total);
+    const items = Array.isArray(o.items) ? o.items : [];
+    b.pedidos += 1;
+    b.ventas_tienda += total;
+
+    for (const it of items) {
+      const k = keyOf(it);
+      seen.add(k);
+      const c = costs.get(k);
+      if (!c || c.unit_cost == null || c.avg_freight == null) missing.add(k);
+    }
+
+    if (f.canc) {
+      b.cancelados += 1;
+      b.cancelados_monto += total;
+      continue;
+    }
+    if (!f.del && !f.ret) {
+      if (f.ship) {
+        b.en_transito += 1;
+        b.en_transito_monto += total;
+      } else {
+        b.pendientes += 1;
+        b.en_transito_monto += total;
+      }
+      continue;
+    }
+
+    // Pedido cerrado: un solo flete por pedido (el mayor flete promedio de sus productos).
+    const freight = Math.max(0, ...items.map((it) => (costs.get(keyOf(it)) || {}).avg_freight || 0));
+    b.envio += freight;
+    if (f.ret) {
+      b.devueltos += 1;
+      b.devueltos_monto += total;
+      b.devolucion += (freight * settings.return_freight_pct) / 100;
+      continue;
+    }
+    b.entregados += 1;
+    b.ingresos_reales += total;
+    let complete = items.length > 0;
+    for (const it of items) {
+      const c = costs.get(keyOf(it));
+      if (!c || c.unit_cost == null) complete = false;
+      else b.costo_producto += c.unit_cost * (num(it.qty) || 1);
+    }
+    if (!complete) entregadosSinCosto += 1;
+  }
+
+  for (const key of ['cod', 'ant']) {
+    const b = blocks[key];
+    if (key === 'cod') b.recaudo = (b.ingresos_reales * settings.cod_collection_pct) / 100;
+    else b.pasarela = (b.ingresos_reales * settings.gateway_pct) / 100 + b.entregados * settings.gateway_fixed;
+    b.impuesto = (b.ingresos_reales * settings.bank_tax_pct) / 100;
+    b.margen_antes_publicidad =
+      b.ingresos_reales - b.costo_producto - b.envio - b.devolucion - b.recaudo - b.pasarela - b.impuesto;
+  }
+
+  const total = emptyBlock();
+  for (const key of ['cod', 'ant']) for (const k of Object.keys(total)) total[k] += blocks[key][k];
+
+  return {
+    cod: blocks.cod,
+    ant: blocks.ant,
+    total,
+    cobertura: { productos: seen.size, productos_sin_costo: missing.size, entregados_sin_costo: entregadosSinCosto },
+  };
+}
+
+module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, scopeToOrganization, requireRole }) {
+  const router = express.Router();
+  router.use(verifyToken, scopeToOrganization);
+  const admin = requireRole('owner', 'admin');
+
+  async function loadSettings(orgId) {
+    try {
+      const q = await pool.query(
+        `SELECT cod_collection_pct, gateway_pct, gateway_fixed, bank_tax_pct, return_freight_pct
+         FROM finance_settings WHERE organization_id=$1`,
+        [orgId],
+      );
+      if (!q.rows[0]) return { ...DEFAULT_SETTINGS, saved: false };
+      const r = q.rows[0];
+      return {
+        cod_collection_pct: num(r.cod_collection_pct),
+        gateway_pct: num(r.gateway_pct),
+        gateway_fixed: num(r.gateway_fixed),
+        bank_tax_pct: num(r.bank_tax_pct),
+        return_freight_pct: num(r.return_freight_pct),
+        saved: true,
+      };
+    } catch (e) {
+      if (e && e.code === '42P01') return { ...DEFAULT_SETTINGS, saved: false };
+      throw e;
+    }
+  }
+
+  router.get('/config', async (req, res) => {
+    try {
+      res.json({ settings: await loadSettings(req.organizationId), defaults: DEFAULT_SETTINGS });
+    } catch (e) {
+      console.error('[finanzas] config GET', e.message);
+      res.status(500).json({ error: 'No se pudieron leer los ajustes' });
+    }
+  });
+
+  router.put('/config', admin, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const cod = pct(b.cod_collection_pct);
+      const gw = pct(b.gateway_pct);
+      const tax = pct(b.bank_tax_pct, 10);
+      const ret = pct(b.return_freight_pct, 300);
+      const fixed = money(b.gateway_fixed);
+      if ([cod, gw, tax, ret, fixed].some((v) => v === null)) {
+        return res.status(400).json({ error: 'Revisa los valores: los porcentajes van entre 0 y 100 (4x1000 hasta 10) y los montos no pueden ser negativos' });
+      }
+      await pool.query(
+        `INSERT INTO finance_settings (organization_id, cod_collection_pct, gateway_pct, gateway_fixed, bank_tax_pct, return_freight_pct, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,now())
+         ON CONFLICT (organization_id) DO UPDATE SET
+           cod_collection_pct=EXCLUDED.cod_collection_pct, gateway_pct=EXCLUDED.gateway_pct, gateway_fixed=EXCLUDED.gateway_fixed,
+           bank_tax_pct=EXCLUDED.bank_tax_pct, return_freight_pct=EXCLUDED.return_freight_pct, updated_at=now()`,
+        [req.organizationId, cod, gw, fixed, tax, ret],
+      );
+      res.json({ settings: await loadSettings(req.organizationId) });
+    } catch (e) {
+      console.error('[finanzas] config PUT', e.message);
+      res.status(500).json({ error: 'No se pudieron guardar los ajustes' });
+    }
+  });
+
+  router.get('/pyg-dropi', async (req, res) => {
+    try {
+      const since = String(req.query.since || '');
+      const until = String(req.query.until || '');
+      if (!YMD.test(since) || !YMD.test(until) || since > until) return res.status(400).json({ error: 'Rango de fechas no válido' });
+      if (Date.parse(until) - Date.parse(since) > 400 * DAY_MS) return res.status(400).json({ error: 'El rango es demasiado largo (máximo 400 días)' });
+      const orgId = req.organizationId;
+      const conn = await pool.query('SELECT 1 FROM dropi_connections WHERE organization_id=$1', [orgId]);
+      if (!conn.rows[0]) return res.json({ connected: false });
+
+      const [oq, cq, settings] = await Promise.all([
+        pool.query(
+          `SELECT status, total, rate_type, items FROM dropi_orders
+           WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
+          [orgId, since, until],
+        ),
+        pool.query(
+          `SELECT product_key, unit_cost, avg_freight FROM logistics_product_costs WHERE organization_id=$1 AND source='dropi'`,
+          [orgId],
+        ),
+        loadSettings(orgId),
+      ]);
+      const costs = new Map();
+      for (const r of cq.rows) {
+        costs.set(r.product_key, {
+          unit_cost: r.unit_cost == null ? null : num(r.unit_cost),
+          avg_freight: r.avg_freight == null ? null : num(r.avg_freight),
+        });
+      }
+      const pyg = computePyg(oq.rows, costs, settings, negocioFisico.dropiFlags, negocioFisico.productKey);
+      res.json({ connected: true, since, until, settings, ...pyg });
+    } catch (e) {
+      console.error('[finanzas] pyg-dropi', e.message);
+      res.status(500).json({ error: 'No se pudo calcular el resultado con los pedidos de Dropi' });
+    }
+  });
+
+  router.get('/product-links', async (req, res) => {
+    try {
+      const q = await pool.query(
+        'SELECT dropi_key, shopify_product_id::text AS shopify_product_id FROM product_links WHERE organization_id=$1',
+        [req.organizationId],
+      );
+      res.json({ links: q.rows });
+    } catch (e) {
+      if (e && e.code === '42P01') return res.json({ links: [] });
+      console.error('[finanzas] product-links GET', e.message);
+      res.status(500).json({ error: 'No se pudieron leer los productos emparejados' });
+    }
+  });
+
+  router.put('/product-links', admin, async (req, res) => {
+    try {
+      const key = str(req.body && req.body.dropi_key, 200);
+      if (!key) return res.status(400).json({ error: 'Falta el producto de Dropi' });
+      const raw = req.body && req.body.shopify_product_id;
+      if (raw === null || raw === undefined || raw === '') {
+        await pool.query('DELETE FROM product_links WHERE organization_id=$1 AND dropi_key=$2', [req.organizationId, key]);
+        return res.json({ ok: true, dropi_key: key, shopify_product_id: null });
+      }
+      const sid = String(raw).trim();
+      if (!/^\d{1,20}$/.test(sid)) return res.status(400).json({ error: 'El producto de Shopify no es válido' });
+      await pool.query(
+        `INSERT INTO product_links (organization_id, dropi_key, shopify_product_id) VALUES ($1,$2,$3)
+         ON CONFLICT (organization_id, dropi_key) DO UPDATE SET shopify_product_id=EXCLUDED.shopify_product_id`,
+        [req.organizationId, key, sid],
+      );
+      res.json({ ok: true, dropi_key: key, shopify_product_id: sid });
+    } catch (e) {
+      console.error('[finanzas] product-links PUT', e.message);
+      res.status(500).json({ error: 'No se pudo guardar el emparejamiento' });
+    }
+  });
+
+  return router;
+};
+
+module.exports.computePyg = computePyg;
+module.exports.paymentTypeOf = paymentTypeOf;
+module.exports.DEFAULT_SETTINGS = DEFAULT_SETTINGS;

@@ -86,6 +86,7 @@ const PATH_TO_MODULE: Record<string, AppModuleId> = {
   '/logistica/complementario': 'reporte_2_dropi',
   '/finanzas/estado-resultados': 'ganancia_diaria',
   '/finanzas/gastos-fijos': 'ganancia_diaria',
+  '/finanzas/costos': 'ganancia_diaria',
 };
 
 const MODULE_TO_PATH: Record<AppModuleId, string> = {

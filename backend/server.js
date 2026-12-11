@@ -1368,6 +1368,12 @@ app.use(
   }),
 );
 
+// Finanzas de ecommerce: cascada P&G con pedidos reales de Dropi, ajustes de costos y emparejado de productos.
+app.use(
+  '/api/fisico/finanzas',
+  require('./routes/finanzasEcommerce')({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
 app.use(
   '/api/fisico',

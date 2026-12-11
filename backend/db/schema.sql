@@ -649,6 +649,28 @@ CREATE TABLE IF NOT EXISTS logistics_product_costs (
   PRIMARY KEY (organization_id, source, product_key)
 );
 
+-- Finanzas de ecommerce: ajustes de costos por empresa (recaudo contra entrega, pasarela, 4x1000, flete de devolución).
+CREATE TABLE IF NOT EXISTS finance_settings (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  cod_collection_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+  gateway_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+  gateway_fixed DOUBLE PRECISION NOT NULL DEFAULT 0,
+  bank_tax_pct DOUBLE PRECISION NOT NULL DEFAULT 0.4,
+  return_freight_pct DOUBLE PRECISION NOT NULL DEFAULT 100,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Mismo producto en Dropi y en Shopify (para compartir costo y flete).
+CREATE TABLE IF NOT EXISTS product_links (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  dropi_key TEXT NOT NULL,
+  shopify_product_id BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, dropi_key)
+);
+ALTER TABLE finance_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE product_links ENABLE ROW LEVEL SECURITY;
+
 -- Presentaciones: páginas HTML propias (diagramas, propuestas) que se comparten con un enlace público.
 CREATE TABLE IF NOT EXISTS presentations (
   id SERIAL PRIMARY KEY,

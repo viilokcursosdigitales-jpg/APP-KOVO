@@ -338,3 +338,91 @@ export function parseAmount(raw: string): number {
   if (m) return Number(`${m[1].replace(/[.,]/g, '') || '0'}.${m[2]}`);
   return Number(s.replace(/[.,]/g, ''));
 }
+
+/* ---------- Finanzas de ecommerce: ajustes, cascada P&G con Dropi y emparejado de productos ---------- */
+
+export type FinanceSettings = {
+  cod_collection_pct: number;
+  gateway_pct: number;
+  gateway_fixed: number;
+  bank_tax_pct: number;
+  return_freight_pct: number;
+  saved?: boolean;
+};
+
+export async function loadFinanceConfig(): Promise<{ settings: FinanceSettings; defaults: FinanceSettings }> {
+  const r = await apiFetch('/api/fisico/finanzas/config');
+  const j = (await r.json().catch(() => ({}))) as { settings?: FinanceSettings; defaults?: FinanceSettings; error?: string };
+  if (!r.ok || !j.settings || !j.defaults) throw new Error(j.error || 'No se pudieron leer los ajustes');
+  return { settings: j.settings, defaults: j.defaults };
+}
+
+export type PygBlock = {
+  pedidos: number;
+  cancelados: number;
+  devueltos: number;
+  entregados: number;
+  en_transito: number;
+  pendientes: number;
+  ventas_tienda: number;
+  cancelados_monto: number;
+  devueltos_monto: number;
+  en_transito_monto: number;
+  ingresos_reales: number;
+  costo_producto: number;
+  envio: number;
+  devolucion: number;
+  recaudo: number;
+  pasarela: number;
+  impuesto: number;
+  margen_antes_publicidad: number;
+};
+
+export type PygDropi =
+  | { connected: false }
+  | {
+      connected: true;
+      since: string;
+      until: string;
+      cod: PygBlock;
+      ant: PygBlock;
+      total: PygBlock;
+      cobertura: { productos: number; productos_sin_costo: number; entregados_sin_costo: number };
+    };
+
+export async function loadPygDropi(since: string, until: string): Promise<PygDropi> {
+  const r = await apiFetch(`/api/fisico/finanzas/pyg-dropi?since=${since}&until=${until}`);
+  const j = (await r.json().catch(() => ({}))) as PygDropi & { error?: string };
+  if (!r.ok) throw new Error((j as { error?: string }).error || 'No se pudo calcular el resultado');
+  return j;
+}
+
+export type ProductLink = { dropi_key: string; shopify_product_id: string };
+
+export async function loadProductLinks(): Promise<ProductLink[]> {
+  const r = await apiFetch('/api/fisico/finanzas/product-links');
+  const j = (await r.json().catch(() => ({}))) as { links?: ProductLink[]; error?: string };
+  if (!r.ok) throw new Error(j.error || 'No se pudieron leer los productos emparejados');
+  return j.links || [];
+}
+
+/** Quita acentos, símbolos y mayúsculas para comparar nombres de producto. */
+export function normalizeName(s: string): string[] {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1);
+}
+
+/** Parecido entre dos nombres (0 a 1): palabras en común sobre palabras en total. */
+export function nameSimilarity(a: string, b: string): number {
+  const A = new Set(normalizeName(a));
+  const B = new Set(normalizeName(b));
+  if (!A.size || !B.size) return 0;
+  let common = 0;
+  for (const w of A) if (B.has(w)) common += 1;
+  return common / (A.size + B.size - common);
+}

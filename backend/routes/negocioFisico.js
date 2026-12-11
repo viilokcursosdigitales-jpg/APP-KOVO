@@ -450,3 +450,6 @@ module.exports = function createNegocioFisicoRouter({ pool, verifyToken, scopeTo
 
   return router;
 };
+
+module.exports.dropiFlags = dropiFlags;
+module.exports.productKey = productKey;
