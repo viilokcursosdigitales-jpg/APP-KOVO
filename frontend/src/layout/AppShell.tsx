@@ -48,7 +48,7 @@ type NavItem = {
   soon?: boolean;
   /** En productos físicos: variantes que lo ven. Sin valor: las dos. */
   variants?: readonly PhysicalVariantId[];
-  /** Solo lo ve el dueño de la herramienta (cavimo25@gmail.com). */
+  /** Solo lo ve el dueño de la herramienta (cavimo25@gmail.com) dentro de su empresa Raizko. */
   founderOnly?: boolean;
   /** Administración de Kovo: solo el dueño de la herramienta, y solo dentro de la empresa Kovo. */
   kovoOrgOnly?: boolean;
@@ -118,6 +118,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const location = useLocation();
   const canViewRegisteredUsers = String(user?.email || '').trim().toLowerCase() === 'cavimo25@gmail.com';
   const isKovoOrg = canViewRegisteredUsers && Number(organization?.id) === KOVO_ORG_ID;
+  const isRaizkoOrg = canViewRegisteredUsers && Number(organization?.id) === 13;
   const [expanded, setExpanded] = useState<CollapseState>(() =>
     typeof localStorage !== 'undefined' ? readCollapseState() : { ...defaultExpandedState },
   );
@@ -211,7 +212,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const visibleByAccess = (items: NavItem[]) =>
     items.filter(
       (it) =>
-        (!it.founderOnly || canViewRegisteredUsers) &&
+        (!it.founderOnly || isRaizkoOrg) &&
         (!it.kovoOrgOnly || isKovoOrg) &&
         (!it.models || it.models.includes(businessModel)) &&
         (!it.variants || (businessModel === 'fisico' && it.variants.includes(physicalVariant))) &&

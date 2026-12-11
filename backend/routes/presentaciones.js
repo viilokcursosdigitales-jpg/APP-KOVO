@@ -59,7 +59,10 @@ const MIME = {
 const SANDBOX_CSP =
   'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads';
 
-const isFounder = (req) => String((req.user && req.user.email) || '').trim().toLowerCase() === FOUNDER_EMAIL;
+/** El módulo es del fundador y solo dentro de su empresa Raizko. */
+const RAIZKO_ORG_ID = 13;
+const isFounder = (req) =>
+  String((req.user && req.user.email) || '').trim().toLowerCase() === FOUNDER_EMAIL && Number(req.organizationId) === RAIZKO_ORG_ID;
 
 function founderOnly(req, res, next) {
   if (!isFounder(req)) return res.status(403).json({ error: 'Este módulo aún no está disponible para tu cuenta.' });

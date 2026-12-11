@@ -512,7 +512,8 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
 
 export default function IntegracionesPage() {
   const { canAccessModule, organization, user } = useAuth();
-  const isFounder = String(user?.email || '').trim().toLowerCase() === FOUNDER_EMAIL;
+  // El dominio propio es de las presentaciones: solo en la empresa Raizko (id 13)
+  const isFounder = String(user?.email || '').trim().toLowerCase() === FOUNDER_EMAIL && Number(organization?.id) === 13;
   const navigate = useNavigate();
   const model = normalizeBusinessModel(organization?.business_model);
   const providers = useMemo(
