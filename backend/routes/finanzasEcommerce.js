@@ -7,6 +7,7 @@
  *   PUT  /api/fisico/finanzas/config           → guarda los ajustes (owner/admin)
  *   GET  /api/fisico/finanzas/pyg-dropi        → cascada por tipo de pago (?since=YYYY-MM-DD&until=YYYY-MM-DD)
  *   GET  /api/fisico/finanzas/comparativo      → Dropi y Poscake por separado: cascada, por día, estado y tipo de pago
+ *   GET/PUT /api/fisico/finanzas/gastos-mes    → presupuesto contra real por categoría (?month=YYYY-MM); PUT /gastos-mes/cierre abre o cierra el mes
  *   GET  /api/fisico/finanzas/product-links    → pares producto de Dropi ↔ producto de Shopify
  *   PUT  /api/fisico/finanzas/product-links    → crea o quita un par (owner/admin)
  *
@@ -50,6 +51,12 @@ function money(v) {
 function paymentTypeOf(rateType) {
   return /SIN\s*RECAUDO/i.test(String(rateType || '')) ? 'ant' : 'cod';
 }
+
+/** Categorías fijas de los gastos del mes. admin = antes del EBITDA; fin = debajo del EBITDA. */
+const EXPENSE_CATEGORIES = {
+  admin: ['Personal y comisiones', 'Arriendo y servicios', 'Plataformas y software', 'Contabilidad y legales', 'Otros administrativos'],
+  fin: ['Intereses', 'Comisiones bancarias', 'Otros financieros'],
+};
 
 function emptyBlock() {
   return {
@@ -319,6 +326,106 @@ module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, sco
     }
   });
 
+  // ---- Gastos del mes: presupuesto contra real por categoría, meta de ventas y cierre ----
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const MAX_AMOUNT = 1e12;
+
+  async function loadMonth(orgId, month) {
+    const [b, e] = await Promise.all([
+      pool.query('SELECT sales_goal, closed FROM month_budgets WHERE organization_id=$1 AND month=$2', [orgId, month]),
+      pool.query('SELECT kind, category, budget, actual FROM month_expenses WHERE organization_id=$1 AND month=$2', [orgId, month]),
+    ]);
+    const stored = new Map(e.rows.map((r) => [`${r.kind}|${r.category}`, r]));
+    const items = [];
+    for (const kind of ['admin', 'fin']) {
+      for (const category of EXPENSE_CATEGORIES[kind]) {
+        const r = stored.get(`${kind}|${category}`);
+        items.push({ kind, category, budget: r ? num(r.budget) : 0, actual: r ? num(r.actual) : 0 });
+      }
+    }
+    return { month, sales_goal: b.rows[0] ? num(b.rows[0].sales_goal) : 0, closed: b.rows[0] ? Boolean(b.rows[0].closed) : false, items };
+  }
+
+  router.get('/gastos-mes', async (req, res) => {
+    try {
+      const month = String(req.query.month || '');
+      if (!MONTH_RE.test(month)) return res.status(400).json({ error: 'Mes no válido' });
+      res.json(await loadMonth(req.organizationId, month));
+    } catch (e) {
+      if (e && e.code === '42P01') return res.json({ month: String(req.query.month || ''), sales_goal: 0, closed: false, items: [] });
+      console.error('[finanzas] gastos-mes GET', e.message);
+      res.status(500).json({ error: 'No se pudieron leer los gastos del mes' });
+    }
+  });
+
+  router.put('/gastos-mes', admin, async (req, res) => {
+    let client = null;
+    try {
+      const b = req.body || {};
+      const month = String(b.month || '');
+      if (!MONTH_RE.test(month)) return res.status(400).json({ error: 'Mes no válido' });
+      const goalIn = b.sales_goal === undefined ? null : money(b.sales_goal);
+      if (goalIn === null && b.sales_goal !== undefined) return res.status(400).json({ error: 'La meta de ventas no es válida' });
+      const items = Array.isArray(b.items) ? b.items : [];
+      if (items.length > 40) return res.status(400).json({ error: 'Demasiadas categorías' });
+      const clean = [];
+      for (const it of items) {
+        const kind = it && it.kind;
+        const category = it && String(it.category || '');
+        if (!EXPENSE_CATEGORIES[kind] || !EXPENSE_CATEGORIES[kind].includes(category)) return res.status(400).json({ error: 'Categoría no válida' });
+        const budget = money(it.budget);
+        const actual = money(it.actual);
+        if (budget === null || actual === null || budget > MAX_AMOUNT || actual > MAX_AMOUNT) return res.status(400).json({ error: 'Los montos no pueden ser negativos ni vacíos' });
+        clean.push({ kind, category, budget, actual });
+      }
+      const orgId = req.organizationId;
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const cur = await client.query('SELECT sales_goal, closed FROM month_budgets WHERE organization_id=$1 AND month=$2 FOR UPDATE', [orgId, month]);
+      const closed = cur.rows[0] ? Boolean(cur.rows[0].closed) : false;
+      // Mes cerrado: el presupuesto y la meta quedan bloqueados; solo se corrige el real.
+      const goal = closed ? (cur.rows[0] ? num(cur.rows[0].sales_goal) : 0) : goalIn === null ? (cur.rows[0] ? num(cur.rows[0].sales_goal) : 0) : goalIn;
+      await client.query(
+        `INSERT INTO month_budgets (organization_id, month, sales_goal, closed) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (organization_id, month) DO UPDATE SET sales_goal=EXCLUDED.sales_goal, updated_at=now()`,
+        [orgId, month, goal, closed],
+      );
+      for (const it of clean) {
+        await client.query(
+          `INSERT INTO month_expenses (organization_id, month, kind, category, budget, actual) VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (organization_id, month, kind, category) DO UPDATE SET
+             budget = CASE WHEN $7 THEN month_expenses.budget ELSE EXCLUDED.budget END, actual=EXCLUDED.actual, updated_at=now()`,
+          [orgId, month, it.kind, it.category, it.budget, it.actual, closed],
+        );
+      }
+      await client.query('COMMIT');
+      res.json(await loadMonth(orgId, month));
+    } catch (e) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      console.error('[finanzas] gastos-mes PUT', e.message);
+      res.status(500).json({ error: 'No se pudieron guardar los gastos del mes' });
+    } finally {
+      if (client) client.release();
+    }
+  });
+
+  router.put('/gastos-mes/cierre', admin, async (req, res) => {
+    try {
+      const month = String((req.body && req.body.month) || '');
+      if (!MONTH_RE.test(month)) return res.status(400).json({ error: 'Mes no válido' });
+      const closed = Boolean(req.body && req.body.closed);
+      await pool.query(
+        `INSERT INTO month_budgets (organization_id, month, closed) VALUES ($1,$2,$3)
+         ON CONFLICT (organization_id, month) DO UPDATE SET closed=EXCLUDED.closed, updated_at=now()`,
+        [req.organizationId, month, closed],
+      );
+      res.json(await loadMonth(req.organizationId, month));
+    } catch (e) {
+      console.error('[finanzas] gastos-mes cierre', e.message);
+      res.status(500).json({ error: 'No se pudo cambiar el estado del mes' });
+    }
+  });
+
   router.get('/product-links', async (req, res) => {
     try {
       const q = await pool.query(
@@ -362,3 +469,4 @@ module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, sco
 module.exports.computePyg = computePyg;
 module.exports.paymentTypeOf = paymentTypeOf;
 module.exports.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
+module.exports.EXPENSE_CATEGORIES = EXPENSE_CATEGORIES;

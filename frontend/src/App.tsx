@@ -41,6 +41,7 @@ function InicioPorModelo() {
 const EstadoResultadosPage = lazy(() => import('./pages/fisico/EstadoResultadosPage'));
 const GastosFijosPage = lazy(() => import('./pages/fisico/GastosFijosPage'));
 const FinanzasCostosPage = lazy(() => import('./pages/fisico/FinanzasCostosPage'));
+const GastosMesPage = lazy(() => import('./pages/fisico/GastosMesPage'));
 const FinanzasComparativoPage = lazy(() => import('./pages/fisico/FinanzasComparativoPage'));
 const MarketingTableroPage = lazy(() => import('./pages/fisico/MarketingTableroPage'));
 const LogisticaTableroPage = lazy(() => import('./pages/fisico/LogisticaTableroPage'));
@@ -209,6 +210,7 @@ export default function App() {
               <Route path="/finanzas/estado-resultados" element={<RouteErrorBoundary><EstadoResultadosPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/gastos-fijos" element={<RouteErrorBoundary><GastosFijosPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/costos" element={<RouteErrorBoundary><FinanzasCostosPage /></RouteErrorBoundary>} />
+              <Route path="/finanzas/gastos-mes" element={<RouteErrorBoundary><GastosMesPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/comparativo" element={<RouteErrorBoundary><FinanzasComparativoPage /></RouteErrorBoundary>} />
             </Route>
             <Route path="/profile" element={<Profile />} />

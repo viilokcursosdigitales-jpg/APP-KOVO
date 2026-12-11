@@ -446,3 +446,15 @@ export async function loadComparativo(since: string, until: string): Promise<Com
   if (!r.ok) throw new Error(j.error || 'No se pudo calcular el comparativo');
   return j;
 }
+
+/* ---------- Gastos del mes (presupuesto contra real) ---------- */
+
+export type MonthExpense = { kind: 'admin' | 'fin'; category: string; budget: number; actual: number };
+export type MonthData = { month: string; sales_goal: number; closed: boolean; items: MonthExpense[] };
+
+export async function loadMonthExpenses(month: string): Promise<MonthData> {
+  const r = await apiFetch(`/api/fisico/finanzas/gastos-mes?month=${month}`);
+  const j = (await r.json().catch(() => ({}))) as MonthData & { error?: string };
+  if (!r.ok) throw new Error(j.error || 'No se pudieron leer los gastos del mes');
+  return j;
+}

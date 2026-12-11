@@ -671,6 +671,28 @@ CREATE TABLE IF NOT EXISTS product_links (
 ALTER TABLE finance_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE product_links ENABLE ROW LEVEL SECURITY;
 
+-- Gastos del mes: meta de ventas y estado (abierto/cerrado) por mes, y presupuesto contra real por categoría.
+CREATE TABLE IF NOT EXISTS month_budgets (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  month CHAR(7) NOT NULL,
+  sales_goal DOUBLE PRECISION NOT NULL DEFAULT 0,
+  closed BOOLEAN NOT NULL DEFAULT false,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, month)
+);
+CREATE TABLE IF NOT EXISTS month_expenses (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  month CHAR(7) NOT NULL,
+  kind VARCHAR(8) NOT NULL,
+  category TEXT NOT NULL,
+  budget DOUBLE PRECISION NOT NULL DEFAULT 0,
+  actual DOUBLE PRECISION NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, month, kind, category)
+);
+ALTER TABLE month_budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE month_expenses ENABLE ROW LEVEL SECURITY;
+
 -- Presentaciones: páginas HTML propias (diagramas, propuestas) que se comparten con un enlace público.
 CREATE TABLE IF NOT EXISTS presentations (
   id SERIAL PRIMARY KEY,
