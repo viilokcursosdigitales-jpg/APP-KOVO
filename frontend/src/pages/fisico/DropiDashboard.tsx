@@ -286,6 +286,12 @@ function Table({
   );
 }
 
+const effColor = (r: Row) => {
+  const rate = efectividad(r);
+  if (rate === null || fewData(r, MIN_CLOSED)) return '#94a3b8';
+  return rate >= 80 ? '#16a34a' : rate >= 70 ? '#d97706' : '#dc2626';
+};
+
 /** Un anillo por producto: de los envíos ya cerrados, cuántos se entregaron. */
 function Rings({ rows, fmt, style }: { rows: Row[]; fmt: ReturnType<typeof useFmt>; style?: CSSProperties }) {
   const R = 30;
@@ -298,7 +304,7 @@ function Rings({ rows, fmt, style }: { rows: Row[]; fmt: ReturnType<typeof useFm
         {rows.map((r) => {
           const rate = efectividad(r);
           const few = fewData(r, MIN_CLOSED);
-          const color = rate === null ? ds.borderCard : few ? '#94a3b8' : rate >= 80 ? '#16a34a' : rate >= 70 ? '#d97706' : '#dc2626';
+          const color = effColor(r);
           const detail = `${r.name}: ${fmt.n(r.entregados)} entregados, ${fmt.n(r.devoluciones)} devoluciones`;
           return (
             <figure key={r.name} title={detail} style={{ margin: 0, textAlign: 'center', minWidth: 0 }}>
@@ -365,6 +371,146 @@ async function downloadExcel(file: string, first: string, rows: Row[]) {
   XLSX.writeFile(book, file);
 }
 
+type Fmt = ReturnType<typeof useFmt>;
+
+/** Cifra clave de una pestaña. */
+function Fact({ label, value, detail }: { label: string; value: ReactNode; detail?: string }) {
+  return (
+    <div style={{ ...card, padding: '14px 16px', minWidth: 0 }}>
+      <div style={{ fontSize: 12, color: ds.textSecondary }}>{label}</div>
+      <div style={{ fontSize: 18, fontWeight: 800, color: ds.textPrimary, margin: '6px 0 2px', overflowWrap: 'anywhere' }}>{value}</div>
+      <div style={{ fontSize: 12, color: ds.textMuted, minHeight: 18 }}>{detail}</div>
+    </div>
+  );
+}
+
+function Facts({ tab, rows, orders, fmt }: { tab: ListTab; rows: Row[]; orders: Order[]; fmt: Fmt }) {
+  const rate = (r: Row) => {
+    const v = efectividad(r);
+    return v === null ? 'sin envíos cerrados' : `${fmt.pct(v, 0)} de efectividad`;
+  };
+  let facts: Array<{ label: string; value: ReactNode; detail?: string }> = [];
+
+  if (tab === 'transportadoras') {
+    const ranked = sortRows(rows.filter((r) => r.entregados + r.devoluciones >= MIN_CLOSED), { key: 'efectividad', desc: true });
+    const pick = (label: string, r?: Row) => ({ label, value: r?.name ?? '—', detail: r ? rate(r) : 'Faltan envíos cerrados' });
+    const top = sortRows(rows, DEFAULT_SORT)[0];
+    facts = [
+      pick('Mejor efectividad', ranked[0]),
+      pick('Peor efectividad', ranked.length > 1 ? ranked[ranked.length - 1] : undefined),
+      { label: 'La más usada', value: top?.name ?? '—', detail: top ? `${fmt.n(top.pedidos)} de ${fmt.n(orders.length)} pedidos` : undefined },
+    ];
+  } else if (tab === 'ciudades') {
+    const worst = rows
+      .filter((r) => r.devoluciones > 0)
+      .sort((a, b) => b.devoluciones - a.devoluciones || efectividad(a)! - efectividad(b)!)
+      .slice(0, 3);
+    facts = worst.length
+      ? worst.map((r, i) => ({
+          label: ['Más devoluciones', 'Segunda con más devoluciones', 'Tercera con más devoluciones'][i],
+          value: r.name,
+          detail: `${fmt.n(r.devoluciones)} ${r.devoluciones === 1 ? 'devolución' : 'devoluciones'} · ${rate(r)}`,
+        }))
+      : [{ label: 'Devoluciones', value: 'Ninguna', detail: 'No hay ciudades con devoluciones en este período' }];
+  } else if (tab === 'usuarios') {
+    const returned = orders.filter((o) => o.group === 'devolucion');
+    const repeat = rows.filter((r) => r.devoluciones > 1).length;
+    facts = [
+      { label: 'Usuarios con devoluciones', value: fmt.n(rows.length) },
+      { label: 'Repiten devolución', value: fmt.n(repeat), detail: 'con 2 o más devoluciones' },
+      { label: 'Valor devuelto', value: fmt.money(returned.reduce((t, o) => t + o.total, 0)), detail: `${fmt.n(returned.length)} pedidos devueltos` },
+    ];
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
+      {facts.map((f) => (
+        <Fact key={f.label} {...f} />
+      ))}
+    </div>
+  );
+}
+
+const barLabel: CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5, color: ds.textPrimary, marginBottom: 4 };
+
+function Bar({ width, color }: { width: number; color: string }) {
+  return (
+    <div style={{ height: 10, background: ds.bgSubtle, borderRadius: 4 }}>
+      <div style={{ height: '100%', width: `${width}%`, background: color, borderRadius: '0 4px 4px 0' }} />
+    </div>
+  );
+}
+
+/** El gráfico que acompaña a cada tabla. */
+function SideChart({ tab, rows, orders, fmt, style }: { tab: ListTab; rows: Row[]; orders: Order[]; fmt: Fmt; style?: CSSProperties }) {
+  let heading = '';
+  let note = '';
+  let items: ReactNode[] = [];
+
+  if (tab === 'transportadoras') {
+    heading = 'Entregas frente a devoluciones';
+    note = 'Verde: entregados · Rojo: devoluciones';
+    items = sortRows(rows, DEFAULT_SORT).map((r) => {
+      const closed = r.entregados + r.devoluciones;
+      const detail = closed ? `${fmt.n(r.entregados)} entregados · ${fmt.n(r.devoluciones)} devoluciones` : 'Sin envíos cerrados';
+      return (
+        <div key={r.name} title={detail}>
+          <div style={barLabel}>
+            <span>{r.name}</span>
+            <strong>{closed ? fmt.pct((r.entregados / closed) * 100, 0) : '—'}</strong>
+          </div>
+          <div style={{ display: 'flex', gap: 2, height: 12, background: ds.bgSubtle, borderRadius: 4, overflow: 'hidden' }}>
+            {r.entregados ? <span style={{ flex: r.entregados, background: '#16a34a' }} /> : null}
+            {r.devoluciones ? <span style={{ flex: r.devoluciones, background: '#dc2626' }} /> : null}
+          </div>
+          <div style={{ fontSize: 11.5, color: ds.textMuted, marginTop: 3 }}>{detail}</div>
+        </div>
+      );
+    });
+  } else if (tab === 'ciudades') {
+    heading = 'Las 10 ciudades con más pedidos';
+    note = 'La barra es la efectividad; en gris, pocos datos';
+    items = sortRows(rows, DEFAULT_SORT)
+      .slice(0, 10)
+      .map((r) => {
+        const v = efectividad(r);
+        return (
+          <div key={r.name}>
+            <div style={barLabel}>
+              <span>
+                {r.name} <span style={{ color: ds.textMuted }}>· {fmt.n(r.pedidos)} pedidos</span>
+              </span>
+              <strong>{v === null ? '—' : fmt.pct(v, 0)}</strong>
+            </div>
+            <Bar width={v ?? 0} color={effColor(r)} />
+          </div>
+        );
+      });
+  } else {
+    heading = 'Productos más devueltos';
+    note = 'Pedidos devueltos por producto';
+    const products = breakdown(orders.filter((o) => o.group === 'devolucion'), productsOf).slice(0, 10);
+    const max = Math.max(1, ...products.map((r) => r.pedidos));
+    items = products.map((r) => (
+      <div key={r.name}>
+        <div style={barLabel}>
+          <span>{r.name}</span>
+          <strong>{fmt.n(r.pedidos)}</strong>
+        </div>
+        <Bar width={(r.pedidos / max) * 100} color="#dc2626" />
+      </div>
+    ));
+  }
+
+  return (
+    <section style={{ ...card, minWidth: 0, ...style }}>
+      <h2 style={{ ...title, marginBottom: 4 }}>{heading}</h2>
+      <p style={{ margin: '0 0 14px', fontSize: 11.5, color: ds.textMuted }}>{note}</p>
+      <div style={{ display: 'grid', gap: 12 }}>{items}</div>
+    </section>
+  );
+}
+
 function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; fmt: ReturnType<typeof useFmt>; suffix: string }) {
   const [sorts, setSorts] = useState<Partial<Record<ListTab, Sort>>>({});
   const [queries, setQueries] = useState<Partial<Record<ListTab, string>>>({});
@@ -381,7 +527,8 @@ function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; f
   // Cada usuario tiene pocos pedidos: ahí el aviso de pocos datos solo sería ruido
   const min = tab === 'usuarios' ? 0 : MIN_CLOSED;
   const query = queries[tab] || '';
-  const found = list.build(orders).filter((r) => !query || plain(`${r.name} ${r.sub || ''}`).includes(plain(query.trim())));
+  const every = list.build(orders);
+  const found = every.filter((r) => !query || plain(`${r.name} ${r.sub || ''}`).includes(plain(query.trim())));
   const rows = sortRows(found, sort, min);
 
   if (tab === 'usuarios' && !query && !rows.length) return <Notice tone="info">Ningún usuario tiene devoluciones en este período.</Notice>;
@@ -412,14 +559,22 @@ function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; f
     <Table heading={`${list.heading} (${fmt.n(rows.length)})`} first={list.first} rows={rows} fmt={fmt} sort={sort} onSort={onSort} min={min} tools={tools} style={style} />
   );
 
-  return tab === 'productos' ? (
+  const side: CSSProperties = { flex: '2 1 320px' };
+  const columns = (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
       {table({ flex: '3 1 520px' })}
-      <Rings rows={rows} fmt={fmt} style={{ flex: '2 1 320px' }} />
+      {tab === 'productos' ? <Rings rows={rows} fmt={fmt} style={side} /> : <SideChart tab={tab} rows={every} orders={orders} fmt={fmt} style={side} />}
     </div>
+  );
+
+  // Misma estructura en todas: cifras clave, tabla y su gráfico al lado
+  return tab === 'productos' ? (
+    columns
   ) : (
-    // Ancho limitado para que las cifras no queden lejos del nombre
-    table({ maxWidth: 860 })
+    <>
+      <Facts tab={tab} rows={every} orders={orders} fmt={fmt} />
+      {columns}
+    </>
   );
 }
 
