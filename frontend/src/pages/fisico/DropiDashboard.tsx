@@ -108,7 +108,7 @@ function Carrier({ name }: { name: string }) {
   if (!logo) return <>{name}</>;
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
-      <img src={`/transportadoras/${logo}`} alt="" width={30} height={30} style={{ objectFit: 'contain', borderRadius: 6, border: `1px solid ${ds.borderCard}`, background: '#fff', flexShrink: 0 }} />
+      <img src={`/transportadoras/${logo}?v=2`} alt="" width={30} height={30} style={{ objectFit: 'contain', borderRadius: 6, border: `1px solid ${ds.borderCard}`, background: '#fff', flexShrink: 0 }} />
       <span>{name}</span>
     </span>
   );
