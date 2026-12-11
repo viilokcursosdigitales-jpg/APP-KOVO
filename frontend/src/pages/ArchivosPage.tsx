@@ -272,7 +272,34 @@ type Entry =
 
 const extOf = (name: string) => (name.split('.').pop() || '').toLowerCase();
 const isImage = (f: OrgFile) => f.mime.startsWith('image/');
-const canPreview = (f: OrgFile) => isImage(f) || f.mime === 'application/pdf';
+/** Word y Excel que se pueden dibujar en la página (los formatos viejos .doc y .ppt solo se descargan). */
+const officeKind = (f: OrgFile): 'word' | 'sheet' | null => {
+  const e = extOf(f.name);
+  if (e === 'docx') return 'word';
+  if (e === 'xlsx' || e === 'xls' || e === 'csv') return 'sheet';
+  return null;
+};
+const canPreview = (f: OrgFile) => isImage(f) || f.mime === 'application/pdf' || officeKind(f) !== null;
+
+const OFFICE_CSS = `body{font-family:Inter,Arial,sans-serif;color:#111d15;margin:0;padding:32px;line-height:1.5;font-size:14px;background:#fff}
+h1,h2,h3{line-height:1.25}table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #cbd5e1;padding:6px 10px;vertical-align:top}
+th{background:#f1f5f9}img{max-width:100%}h2.hoja{font-size:15px;margin:28px 0 4px;color:#475569}@media print{body{padding:0}}`;
+
+/** Convierte un Word o un Excel en una página para verla dentro de KOVO. */
+async function officeToHtml(blob: Blob, kind: 'word' | 'sheet'): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  let body = '';
+  if (kind === 'word') {
+    const mammoth = await import('mammoth');
+    body = (await mammoth.convertToHtml({ arrayBuffer: buf })).value;
+  } else {
+    const XLSX = await import('xlsx');
+    const wb = XLSX.read(buf, { type: 'array' });
+    body = wb.SheetNames.map((n) => `<h2 class="hoja">${n.replace(/[<>&]/g, '')}</h2>${XLSX.utils.sheet_to_html(wb.Sheets[n], { header: '', footer: '' })}`).join('');
+    body = body.replace(/<title>[\s\S]*?<\/title>/gi, '').replace(/<\/?(html|body|head|meta)[^>]*>/gi, '');
+  }
+  return `<!doctype html><meta charset="utf-8"><style>${OFFICE_CSS}</style>${body}`;
+}
 
 function badgeOf(ext: string): { text: string; color: string } {
   if (ext === 'pdf') return { text: 'PDF', color: '#dc2626' };
@@ -369,6 +396,68 @@ function MoveSelect({ entry, folders, onMove }: { entry: Entry; folders: Folder[
         </option>
       ))}
     </select>
+  );
+}
+
+/** Menú de tres puntos de un archivo: Descargar, Mover y Eliminar. */
+function FileMenu({ entry, folders, onDownload, onMove, onAskDelete }: { entry: Entry; folders: Folder[]; onDownload: () => void; onMove: (folderId: number | null) => void; onAskDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const options = folders
+    .filter((f) => f.id !== entry.folder_id)
+    .map((f) => ({ id: f.id, label: trail(folders, f.id).map((x) => x.name).join(' / ') }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  const item: React.CSSProperties = { display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'transparent', padding: '9px 14px', fontSize: 13, fontWeight: 500, color: ds.textPrimary, cursor: 'pointer', fontFamily: 'inherit', overflowWrap: 'anywhere' };
+  const close = () => {
+    setOpen(false);
+    setMoving(false);
+  };
+  return (
+    <div ref={ref} style={{ position: 'relative', zIndex: 3, flexShrink: 0 }}>
+      <button type="button" onClick={() => { setOpen(!open); setMoving(false); }} aria-label={`Más opciones de ${entry.title}`} aria-haspopup="menu" aria-expanded={open} title="Más opciones" style={{ ...softBtn, background: 'transparent', padding: 9, color: ds.textMuted }}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+          <circle cx="8" cy="2.5" r="1.6" />
+          <circle cx="8" cy="8" r="1.6" />
+          <circle cx="8" cy="13.5" r="1.6" />
+        </svg>
+      </button>
+      {open ? (
+        <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', minWidth: 190, maxWidth: 280, maxHeight: 320, overflowY: 'auto', background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, boxShadow: '0 8px 24px rgba(15,23,42,0.16)', padding: '4px 0' }}>
+          {moving ? (
+            <>
+              <button type="button" role="menuitem" style={{ ...item, color: ds.textMuted }} onClick={() => setMoving(false)}>← Volver</button>
+              {entry.folder_id !== null ? (
+                <button type="button" role="menuitem" style={item} onClick={() => { close(); onMove(null); }}>Inicio (sin carpeta)</button>
+              ) : null}
+              {options.map((o) => (
+                <button key={o.id} type="button" role="menuitem" style={item} onClick={() => { close(); onMove(o.id); }}>{o.label}</button>
+              ))}
+              {options.length === 0 && entry.folder_id === null ? <div style={{ ...item, color: ds.textMuted, cursor: 'default' }}>No hay otras carpetas</div> : null}
+            </>
+          ) : (
+            <>
+              <button type="button" role="menuitem" style={item} onClick={() => { close(); onDownload(); }}>Descargar</button>
+              <button type="button" role="menuitem" style={item} onClick={() => setMoving(true)}>Mover a…</button>
+              <button type="button" role="menuitem" style={{ ...item, color: ds.dangerText }} onClick={() => { close(); onAskDelete(); }}>Eliminar</button>
+            </>
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -506,9 +595,6 @@ function EntryCard({ entry, folders, where, copied, confirming, asRow, onOpen, o
   } else {
     actions = (
       <>
-        <button type="button" onClick={() => onAskDelete(true)} aria-label={`Borrar ${entry.title}`} title="Borrar" style={{ ...softBtn, ...above, background: 'transparent', padding: 9, color: ds.textMuted }}>
-          <IconTrash size={15} />
-        </button>
         <button type="button" onClick={main} style={{ ...primaryBtn, ...above }}>
           {opensInPage ? 'Abrir' : 'Descargar'}
         </button>
@@ -538,8 +624,9 @@ function EntryCard({ entry, folders, where, copied, confirming, asRow, onOpen, o
           {where ? <div style={{ fontSize: 12, color: ds.textMuted, marginTop: 2, overflowWrap: 'anywhere' }}>En: {where}</div> : null}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
-          <MoveSelect entry={entry} folders={folders} onMove={onMove} />
+          {entry.tipo === 'presentacion' ? <MoveSelect entry={entry} folders={folders} onMove={onMove} /> : null}
           {actions}
+          {entry.tipo === 'archivo' && !confirming ? <FileMenu entry={entry} folders={folders} onDownload={onDownload} onMove={onMove} onAskDelete={() => onAskDelete(true)} /> : null}
         </div>
       </div>
       <button type="button" onClick={main} aria-label={`${opensInPage ? 'Abrir' : 'Descargar'} ${entry.title}`} style={{ position: 'absolute', inset: 0, zIndex: 1, border: 0, background: 'transparent', borderRadius: 12, cursor: 'pointer' }} />
@@ -566,10 +653,29 @@ function Crumb({ text, current, onGo, onDropEntry }: { text: string; current: bo
 
 function FileViewer({ file, onBack, onDownload }: { file: OrgFile; onBack: () => void; onDownload: () => void }) {
   const blob = useBlobUrl(file.id);
+  const kind = officeKind(file);
+  const [office, setOffice] = useState<{ id: number; html: string; error: string } | null>(null);
+  useEffect(() => {
+    if (!kind || !blob.url) return;
+    let off = false;
+    fetch(blob.url)
+      .then((r) => r.blob())
+      .then((b) => officeToHtml(b, kind))
+      .then((html) => !off && setOffice({ id: file.id, html, error: '' }))
+      .catch(() => !off && setOffice({ id: file.id, html: '', error: 'No se pudo mostrar este documento. Descárgalo para abrirlo.' }));
+    return () => {
+      off = true;
+    };
+  }, [kind, blob.url, file.id]);
+  const shown = office && office.id === file.id ? office : null;
   let content: React.ReactNode = null;
-  if (blob.error) content = <div style={{ ...panel, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>{blob.error}</div>;
-  else if (!blob.url) content = <div style={{ ...panel, fontSize: 13, color: ds.textMuted }}>Abriendo…</div>;
-  else if (isImage(file)) {
+  if (blob.error || shown?.error) content = <div style={{ ...panel, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>{blob.error || shown?.error}</div>;
+  else if (!blob.url || (kind && !shown)) content = <div style={{ ...panel, fontSize: 13, color: ds.textMuted }}>Abriendo…</div>;
+  else if (kind && shown) {
+    content = (
+      <iframe srcDoc={shown.html} sandbox="" title={file.name} style={{ width: '100%', height: 'calc(100vh - 150px)', minHeight: 480, border: `1px solid ${ds.borderCard}`, borderRadius: 14, background: '#fff', display: 'block' }} />
+    );
+  } else if (isImage(file)) {
     content = (
       <div style={{ ...panel, textAlign: 'center' }}>
         <img src={blob.url} alt={file.name} style={{ maxWidth: '100%', borderRadius: 8 }} />
