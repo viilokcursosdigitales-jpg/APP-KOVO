@@ -64,6 +64,7 @@ const ConexionPancakePage = lazy(() => import('./pages/ConexionPancakePage'));
 const ConexionPancakeCrmPage = lazy(() => import('./pages/ConexionPancakeCrmPage'));
 const IntegracionesPage = lazy(() => import('./pages/IntegracionesPage'));
 const PresentacionesPage = lazy(() => import('./pages/PresentacionesPage'));
+const SistemaPage = lazy(() => import('./pages/SistemaPage'));
 const ConexionDominioPage = lazy(() => import('./pages/ConexionDominioPage'));
 const EmbudoWhatsappPage = lazy(() => import('./pages/EmbudoWhatsappPage'));
 const EmbudosVentaPage = lazy(() => import('./pages/EmbudosVentaPage'));
@@ -164,6 +165,7 @@ export default function App() {
               <Route path="/conexion-pancake" element={<ConexionPancakePage />} />
               <Route path="/conexion-pancake-crm" element={<ConexionPancakeCrmPage />} />
               <Route path="/integraciones" element={<IntegracionesPage />} />
+              <Route path="/sistema" element={<RouteErrorBoundary><SistemaPage /></RouteErrorBoundary>} />
               <Route path="/presentaciones" element={<RouteErrorBoundary><PresentacionesPage /></RouteErrorBoundary>} />
               <Route path="/conexion-dominio" element={<RouteErrorBoundary><ConexionDominioPage /></RouteErrorBoundary>} />
               <Route path="/embudo-whatsapp" element={<EmbudoWhatsappPage />} />

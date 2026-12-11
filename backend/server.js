@@ -1341,6 +1341,20 @@ app.use(
   }),
 );
 
+// Estado del sistema (capacidad y alertas): solo el dueño, en su empresa Kovo.
+app.use(
+  '/api/sistema',
+  require('./routes/sistema').createSistemaRouter({
+    pool,
+    verifyToken,
+    scopeToOrganization,
+    proofsDir: COMMISSION_PAYMENT_PROOFS_DIR,
+    getMailTransportInfo,
+    shopifyApiVersion: process.env.SHOPIFY_API_VERSION || process.env.SHOPIFY_API_VERSTON || '2026-04',
+    metaGraphVersion: process.env.META_GRAPH_VERSION || 'v26.0',
+  }),
+);
+
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
 app.use(
   '/api/fisico',

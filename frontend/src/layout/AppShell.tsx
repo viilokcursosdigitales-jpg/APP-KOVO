@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { apiFetch, getStoredToken } from '../auth/api';
+import SystemBell from '../components/SystemBell';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
 import { OrgAvatar } from '../components/OrgLogo';
 import { MyOrganizationsSection, OrgSwitcherStrip } from '../components/OrgSwitcher';
@@ -206,6 +207,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
     { to: '/settings', label: 'Empresa', icon: <IconSettings />, moduleId: null },
     { to: '/permisos', label: 'Permisos', icon: <IconShield />, moduleId: null },
+    { to: '/sistema', label: 'Estado del sistema', icon: <IconShield />, moduleId: null, kovoOrgOnly: true },
     { to: '/admin/dashboard-content', label: 'Contenido inicio', icon: <IconLayout />, moduleId: null, kovoOrgOnly: true },
   ];
 
@@ -514,7 +516,7 @@ export function AppShell() {
   const [mobile, setMobile] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionStatusPayload | null>(null);
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, organization } = useAuth();
 
   // El modo oscuro solo vale dentro de la app; las páginas públicas (login, precios…) van siempre en claro.
   useEffect(() => {
@@ -577,6 +579,9 @@ export function AppShell() {
     };
   }, [location.pathname]);
 
+  // Avisos de capacidad y fallos: solo el dueño de la herramienta, dentro de su empresa Kovo.
+  const showSystemBell = isBypassUser && Number(organization?.id) === KOVO_ORG_ID;
+
   const isExpired =
     !isBypassUser && subscription != null && (!subscription.canAccess || subscription.status === 'expired');
 
@@ -601,6 +606,7 @@ export function AppShell() {
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: '100%' }}>
+            {showSystemBell ? <SystemBell /> : null}
             <SubscriptionBanner subscription={subscription} userEmail={user?.email} />
             {isExpired ? (
               <div
