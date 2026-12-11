@@ -25,8 +25,11 @@ const GROUPS: Array<{ id: Group; label: string; color: string }> = [
 function summarize(orders: Order[]) {
   const count: Record<Group, number> = { entregado: 0, transito: 0, pendiente: 0, devolucion: 0, cancelado: 0 };
   let ventas = 0;
+  let vendido = 0;
   for (const o of orders) {
     count[o.group] += 1;
+    // Como el «Total vendido» de Dropi: todo menos lo cancelado
+    if (o.group !== 'cancelado') vendido += o.total;
     if (o.group === 'entregado') ventas += o.total;
   }
   const cerrados = count.entregado + count.devolucion;
@@ -34,6 +37,7 @@ function summarize(orders: Order[]) {
     pedidos: orders.length,
     count,
     ventas,
+    vendido,
     tasa: cerrados ? (count.entregado / cerrados) * 100 : null,
   };
 }
@@ -134,12 +138,13 @@ function Delta({ cur, prev, show, inverse }: { cur: number | null; prev: number 
 }
 
 /** Con «to», la tarjeta lleva a la pestaña con el detalle. */
-function Stat({ label, value, delta, to, hint }: { label: string; value: ReactNode; delta: ReactNode; to?: string; hint?: string }) {
+function Stat({ label, value, delta, to, hint, note }: { label: string; value: ReactNode; delta: ReactNode; to?: string; hint?: string; note?: string }) {
   const body = (
     <>
       <div style={{ fontSize: 12, color: ds.textSecondary }}>{label}</div>
       <div style={{ fontSize: 'clamp(16px, 1.25vw, 22px)', fontWeight: 800, color: ds.textPrimary, margin: '6px 0 2px', whiteSpace: 'nowrap' }}>{value}</div>
       <div style={{ minHeight: 18 }}>{delta}</div>
+      {note ? <div style={{ marginTop: 6, fontSize: 11.5, color: ds.textMuted }}>{note}</div> : null}
       {hint ? <div style={{ marginTop: 6, fontSize: 11.5, color: ds.brand, fontWeight: 600 }}>Ver {hint.toLowerCase()} →</div> : null}
     </>
   );
@@ -885,13 +890,14 @@ export default function DropiDashboard() {
       {data ? (
         <>
           {tab === 'resumen' ? (
-            <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+            <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
               <Stat label="Pedidos" value={fmt.n(now.pedidos)} to={tabLink('ciudades')} hint="Ciudades" delta={<Delta cur={now.pedidos} prev={prev?.pedidos} show={fmt.n} />} />
               <Stat label="Entregados" value={fmt.n(now.count.entregado)} to={tabLink('productos')} hint="Productos" delta={<Delta cur={now.count.entregado} prev={prev?.count.entregado} show={fmt.n} />} />
               <Stat label="Tasa de entrega" value={now.tasa === null ? '—' : fmt.pct(now.tasa, 0)} to={tabLink('transportadoras')} hint="Transportadoras" delta={<Delta cur={now.tasa} prev={prev ? prev.tasa : undefined} show={(n) => fmt.pct(n, 0)} />} />
               <Stat label="Devoluciones" value={fmt.n(now.count.devolucion)} to={tabLink('usuarios')} hint="Usuarios" delta={<Delta cur={now.count.devolucion} prev={prev?.count.devolucion} show={fmt.n} inverse />} />
               <Stat label="En tránsito" value={fmt.n(now.count.transito)} delta={<Delta cur={now.count.transito} prev={prev?.count.transito} show={fmt.n} />} />
               <Stat label="Cancelados" value={fmt.n(now.count.cancelado)} delta={<Delta cur={now.count.cancelado} prev={prev?.count.cancelado} show={fmt.n} inverse />} />
+              <Stat label="Total vendido" value={fmt.money(now.vendido)} note="Sin cancelados" delta={<Delta cur={now.vendido} prev={prev?.vendido} show={fmt.money} />} />
               <Stat label="Ventas entregadas" value={fmt.money(now.ventas)} to={tabLink('productos')} hint="Productos" delta={<Delta cur={now.ventas} prev={prev?.ventas} show={fmt.money} />} />
             </div>
           ) : null}
