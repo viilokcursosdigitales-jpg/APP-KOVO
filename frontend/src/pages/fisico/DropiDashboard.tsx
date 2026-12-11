@@ -84,6 +84,36 @@ const bestRows = (rows: Row[]) =>
     .sort((a, b) => b.entregados - a.entregados || b.ventas - a.ventas)
     .slice(0, 10);
 
+const CARRIER_LOGOS: Array<[RegExp, string]> = [
+  [/env[ií]a/i, 'envia.png'],
+  [/inter\s*r[aá]pid/i, 'interrapidisimo.jpg'],
+  [/coordinadora/i, 'coordinadora.png'],
+  [/\btcc\b/i, 'tcc.jpg'],
+];
+
+/** El nombre de la transportadora con su logo; si no hay logo, solo el nombre. */
+function Carrier({ name }: { name: string }) {
+  const logo = CARRIER_LOGOS.find(([match]) => match.test(name))?.[1];
+  if (!logo) return <>{name}</>;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
+      <span style={{ position: 'relative', width: 34, height: 24, overflow: 'hidden', borderRadius: 5, border: `1px solid ${ds.borderCard}`, background: '#fff', flexShrink: 0 }}>
+        <img
+          src={`/transportadoras/${logo}`}
+          alt=""
+          style={
+            // El de Coordinadora es una palabra muy alargada: se acerca a su símbolo, el nombre ya va al lado
+            logo === 'coordinadora.png'
+              ? { position: 'absolute', width: 142, maxWidth: 'none', left: -4, top: -36 }
+              : { display: 'block', width: '100%', height: '100%', objectFit: 'cover' }
+          }
+        />
+      </span>
+      <span>{name}</span>
+    </span>
+  );
+}
+
 const productsOf = (o: Order) => (o.products.length ? o.products : ['Sin producto']);
 const carrierOf = (o: Order) => [o.carrier || 'Sin transportadora'];
 const cityOf = (o: Order) => [o.city || 'Sin ciudad'];
@@ -216,10 +246,12 @@ function Table({
   sort,
   onSort,
   min = 0,
+  label = (r) => r.name,
   tools,
   style,
 }: {
   min?: number;
+  label?: (r: Row) => ReactNode;
   tools?: ReactNode;
   sort: Sort;
   onSort: (key: SortKey) => void;
@@ -273,7 +305,7 @@ function Table({
               return (
                 <tr key={r.id ?? r.name}>
                   <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', paddingLeft: 0, overflowWrap: 'anywhere' }}>
-                    {r.name}
+                    {label(r)}
                     {r.sub ? <span style={{ display: 'block', fontSize: 11.5, color: ds.textMuted }}>{r.sub}</span> : null}
                   </td>
                   <td style={td}>{fmt.n(r.pedidos)}</td>
@@ -424,15 +456,16 @@ function Facts({ tab, rows, orders, fmt }: { tab: ListTab; rows: Row[]; orders: 
     const { best, worst } = bestWorst(tab, orders);
     const top = sortRows(rows, DEFAULT_SORT)[0];
     const city = tab === 'ciudades';
+    const show = (r?: Row) => (r ? city ? r.name : <Carrier name={r.name} /> : '—');
     facts = [
-      { label: 'Mejor efectividad', value: best?.name ?? '—', detail: best ? rateText(best, fmt) : 'Faltan envíos cerrados', color: best && GOOD },
+      { label: 'Mejor efectividad', value: show(best), detail: best ? rateText(best, fmt) : 'Faltan envíos cerrados', color: best && GOOD },
       {
         label: city ? 'Peor ciudad' : 'Peor efectividad',
-        value: worst?.name ?? '—',
+        value: show(worst),
         detail: worst ? (city ? returnsText(worst, fmt) : rateText(worst, fmt)) : city ? 'No hay devoluciones' : 'Faltan envíos cerrados',
         color: worst && BAD,
       },
-      { label: city ? 'La de más pedidos' : 'La más usada', value: top?.name ?? '—', detail: top ? `${fmt.n(top.pedidos)} de ${fmt.n(orders.length)} pedidos` : undefined },
+      { label: city ? 'La de más pedidos' : 'La más usada', value: show(top), detail: top ? `${fmt.n(top.pedidos)} de ${fmt.n(orders.length)} pedidos` : undefined },
     ];
   } else if (tab === 'usuarios') {
     const returned = orders.filter((o) => o.group === 'devolucion');
@@ -505,8 +538,10 @@ function SideChart({ tab, rows, orders, fmt, style }: { tab: ListTab; rows: Row[
       const detail = closed ? `${fmt.n(r.entregados)} entregados · ${fmt.n(r.devoluciones)} devoluciones` : 'Sin envíos cerrados';
       return (
         <div key={r.name} title={detail}>
-          <div style={barLabel}>
-            <span>{r.name}</span>
+          <div style={{ ...barLabel, alignItems: 'center' }}>
+            <span>
+              <Carrier name={r.name} />
+            </span>
             <strong>{closed ? fmt.pct((r.entregados / closed) * 100, 0) : '—'}</strong>
           </div>
           <div style={{ display: 'flex', gap: 2, height: 12, background: ds.bgSubtle, borderRadius: 4, overflow: 'hidden' }}>
@@ -561,7 +596,7 @@ function SideChart({ tab, rows, orders, fmt, style }: { tab: ListTab; rows: Row[
   );
 }
 
-type Line = { id: string; name: string; value: string };
+type Line = { id: string; name: ReactNode; value: string };
 
 function Overview({ orders, fmt, link }: { orders: Order[]; fmt: Fmt; link: (tab: ListTab) => string }) {
   const top = (tab: ListTab) =>
@@ -569,7 +604,7 @@ function Overview({ orders, fmt, link }: { orders: Order[]; fmt: Fmt; link: (tab
       .slice(0, 5)
       .map((r): Line => {
         const v = efectividad(r);
-        return { id: r.name, name: r.name, value: `${fmt.n(r.pedidos)} pedidos · ${v === null ? '—' : fmt.pct(v, 0)}` };
+        return { id: r.name, name: tab === 'transportadoras' ? <Carrier name={r.name} /> : r.name, value: `${fmt.n(r.pedidos)} pedidos · ${v === null ? '—' : fmt.pct(v, 0)}` };
       });
   const returned = orders.filter((o) => o.group === 'devolucion');
   const people = byCustomer(orders);
@@ -595,7 +630,7 @@ function Overview({ orders, fmt, link }: { orders: Order[]; fmt: Fmt; link: (tab
         const pick = (label: string, r: Row | undefined, color: string, detail: (r: Row) => string) => (
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11.5, color: ds.textMuted }}>{label}</div>
-            <div style={{ fontSize: 14, fontWeight: 800, color: r ? color : ds.textPrimary, overflowWrap: 'anywhere' }}>{r?.name ?? '—'}</div>
+            <div style={{ fontSize: 14, fontWeight: 800, color: r ? color : ds.textPrimary, overflowWrap: 'anywhere' }}>{r ? b.tab === 'transportadoras' ? <Carrier name={r.name} /> : r.name : '—'}</div>
             <div style={{ fontSize: 11.5, color: ds.textMuted }}>{r ? detail(r) : 'Sin datos suficientes'}</div>
           </div>
         );
@@ -614,7 +649,7 @@ function Overview({ orders, fmt, link }: { orders: Order[]; fmt: Fmt; link: (tab
             </div>
             <div style={{ fontSize: 11, fontWeight: 600, color: ds.textMuted, paddingBottom: 4 }}>{b.listTitle}</div>
             {b.lines.map((l) => (
-              <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: `1px solid ${ds.borderCard}`, fontSize: 12.5, color: ds.textPrimary }}>
+              <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: `1px solid ${ds.borderCard}`, fontSize: 12.5, color: ds.textPrimary, alignItems: 'center' }}>
                 <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{l.name}</span>
                 <span style={{ whiteSpace: 'nowrap', color: ds.textSecondary }}>{l.value}</span>
               </div>
@@ -669,7 +704,7 @@ function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; f
     </div>
   );
   const table = (style: CSSProperties) => (
-    <Table heading={`${list.heading} (${fmt.n(rows.length)})`} first={list.first} rows={rows} fmt={fmt} sort={sort} onSort={onSort} min={min} tools={tools} style={style} />
+    <Table heading={`${list.heading} (${fmt.n(rows.length)})`} first={list.first} rows={rows} fmt={fmt} sort={sort} onSort={onSort} min={min} tools={tools} style={style} label={tab === 'transportadoras' ? (r) => <Carrier name={r.name} /> : undefined} />
   );
 
   const side: CSSProperties = { flex: '2 1 320px' };
