@@ -12,7 +12,7 @@ import { IconPlus, IconRefresh } from '../design-system/icons';
  * se sigue creando y gestionando en su pantalla de siempre.
  */
 
-type ProviderId = 'shopify' | 'meta' | 'pancake' | 'crm' | 'dropi' | 'whop' | 'dominio';
+type ProviderId = 'shopify' | 'meta' | 'pancake' | 'crm' | 'dropi' | 'whop' | 'dominio' | 'drive';
 
 type Provider = {
   id: ProviderId;
@@ -89,6 +89,15 @@ const PROVIDERS: Provider[] = [
     bullets: ['Enlaces con tu dominio', 'Certificado HTTPS automático', 'Configuración guiada en GoDaddy'],
     founderOnly: true,
   },
+  {
+    id: 'drive',
+    name: 'Google Drive',
+    moduleId: '',
+    path: '/conexion-drive',
+    description: 'Tu Drive para guardar videos y archivos pesados, sin el límite de tamaño de Archivos.',
+    bullets: ['Carpeta «KOVO» en tu Drive', 'Subida directa, hasta 2 GB', 'KOVO no ve el resto de tu Drive'],
+    founderOnly: true,
+  },
 ];
 
 type ConnectionCard = {
@@ -110,6 +119,7 @@ const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
   dropi: { src: '/integraciones/dropi.png', alt: 'Dropi' },
   whop: { src: '/integraciones/whop.webp', alt: 'Whop' },
   dominio: { src: '/integraciones/dominio.svg', alt: 'Dominio propio' },
+  drive: { src: '/integraciones/drive.svg', alt: 'Google Drive' },
 };
 
 function ProviderLogo({ id, size = 40 }: { id: ProviderId; size?: number }) {
@@ -502,8 +512,29 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
     );
   }
 
+  if (allowed.has('drive')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/drive');
+        const r = await apiFetch('/api/drive/status');
+        if (!r.ok) return;
+        const j = (await r.json()) as { connected?: boolean; status?: string; email?: string | null };
+        if (!j.connected) return;
+        const ok = j.status === 'connected';
+        out.push({
+          key: 'drive',
+          provider: 'drive',
+          title: 'Google Drive',
+          subtitle: j.email || 'Carpeta «KOVO»',
+          ok,
+          statusLabel: ok ? 'Conectado' : 'Volver a conectar',
+        });
+      })().catch(() => undefined),
+    );
+  }
+
   await Promise.all(jobs);
-  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'crm', 'dropi', 'whop', 'dominio'];
+  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'crm', 'dropi', 'whop', 'dominio', 'drive'];
   out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
   return out;
 }
@@ -562,7 +593,7 @@ export default function IntegracionesPage() {
   };
 
   const counts = useMemo(() => {
-    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, crm: 0, dropi: 0, whop: 0, dominio: 0 };
+    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, crm: 0, dropi: 0, whop: 0, dominio: 0, drive: 0 };
     for (const card of cards) c[card.provider] += 1;
     return c;
   }, [cards]);

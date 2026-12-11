@@ -1329,6 +1329,11 @@ app.use(
 
 // Archivos por carpetas (privados). Mismo acceso que Presentaciones.
 app.use(
+  '/api/drive',
+  require('./routes/drive').createDriveRouter({ pool, verifyToken, scopeToOrganization, requireRole, guard: presentacionesModule.founderOnly }),
+);
+
+app.use(
   '/api/archivos',
   require('./routes/archivos').createArchivosRouter({ pool, verifyToken, scopeToOrganization, guard: presentacionesModule.founderOnly }),
 );

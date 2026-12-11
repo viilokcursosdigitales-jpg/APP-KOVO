@@ -798,3 +798,25 @@ CREATE INDEX IF NOT EXISTS idx_org_files_org ON org_files (organization_id, fold
 ALTER TABLE presentations ADD COLUMN IF NOT EXISTS folder_id INTEGER REFERENCES file_folders (id) ON DELETE SET NULL;
 ALTER TABLE file_folders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org_files ENABLE ROW LEVEL SECURITY;
+
+-- Google Drive de la empresa (solo Raizko por ahora): permiso drive.file, carpeta «KOVO»
+CREATE TABLE IF NOT EXISTS drive_oauth_states (
+  state TEXT PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  user_id INTEGER,
+  code_verifier TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS drive_connections (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  google_email TEXT,
+  refresh_token_enc TEXT NOT NULL,
+  folder_id TEXT,
+  connected_by INTEGER,
+  status VARCHAR(20) NOT NULL DEFAULT 'connected',
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE drive_oauth_states ENABLE ROW LEVEL SECURITY;
+ALTER TABLE drive_connections ENABLE ROW LEVEL SECURITY;

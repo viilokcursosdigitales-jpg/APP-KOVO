@@ -66,6 +66,7 @@ const IntegracionesPage = lazy(() => import('./pages/IntegracionesPage'));
 const ArchivosPage = lazy(() => import('./pages/ArchivosPage'));
 const SistemaPage = lazy(() => import('./pages/SistemaPage'));
 const ConexionDominioPage = lazy(() => import('./pages/ConexionDominioPage'));
+const ConexionDrivePage = lazy(() => import('./pages/ConexionDrivePage'));
 const EmbudoWhatsappPage = lazy(() => import('./pages/EmbudoWhatsappPage'));
 const EmbudosVentaPage = lazy(() => import('./pages/EmbudosVentaPage'));
 const CicloVentaPage = lazy(() => import('./pages/fisico/CicloVentaPage'));
@@ -169,6 +170,7 @@ export default function App() {
               <Route path="/archivos" element={<RouteErrorBoundary><ArchivosPage /></RouteErrorBoundary>} />
               <Route path="/presentaciones" element={<Navigate to="/archivos" replace />} />
               <Route path="/conexion-dominio" element={<RouteErrorBoundary><ConexionDominioPage /></RouteErrorBoundary>} />
+              <Route path="/conexion-drive" element={<RouteErrorBoundary><ConexionDrivePage /></RouteErrorBoundary>} />
               <Route path="/embudo-whatsapp" element={<EmbudoWhatsappPage />} />
               <Route path="/embudos" element={<EmbudosVentaPage />} />
               <Route path="/ciclo-venta" element={<CicloVentaPage />} />
