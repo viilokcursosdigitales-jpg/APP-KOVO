@@ -34,6 +34,19 @@ const panel: React.CSSProperties = {
   padding: '18px 22px',
   marginBottom: 10,
 };
+/** Cabecera de marca: azul noche con el acento claro de la ficha de arquitectura. */
+const HERO_BG = '#0f172a';
+const HERO_ACCENT = '#8fb2ff';
+const hero: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: 12,
+  background: HERO_BG,
+  borderRadius: 16,
+  padding: '18px 22px',
+  marginBottom: 10,
+};
 const softBtn: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
@@ -275,6 +288,9 @@ function PresentationCard({ p, copied, onOpen, onCopy }: { p: Presentation; copi
         >
           {copied ? '¡Copiado!' : <IconCopy size={15} />}
         </button>
+        <a href={p.url} target="_blank" rel="noreferrer" style={{ ...primaryBtn, position: 'relative', zIndex: 2, flexShrink: 0 }}>
+          Abrir
+        </a>
       </div>
       <button type="button" onClick={onOpen} aria-label={`Abrir ${p.title}`} style={{ position: 'absolute', inset: 0, zIndex: 1, border: 0, background: 'transparent', borderRadius: 12, cursor: 'pointer' }} />
     </div>
@@ -298,6 +314,9 @@ function PresentationRow({ p, copied, onOpen, onCopy }: { p: Presentation; copie
       >
         {copied ? '¡Copiado!' : <IconCopy size={15} />}
       </button>
+      <a href={p.url} target="_blank" rel="noreferrer" style={{ ...primaryBtn, position: 'relative', zIndex: 2, flexShrink: 0 }}>
+        Abrir
+      </a>
       <button type="button" onClick={onOpen} aria-label={`Abrir ${p.title}`} style={{ position: 'absolute', inset: 0, zIndex: 1, border: 0, background: 'transparent', borderRadius: 10, cursor: 'pointer' }} />
     </div>
   );
@@ -447,24 +466,31 @@ export default function PresentacionesPage() {
 
   return (
     <>
-      <div style={{ ...panel, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <h1 style={{ flex: '1 1 220px', margin: 0, fontSize: 16, fontWeight: 700, color: ds.textPrimary }}>Presentaciones HTML</h1>
+      <header style={hero}>
+        <div style={{ flex: '1 1 300px', display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+          <span style={{ display: 'grid', placeItems: 'center', width: 48, height: 48, borderRadius: 12, background: '#fff', flexShrink: 0 }}>
+            <img src="/brand/kovo-logo-256.png" alt="" width={34} height={34} style={{ objectFit: 'contain' }} />
+          </span>
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
+            Presentaciones <span style={{ color: HERO_ACCENT }}>HTML</span>
+          </h1>
+        </div>
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar"
           aria-label="Buscar presentaciones"
-          style={{ ...input, flex: '0 1 260px', width: 'auto', border: 'none', background: ds.bgSubtle, fontSize: 13 }}
+          style={{ ...input, flex: '0 1 260px', width: 'auto', border: 'none', background: '#fff', color: HERO_BG, fontSize: 13 }}
         />
-        <div role="group" aria-label="Forma de ver" style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: ds.bgSubtle }}>
+        <div role="group" aria-label="Forma de ver" style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: 'rgba(255,255,255,0.12)' }}>
           {(['tarjetas', 'lista'] as const).map((v) => (
             <button
               key={v}
               type="button"
               aria-pressed={view === v}
               onClick={() => chooseView(v)}
-              style={{ ...softBtn, padding: '6px 12px', background: view === v ? ds.bgCard : 'transparent', color: view === v ? ds.brand : ds.textSecondary }}
+              style={{ ...softBtn, padding: '6px 12px', background: view === v ? '#fff' : 'transparent', color: view === v ? HERO_BG : '#fff' }}
             >
               {v === 'tarjetas' ? 'Tarjetas' : 'Lista'}
             </button>
@@ -473,7 +499,7 @@ export default function PresentacionesPage() {
         <button type="button" style={primaryBtn} onClick={() => setEditing('new')}>
           <IconPlus size={14} /> Nueva presentación
         </button>
-      </div>
+      </header>
 
       {editing ? (
         <PresentationForm
