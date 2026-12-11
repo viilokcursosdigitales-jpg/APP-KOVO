@@ -6,6 +6,7 @@
  *   GET  /api/fisico/finanzas/config           → ajustes de costos (recaudo, pasarela, 4x1000, flete de devolución)
  *   PUT  /api/fisico/finanzas/config           → guarda los ajustes (owner/admin)
  *   GET  /api/fisico/finanzas/pyg-dropi        → cascada por tipo de pago (?since=YYYY-MM-DD&until=YYYY-MM-DD)
+ *   GET  /api/fisico/finanzas/comparativo      → Dropi y Poscake por separado: cascada, por día, estado y tipo de pago
  *   GET  /api/fisico/finanzas/product-links    → pares producto de Dropi ↔ producto de Shopify
  *   PUT  /api/fisico/finanzas/product-links    → crea o quita un par (owner/admin)
  *
@@ -239,6 +240,82 @@ module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, sco
     } catch (e) {
       console.error('[finanzas] pyg-dropi', e.message);
       res.status(500).json({ error: 'No se pudo calcular el resultado con los pedidos de Dropi' });
+    }
+  });
+
+  /**
+   * Comparativo por fuente: Dropi y Poscake se calculan aquí por separado (Shopify lo calcula el cliente con la serie de ganancia diaria).
+   * NO cruza pedidos: solo agrupa cada fuente por día, estado y tipo de pago para que se puedan comparar.
+   */
+  router.get('/comparativo', async (req, res) => {
+    try {
+      const since = String(req.query.since || '');
+      const until = String(req.query.until || '');
+      if (!YMD.test(since) || !YMD.test(until) || since > until) return res.status(400).json({ error: 'Rango de fechas no válido' });
+      if (Date.parse(until) - Date.parse(since) > 400 * DAY_MS) return res.status(400).json({ error: 'El rango es demasiado largo (máximo 400 días)' });
+      const orgId = req.organizationId;
+      const [dc, pc] = await Promise.all([
+        pool.query('SELECT 1 FROM dropi_connections WHERE organization_id=$1', [orgId]),
+        pool.query('SELECT 1 FROM pancake_connections WHERE organization_id=$1', [orgId]).catch(() => ({ rows: [] })),
+      ]);
+      const out = { since, until, dropi: { connected: Boolean(dc.rows[0]) }, poscake: { connected: Boolean(pc.rows[0]) } };
+      const settings = await loadSettings(orgId);
+      out.settings = settings;
+
+      if (out.dropi.connected) {
+        const [oq, cq] = await Promise.all([
+          pool.query(
+            `SELECT status, total, rate_type, items, to_char(order_created_at,'YYYY-MM-DD') AS d FROM dropi_orders
+             WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
+            [orgId, since, until],
+          ),
+          pool.query(`SELECT product_key, unit_cost, avg_freight FROM logistics_product_costs WHERE organization_id=$1 AND source='dropi'`, [orgId]),
+        ]);
+        const costs = new Map();
+        for (const r of cq.rows) costs.set(r.product_key, { unit_cost: r.unit_cost == null ? null : num(r.unit_cost), avg_freight: r.avg_freight == null ? null : num(r.avg_freight) });
+        const pyg = computePyg(oq.rows, costs, settings, negocioFisico.dropiFlags, negocioFisico.productKey);
+        const daily = {};
+        const estados = { entregado: 0, devuelto: 0, cancelado: 0, en_camino: 0 };
+        const pago = { cod: 0, ant: 0, sin_dato: 0 };
+        for (const o of oq.rows) {
+          daily[o.d] = (daily[o.d] || 0) + num(o.total);
+          const f = negocioFisico.dropiFlags(o.status);
+          estados[f.canc ? 'cancelado' : f.ret ? 'devuelto' : f.del ? 'entregado' : 'en_camino'] += 1;
+          pago[paymentTypeOf(o.rate_type)] += num(o.total);
+        }
+        out.dropi = { connected: true, total: pyg.total, cobertura: pyg.cobertura, daily, estados, pago };
+      }
+
+      if (out.poscake.connected) {
+        const q = await pool.query(
+          `SELECT status, total_price, payment_type, to_char(created_at,'YYYY-MM-DD') AS d FROM pancake_orders
+           WHERE organization_id=$1 AND test_excluded = false AND created_at >= $2::date AND created_at < ($3::date + 1)`,
+          [orgId, since, until],
+        );
+        const b = emptyBlock();
+        const daily = {};
+        const estados = { entregado: 0, devuelto: 0, cancelado: 0, en_camino: 0 };
+        const pago = { cod: 0, ant: 0, sin_dato: 0 };
+        for (const o of q.rows) {
+          const t = num(o.total_price);
+          b.pedidos += 1;
+          b.ventas_tienda += t;
+          daily[o.d] = (daily[o.d] || 0) + t;
+          const st = Number(o.status);
+          if (st === 6) { b.cancelados += 1; b.cancelados_monto += t; estados.cancelado += 1; }
+          else if (st === 5) { b.devueltos += 1; b.devueltos_monto += t; estados.devuelto += 1; }
+          else if (st === 3) { b.entregados += 1; b.ingresos_reales += t; estados.entregado += 1; }
+          else { b.en_transito += 1; b.en_transito_monto += t; estados.en_camino += 1; }
+          const pt = o.payment_type === 'cod' ? 'cod' : o.payment_type === 'prepaid' || o.payment_type === 'ant' ? 'ant' : 'sin_dato';
+          pago[pt] += t;
+        }
+        b.impuesto = (b.ingresos_reales * settings.bank_tax_pct) / 100;
+        out.poscake = { connected: true, total: b, daily, estados, pago };
+      }
+      res.json(out);
+    } catch (e) {
+      console.error('[finanzas] comparativo', e.message);
+      res.status(500).json({ error: 'No se pudo calcular el comparativo' });
     }
   });
 

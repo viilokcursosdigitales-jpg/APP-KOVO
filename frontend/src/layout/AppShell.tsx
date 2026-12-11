@@ -186,6 +186,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/finanzas/estado-resultados', label: 'Estado de resultado', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
     { to: '/analisis-producto', label: 'Utilidad por producto', icon: <IconProduct />, moduleId: 'analisis_producto', models: FISICO },
     { to: '/finanzas/gastos-fijos', label: 'Gastos fijos', icon: <IconCalendar />, moduleId: 'ganancia_diaria', models: FISICO },
+    { to: '/finanzas/comparativo', label: 'Comparativo por fuente', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
     { to: '/finanzas/costos', label: 'Costos y pasarelas', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO },
     { to: '/comision-ventas', label: 'Comisiones', icon: <IconUsers />, moduleId: 'comision_ventas', models: FISICO },
     { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },

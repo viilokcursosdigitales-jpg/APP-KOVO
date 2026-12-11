@@ -426,3 +426,23 @@ export function nameSimilarity(a: string, b: string): number {
   for (const w of A) if (B.has(w)) common += 1;
   return common / (A.size + B.size - common);
 }
+
+/* ---------- Comparativo por fuente (Dropi y Poscake desde el servidor; Shopify desde la serie de ganancia) ---------- */
+
+export type SourceExtra = {
+  connected: boolean;
+  total?: PygBlock;
+  daily?: Record<string, number>;
+  estados?: { entregado: number; devuelto: number; cancelado: number; en_camino: number };
+  pago?: { cod: number; ant: number; sin_dato: number };
+  cobertura?: { productos: number; productos_sin_costo: number; entregados_sin_costo: number };
+};
+
+export type ComparativoResult = { since: string; until: string; settings: FinanceSettings; dropi: SourceExtra; poscake: SourceExtra };
+
+export async function loadComparativo(since: string, until: string): Promise<ComparativoResult> {
+  const r = await apiFetch(`/api/fisico/finanzas/comparativo?since=${since}&until=${until}`);
+  const j = (await r.json().catch(() => ({}))) as ComparativoResult & { error?: string };
+  if (!r.ok) throw new Error(j.error || 'No se pudo calcular el comparativo');
+  return j;
+}
