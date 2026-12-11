@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../auth/api';
 import { ds } from '../design-system/ds';
-import { IconCopy, IconPlus, IconRefresh, IconTrash } from '../design-system/icons';
+import '../design-system/hoverCard.css';
+import { IconCopy, IconPlus, IconTrash } from '../design-system/icons';
 
 /**
  * Presentaciones: HTML propios (diagramas, propuestas) guardados en Kovo y compartidos con un enlace.
@@ -76,14 +77,6 @@ function fmtSize(n: number) {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function fmtDate(iso: string) {
-  try {
-    return new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
-  } catch {
-    return iso;
-  }
 }
 
 async function readFiles(list: FileList | null): Promise<PickedFile[]> {
@@ -246,6 +239,72 @@ function PresentationForm({
   );
 }
 
+/* ---------- Tarjeta con portada ---------- */
+
+/** Dirección para dibujar la página: cambia al editarla, para no ver la copia guardada por el navegador. */
+const frameSrc = (p: Presentation) => `${p.url}${p.url.includes('?') ? '&' : '?'}v=${encodeURIComponent(p.updated_at)}`;
+const shortUrl = (p: Presentation) => p.url.replace(/^https?:\/\//, '');
+
+/** La portada es la propia página, dibujada 4 veces más ancha y reducida; toda la tarjeta la abre. */
+function PresentationCard({ p, copied, onOpen, onCopy }: { p: Presentation; copied: boolean; onOpen: () => void; onCopy: () => void }) {
+  return (
+    <div className="kv-hover-card" style={{ position: 'relative', border: `1px solid ${ds.borderCard}`, borderRadius: 12, background: ds.bgCard, minWidth: 0 }}>
+      <div style={{ position: 'relative', aspectRatio: '16 / 10', overflow: 'hidden', borderRadius: '12px 12px 0 0', background: ds.bgSubtle, borderBottom: `1px solid ${ds.borderCard}` }}>
+        <iframe
+          src={frameSrc(p)}
+          title={`Portada de ${p.title}`}
+          sandbox="allow-scripts"
+          loading="lazy"
+          tabIndex={-1}
+          aria-hidden="true"
+          scrolling="no"
+          style={{ position: 'absolute', top: 0, left: 0, width: '400%', height: '400%', border: 0, transform: 'scale(0.25)', transformOrigin: '0 0', pointerEvents: 'none' }}
+        />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{p.title}</div>
+          <div style={{ fontSize: 12, color: ds.brand, marginTop: 2, overflowWrap: 'anywhere' }}>{shortUrl(p)}</div>
+        </div>
+        <button
+          type="button"
+          onClick={onCopy}
+          aria-label={`Copiar enlace de ${p.title}`}
+          title="Copiar enlace"
+          style={{ ...softBtn, position: 'relative', zIndex: 2, padding: copied ? '9px 12px' : 9, flexShrink: 0 }}
+        >
+          {copied ? '¡Copiado!' : <IconCopy size={15} />}
+        </button>
+      </div>
+      <button type="button" onClick={onOpen} aria-label={`Abrir ${p.title}`} style={{ position: 'absolute', inset: 0, zIndex: 1, border: 0, background: 'transparent', borderRadius: 12, cursor: 'pointer' }} />
+    </div>
+  );
+}
+
+/** La misma información en una fila, sin portada. */
+function PresentationRow({ p, copied, onOpen, onCopy }: { p: Presentation; copied: boolean; onOpen: () => void; onCopy: () => void }) {
+  return (
+    <div className="kv-hover-card" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, border: `1px solid ${ds.borderCard}`, borderRadius: 10, background: ds.bgCard, padding: '10px 14px' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16 }}>
+        <div style={{ flex: '1 1 260px', fontSize: 14, fontWeight: 600, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{p.title}</div>
+        <div style={{ flex: '2 1 320px', fontSize: 12, color: ds.brand, overflowWrap: 'anywhere' }}>{shortUrl(p)}</div>
+      </div>
+      <button
+        type="button"
+        onClick={onCopy}
+        aria-label={`Copiar enlace de ${p.title}`}
+        title="Copiar enlace"
+        style={{ ...softBtn, position: 'relative', zIndex: 2, padding: copied ? '9px 12px' : 9, flexShrink: 0 }}
+      >
+        {copied ? '¡Copiado!' : <IconCopy size={15} />}
+      </button>
+      <button type="button" onClick={onOpen} aria-label={`Abrir ${p.title}`} style={{ position: 'absolute', inset: 0, zIndex: 1, border: 0, background: 'transparent', borderRadius: 10, cursor: 'pointer' }} />
+    </div>
+  );
+}
+
+const VIEW_KEY = 'kovo-presentaciones-vista';
+
 /* ---------- Página ---------- */
 
 export default function PresentacionesPage() {
@@ -257,6 +316,14 @@ export default function PresentacionesPage() {
   const [copied, setCopied] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+  const [params, setParams] = useSearchParams();
+  // La vista elegida se recuerda en este navegador
+  const [view, setView] = useState<'tarjetas' | 'lista'>(() => (localStorage.getItem(VIEW_KEY) === 'lista' ? 'lista' : 'tarjetas'));
+  const chooseView = (v: 'tarjetas' | 'lista') => {
+    setView(v);
+    localStorage.setItem(VIEW_KEY, v);
+  };
+  const viewId = Number(params.get('ver')) || null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -304,58 +371,108 @@ export default function PresentacionesPage() {
     const r = await apiFetch(`/api/presentaciones/${id}`, { method: 'DELETE' });
     setConfirmDelete(null);
     if (!r.ok) setError(await errorOf(r));
+    else setParams({});
     void load();
   };
 
+  const viewing = items.find((p) => p.id === viewId) ?? null;
+  const closeViewer = () => {
+    setParams({});
+    setEditing(null);
+    setConfirmDelete(null);
+  };
+
+  if (viewing) {
+    return (
+      <>
+        <div style={panel}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" style={softBtn} onClick={closeViewer}>
+              ← Volver
+            </button>
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+              <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{viewing.title}</div>
+              <a href={viewing.url} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: ds.brand, overflowWrap: 'anywhere' }}>
+                {shortUrl(viewing)}
+              </a>
+            </div>
+            <button type="button" style={primaryBtn} onClick={() => void copy(viewing)}>
+              <IconCopy size={14} /> {copied === viewing.id ? '¡Copiado!' : 'Copiar enlace'}
+            </button>
+            <button type="button" style={softBtn} onClick={() => setEditing(viewing)}>
+              Editar
+            </button>
+            {confirmDelete === viewing.id ? (
+              <>
+                <button type="button" style={{ ...softBtn, background: ds.dangerBg, color: ds.dangerText }} onClick={() => void remove(viewing.id)}>
+                  Sí, borrar
+                </button>
+                <button type="button" style={softBtn} onClick={() => setConfirmDelete(null)}>
+                  No
+                </button>
+              </>
+            ) : (
+              <button type="button" aria-label={`Borrar ${viewing.title}`} title="Borrar" style={{ ...softBtn, background: 'transparent', padding: 9 }} onClick={() => setConfirmDelete(viewing.id)}>
+                <IconTrash size={15} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {editing && editing !== 'new' ? (
+          <PresentationForm
+            key={editing.id}
+            initial={editing}
+            baseUrl={baseUrl}
+            onCancel={() => setEditing(null)}
+            onSaved={() => {
+              setEditing(null);
+              void load();
+            }}
+          />
+        ) : null}
+
+        {error ? <div style={{ ...panel, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>{error}</div> : null}
+
+        <iframe
+          src={frameSrc(viewing)}
+          title={viewing.title}
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads"
+          allow="fullscreen"
+          style={{ width: '100%', height: 'calc(100vh - 150px)', minHeight: 480, border: `1px solid ${ds.borderCard}`, borderRadius: 14, background: '#fff', display: 'block' }}
+        />
+      </>
+    );
+  }
+
   return (
     <>
-      <div style={panel}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 260px' }}>
-            <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary }}>Presentaciones</div>
-            <div style={{ fontSize: 13, color: ds.textSecondary, marginTop: 4 }}>
-              Tus páginas HTML guardadas en un solo lugar, listas para compartir por WhatsApp o correo.
-            </div>
-          </div>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar"
-            aria-label="Buscar presentaciones"
-            style={{ ...input, flex: '0 1 220px', width: 'auto', border: 'none', background: ds.bgSubtle, fontSize: 13 }}
-          />
-          <button type="button" onClick={() => void load()} aria-label="Actualizar" title="Actualizar" style={{ ...softBtn, background: 'transparent', padding: 9 }}>
-            <IconRefresh size={16} />
-          </button>
-          <button type="button" style={primaryBtn} onClick={() => setEditing('new')}>
-            <IconPlus size={14} /> Nueva presentación
-          </button>
+      <div style={{ ...panel, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <h1 style={{ flex: '1 1 220px', margin: 0, fontSize: 16, fontWeight: 700, color: ds.textPrimary }}>Presentaciones HTML</h1>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar"
+          aria-label="Buscar presentaciones"
+          style={{ ...input, flex: '0 1 260px', width: 'auto', border: 'none', background: ds.bgSubtle, fontSize: 13 }}
+        />
+        <div role="group" aria-label="Forma de ver" style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: ds.bgSubtle }}>
+          {(['tarjetas', 'lista'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => chooseView(v)}
+              style={{ ...softBtn, padding: '6px 12px', background: view === v ? ds.bgCard : 'transparent', color: view === v ? ds.brand : ds.textSecondary }}
+            >
+              {v === 'tarjetas' ? 'Tarjetas' : 'Lista'}
+            </button>
+          ))}
         </div>
-        <div
-          style={{
-            marginTop: 14,
-            padding: '10px 12px',
-            borderRadius: 8,
-            fontSize: 13,
-            background: domainActive ? ds.successBg : ds.warningBg,
-            color: domainActive ? ds.successText : ds.warningText,
-          }}
-        >
-          {domainActive ? (
-            <>Tus enlaces salen con tu dominio: <b>{domain!.domain}</b></>
-          ) : domain ? (
-            <>
-              Tu dominio <b>{domain.domain}</b> aún no está listo, así que los enlaces usan la dirección de Kovo.{' '}
-              <Link to="/conexion-dominio" style={{ color: 'inherit', fontWeight: 600 }}>Terminar de conectarlo →</Link>
-            </>
-          ) : (
-            <>
-              Los enlaces usan la dirección de Kovo. Para que salgan con tu dominio (por ejemplo presentaciones.raizko.com),{' '}
-              <Link to="/conexion-dominio" style={{ color: 'inherit', fontWeight: 600 }}>conecta tu dominio en Integraciones →</Link>
-            </>
-          )}
-        </div>
+        <button type="button" style={primaryBtn} onClick={() => setEditing('new')}>
+          <IconPlus size={14} /> Nueva presentación
+        </button>
       </div>
 
       {editing ? (
@@ -374,49 +491,23 @@ export default function PresentacionesPage() {
       {error ? <div style={{ ...panel, background: ds.dangerBg, color: ds.dangerText, fontSize: 13 }}>{error}</div> : null}
 
       <div style={{ ...panel, minHeight: 260 }}>
-        {loading ? (
+        {loading && !items.length ? (
           <div style={{ fontSize: 13, color: ds.textMuted, padding: 20 }}>Cargando presentaciones…</div>
         ) : visible.length ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: view === 'lista' ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: view === 'lista' ? 8 : 14 }}>
             {visible.map((p) => {
-              const size = p.files.reduce((s, f) => s + f.size, 0);
+              const Item = view === 'lista' ? PresentationRow : PresentationCard;
               return (
-                <div key={p.id} style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div>
-                    <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary }}>{p.title}</div>
-                    <a href={p.url} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: ds.brand, overflowWrap: 'anywhere' }}>
-                      {p.url.replace(/^https?:\/\//, '')}
-                    </a>
-                  </div>
-                  <div style={{ fontSize: 12, color: ds.textMuted }}>
-                    Actualizada el {fmtDate(p.updated_at)} · {p.files.length} archivo{p.files.length === 1 ? '' : 's'} · {fmtSize(size)}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 'auto' }}>
-                    <button type="button" style={primaryBtn} onClick={() => void copy(p)}>
-                      <IconCopy size={14} /> {copied === p.id ? '¡Copiado!' : 'Copiar enlace'}
-                    </button>
-                    <a href={p.url} target="_blank" rel="noreferrer" style={softBtn}>
-                      Abrir
-                    </a>
-                    <button type="button" style={softBtn} onClick={() => setEditing(p)}>
-                      Editar
-                    </button>
-                    {confirmDelete === p.id ? (
-                      <>
-                        <button type="button" style={{ ...softBtn, background: ds.dangerBg, color: ds.dangerText }} onClick={() => void remove(p.id)}>
-                          Sí, borrar
-                        </button>
-                        <button type="button" style={softBtn} onClick={() => setConfirmDelete(null)}>
-                          No
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" aria-label={`Borrar ${p.title}`} title="Borrar" style={{ ...softBtn, background: 'transparent', padding: 9 }} onClick={() => setConfirmDelete(p.id)}>
-                        <IconTrash size={15} />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <Item
+                  key={p.id}
+                  p={p}
+                  copied={copied === p.id}
+                  onCopy={() => void copy(p)}
+                  onOpen={() => {
+                    setEditing(null);
+                    setParams({ ver: String(p.id) });
+                  }}
+                />
               );
             })}
           </div>
