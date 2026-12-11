@@ -57,18 +57,32 @@ function breakdown(orders: Order[], keys: (o: Order) => string[]): Row[] {
   return [...map.values()].sort((a, b) => b.pedidos - a.pedidos || a.name.localeCompare(b.name, 'es'));
 }
 
-/** Compradores con alguna devolución; se reconocen por el teléfono (el nombre puede escribirse distinto). */
-function byCustomer(orders: Order[]): Row[] {
+/** Un renglón por comprador; se reconoce por el teléfono (el nombre puede escribirse distinto). */
+function allCustomers(orders: Order[]): Row[] {
   const idOf = (o: Order) => o.phone.replace(/\D/g, '').slice(-10) || o.customer.trim().toLowerCase() || 'sin-datos';
   const first = new Map<string, Order>();
   for (const o of orders) if (!first.has(idOf(o))) first.set(idOf(o), o);
-  return breakdown(orders, (o) => [idOf(o)])
-    .filter((r) => r.devoluciones > 0)
-    .map((r) => {
-      const o = first.get(r.name)!;
-      return { ...r, id: r.name, name: o.customer.trim() || 'Sin nombre', sub: o.phone };
-    });
+  return breakdown(orders, (o) => [idOf(o)]).map((r) => {
+    const o = first.get(r.name)!;
+    return { ...r, id: r.name, name: o.customer.trim() || 'Sin nombre', sub: o.phone };
+  });
 }
+
+const byCustomer = (orders: Order[]) => allCustomers(orders).filter((r) => r.devoluciones > 0);
+
+/** Primero quien más devuelve; si empatan, quien menos recibe de lo que se le envía. */
+const worstRows = (rows: Row[]) =>
+  rows
+    .filter((r) => r.devoluciones > 0)
+    .sort((a, b) => b.devoluciones - a.devoluciones || efectividad(a)! - efectividad(b)! || b.pedidos - a.pedidos)
+    .slice(0, 10);
+
+/** Quien más recibe sin haber devuelto nunca. */
+const bestRows = (rows: Row[]) =>
+  rows
+    .filter((r) => r.entregados > 0 && r.devoluciones === 0)
+    .sort((a, b) => b.entregados - a.entregados || b.ventas - a.ventas)
+    .slice(0, 10);
 
 const productsOf = (o: Order) => (o.products.length ? o.products : ['Sin producto']);
 const carrierOf = (o: Order) => [o.carrier || 'Sin transportadora'];
@@ -441,6 +455,34 @@ function Bar({ width, color }: { width: number; color: string }) {
   );
 }
 
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** Lista numerada de los 10 primeros. */
+function Top({ heading, note, empty, items }: { heading: string; note: string; empty: string; items: Array<{ id: string; name: string; detail: string; value: string; color: string }> }) {
+  return (
+    <section style={{ ...card, minWidth: 0 }}>
+      <h2 style={{ ...title, marginBottom: 4 }}>{heading}</h2>
+      <p style={{ margin: '0 0 8px', fontSize: 11.5, color: ds.textMuted }}>{note}</p>
+      {items.length ? null : <p style={{ margin: 0, fontSize: 12.5, color: ds.textSecondary }}>{empty}</p>}
+      <ol style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+        {items.map((it, i) => (
+          <li key={it.id} style={{ display: 'grid', gridTemplateColumns: '22px minmax(0, 1fr) auto', gap: 8, alignItems: 'center', padding: '8px 0', borderTop: `1px solid ${ds.borderCard}` }}>
+            <span style={{ fontSize: 12, color: ds.textMuted }}>{i + 1}</span>
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 13, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{it.name}</span>
+              <span style={{ display: 'block', fontSize: 11.5, color: ds.textMuted }}>{it.detail}</span>
+            </span>
+            <strong style={{ fontSize: 12.5, color: ds.textPrimary, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 4, background: it.color }} />
+              {it.value}
+            </strong>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** El gráfico que acompaña a cada tabla. */
 function SideChart({ tab, rows, orders, fmt, style }: { tab: ListTab; rows: Row[]; orders: Order[]; fmt: Fmt; style?: CSSProperties }) {
   let heading = '';
@@ -531,8 +573,6 @@ function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; f
   const found = every.filter((r) => !query || plain(`${r.name} ${r.sub || ''}`).includes(plain(query.trim())));
   const rows = sortRows(found, sort, min);
 
-  if (tab === 'usuarios' && !query && !rows.length) return <Notice tone="info">Ningún usuario tiene devoluciones en este período.</Notice>;
-
   const tools = (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       {list.search ? (
@@ -563,7 +603,54 @@ function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; f
   const columns = (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
       {table({ flex: '3 1 520px' })}
-      {tab === 'productos' ? <Rings rows={rows} fmt={fmt} style={side} /> : <SideChart tab={tab} rows={every} orders={orders} fmt={fmt} style={side} />}
+      {tab === 'productos' ? <Rings rows={rows} fmt={fmt} style={side} /> : null}
+      {tab === 'transportadoras' ? <SideChart tab={tab} rows={every} orders={orders} fmt={fmt} style={side} /> : null}
+      {tab === 'ciudades' || tab === 'usuarios' ? (
+        <div style={{ ...side, display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0 }}>
+          {tab === 'ciudades' ? (
+            <Top
+              heading="Las 10 peores ciudades"
+              note="Las que más devoluciones tienen"
+              empty="Ninguna ciudad tiene devoluciones en este período."
+              items={worstRows(every).map((r) => ({
+                id: r.name,
+                name: r.name,
+                detail: `${fmt.pct(efectividad(r)!, 0)} de efectividad · ${fmt.n(r.pedidos)} ${plural(r.pedidos, 'pedido', 'pedidos')}`,
+                value: `${fmt.n(r.devoluciones)} ${plural(r.devoluciones, 'devolución', 'devoluciones')}`,
+                color: '#dc2626',
+              }))}
+            />
+          ) : (
+            <>
+              <Top
+                heading="Los 10 peores usuarios"
+                note="Los que más devuelven y menos reciben"
+                empty="Ningún usuario tiene devoluciones en este período."
+                items={worstRows(every).map((r) => ({
+                  id: r.id!,
+                  name: r.name,
+                  detail: `${r.sub} · recibió ${fmt.n(r.entregados)} de ${fmt.n(r.pedidos)} ${plural(r.pedidos, 'pedido', 'pedidos')}`,
+                  value: `${fmt.n(r.devoluciones)} ${plural(r.devoluciones, 'devolución', 'devoluciones')}`,
+                  color: '#dc2626',
+                }))}
+              />
+              <Top
+                heading="Los 10 mejores usuarios"
+                note="Los que más reciben sin haber devuelto"
+                empty="Todavía no hay entregas en este período."
+                items={bestRows(allCustomers(orders)).map((r) => ({
+                  id: r.id!,
+                  name: r.name,
+                  detail: `${r.sub} · ${fmt.money(r.ventas)}`,
+                  value: `${fmt.n(r.entregados)} ${plural(r.entregados, 'entregado', 'entregados')}`,
+                  color: '#16a34a',
+                }))}
+              />
+            </>
+          )}
+          <SideChart tab={tab} rows={every} orders={orders} fmt={fmt} />
+        </div>
+      ) : null}
     </div>
   );
 
