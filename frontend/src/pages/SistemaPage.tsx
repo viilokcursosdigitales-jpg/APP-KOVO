@@ -26,6 +26,14 @@ function uptime(seconds: number) {
   return `${Math.floor(seconds / 60)} min`;
 }
 
+/** Empresas que prestan cada servicio del que depende KOVO. */
+const PROVIDERS = [
+  ['Render', 'Servidor: la app que abren tú y tus clientes'],
+  ['Supabase', 'Base de datos: toda la información guardada'],
+  ['Resend', 'Correo: códigos e invitaciones'],
+  ['GitHub', 'Código: desde ahí se publican los cambios'],
+];
+
 /** Lo que KOVO no puede comprobar por sí mismo. */
 const MANUAL_CHECKS = [
   ['Copias de seguridad', 'El plan gratis de Supabase no las incluye. Confirma que tienes una forma de recuperar la base.'],
@@ -78,7 +86,9 @@ export default function SistemaPage() {
             {report.meters.map((m) => (
               <div key={m.id} style={panel}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <h2 style={h2}>{m.label}</h2>
+                  <h2 style={h2}>
+                    {m.label} <span style={{ fontWeight: 500, color: ds.textMuted }}>· {m.provider}</span>
+                  </h2>
                   <span style={{ fontSize: 12, fontWeight: 700, color: LEVEL_COLOR[m.level] }}>{STATUS_TEXT[m.level]}</span>
                 </div>
                 <div style={{ fontSize: 26, fontWeight: 800, color: ds.textPrimary }}>
@@ -163,6 +173,15 @@ export default function SistemaPage() {
       ) : null}
 
       <div style={panel}>
+        <h2 style={h2}>Quién presta cada servicio</h2>
+        {PROVIDERS.map(([name, what]) => (
+          <p key={name} style={{ margin: '0 0 6px', fontSize: 13, color: ds.textSecondary }}>
+            <strong style={{ color: ds.textPrimary }}>{name}:</strong> {what}
+          </p>
+        ))}
+      </div>
+
+      <div style={panel}>
         <h2 style={h2}>Revisa a mano una vez al mes</h2>
         {MANUAL_CHECKS.map(([title, text]) => (
           <p key={title} style={{ margin: '0 0 8px', fontSize: 13, color: ds.textSecondary }}>
@@ -170,7 +189,7 @@ export default function SistemaPage() {
           </p>
         ))}
         <p style={muted}>
-          Los límites mostrados son los de los planes gratis (500 MB de base y 512 MB de memoria). Si cambias de plan, hay que actualizarlos.
+          Los límites mostrados son los de los planes gratis (500 MB de base en Supabase y 512 MB de memoria en Render). Si cambias de plan, hay que actualizarlos.
         </p>
       </div>
     </div>

@@ -5,7 +5,7 @@ export type Level = 'ok' | 'warning' | 'critical';
 
 export type SystemReport = {
   generatedAt: string;
-  meters: { id: string; label: string; used: number; max: number; unit: string; pct: number; level: Level; help: string }[];
+  meters: { id: string; label: string; provider: string; used: number; max: number; unit: string; pct: number; level: Level; help: string }[];
   tables: { name: string; mb: number }[];
   totals: { orgs: number; users: number } | null;
   server: { uptimeSeconds: number; dbMs: number };
