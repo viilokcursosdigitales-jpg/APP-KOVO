@@ -8,6 +8,7 @@ import { ds } from '../../design-system/ds';
 import '../../design-system/hoverCard.css';
 import { card, useFmt } from '../../fisico/format';
 import { Notice } from '../../fisico/ui';
+import { MapaCiudades } from './MapaCiudades';
 import { addDays, compareRange, dateKey, parseKey, presetValue, type CompareMode, type DateRangeValue } from '../../utils/dateRange';
 
 type Group = 'entregado' | 'transito' | 'pendiente' | 'devolucion' | 'cancelado';
@@ -666,6 +667,92 @@ function Overview({ orders, fmt, link }: { orders: Order[]; fmt: Fmt; link: (tab
   );
 }
 
+/** Todo lo de una ciudad: lo que se ve al hacer clic en el mapa. */
+function CityDetail({ name, orders, fmt }: { name: string; orders: Order[]; fmt: Fmt }) {
+  const mine = orders.filter((o) => cityOf(o)[0] === name);
+  const sum = summarize(mine);
+  const figures: Array<[string, string, string?]> = [
+    ['Pedidos', fmt.n(sum.pedidos)],
+    ['Entregados', fmt.n(sum.count.entregado), GOOD],
+    ['Devoluciones', fmt.n(sum.count.devolucion), sum.count.devolucion ? BAD : undefined],
+    ['Efectividad', sum.tasa === null ? '—' : fmt.pct(sum.tasa, 0)],
+    ['En tránsito', fmt.n(sum.count.transito)],
+    ['Pendientes', fmt.n(sum.count.pendiente)],
+    ['Cancelados', fmt.n(sum.count.cancelado)],
+    ['Ventas entregadas', fmt.money(sum.ventas)],
+  ];
+  const lists: Array<{ title: string; rows: Row[]; label: (r: Row) => ReactNode }> = [
+    { title: 'Transportadoras', rows: breakdown(mine, carrierOf), label: (r) => <Carrier name={r.name} /> },
+    { title: 'Productos más pedidos', rows: breakdown(mine, productsOf).slice(0, 5), label: (r) => r.name },
+  ];
+  return (
+    <div aria-live="polite">
+      <h3 style={{ margin: '0 0 10px', fontSize: 18, fontWeight: 800, color: ds.textPrimary }}>{name}</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginBottom: 14 }}>
+        {figures.map(([label, value, color]) => (
+          <div key={label} style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: '8px 10px' }}>
+            <div style={{ fontSize: 11.5, color: ds.textMuted }}>{label}</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: color || ds.textPrimary, whiteSpace: 'nowrap' }}>{value}</div>
+          </div>
+        ))}
+      </div>
+      {lists.map((list) => (
+        <div key={list.title} style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: ds.textMuted, paddingBottom: 4 }}>{list.title}</div>
+          {list.rows.map((r) => {
+            const v = efectividad(r);
+            return (
+              <div key={r.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '6px 0', borderTop: `1px solid ${ds.borderCard}`, fontSize: 12.5, color: ds.textPrimary }}>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{list.label(r)}</span>
+                <span style={{ whiteSpace: 'nowrap', color: ds.textSecondary }}>
+                  {fmt.n(r.pedidos)} {r.pedidos === 1 ? 'pedido' : 'pedidos'} · {v === null ? '—' : fmt.pct(v, 0)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CityMap({ rows, orders, fmt }: { rows: Row[]; orders: Order[]; fmt: Fmt }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  // Si los filtros dejan fuera la elegida, se muestra la de más pedidos
+  const selected = rows.find((r) => r.name === picked)?.name ?? sortRows(rows, DEFAULT_SORT)[0]?.name ?? null;
+  const cities = rows.map((r) => {
+    const v = efectividad(r);
+    return {
+      name: r.name,
+      pedidos: r.pedidos,
+      color: v === null ? '#94a3b8' : v >= 80 ? '#16a34a' : v >= 70 ? '#d97706' : '#dc2626',
+      faded: fewData(r, MIN_CLOSED),
+      summary: `${r.name}: ${fmt.n(r.pedidos)} pedidos, ${fmt.n(r.entregados)} entregados, ${fmt.n(r.devoluciones)} devoluciones`,
+    };
+  });
+  // El selector sirve para las ciudades que en el mapa quedan muy juntas
+  const detail = selected ? (
+    <>
+      <select
+        value={selected}
+        onChange={(e) => setPicked(e.target.value)}
+        aria-label="Elegir ciudad"
+        style={{ width: '100%', marginBottom: 12, border: `1px solid ${ds.borderCard}`, borderRadius: 8, padding: '7px 10px', fontSize: 13, color: ds.textPrimary, background: 'transparent' }}
+      >
+        {[...rows]
+          .sort((x, y) => x.name.localeCompare(y.name, 'es'))
+          .map((r) => (
+            <option key={r.name} value={r.name}>
+              {r.name}
+            </option>
+          ))}
+      </select>
+      <CityDetail name={selected} orders={orders} fmt={fmt} />
+    </>
+  ) : null;
+  return <MapaCiudades cities={cities} selected={selected} onSelect={setPicked} detail={detail} />;
+}
+
 function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; fmt: ReturnType<typeof useFmt>; suffix: string }) {
   const [sorts, setSorts] = useState<Partial<Record<ListTab, Sort>>>({});
   const [queries, setQueries] = useState<Partial<Record<ListTab, string>>>({});
@@ -773,6 +860,7 @@ function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; f
   ) : (
     <>
       <Facts tab={tab} rows={every} orders={orders} fmt={fmt} />
+      {tab === 'ciudades' ? <CityMap rows={every} orders={orders} fmt={fmt} /> : null}
       {columns}
     </>
   );
