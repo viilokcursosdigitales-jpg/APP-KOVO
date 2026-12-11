@@ -115,6 +115,14 @@ html[data-theme='dark'] {
   --kpi-stock-icon: #8fb2f5;
   --kpi-alert-bg: rgba(217, 56, 56, 0.22);
   --kpi-alert-icon: #f07272;
+
+  /* Cabecera de Presentaciones: separada del fondo y sin blancos que encandilen (en claro usa los colores del código) */
+  --hero-bg: #1b2438;
+  --hero-border: #33415f;
+  --hero-field-bg: var(--color-bg-input);
+  --hero-field-text: #e5e7eb;
+  --hero-tab-bg: rgba(255, 255, 255, 0.16);
+  --hero-tab-text: #ffffff;
 }
 
 .kovo-app {

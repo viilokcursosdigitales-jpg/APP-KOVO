@@ -42,7 +42,8 @@ const hero: React.CSSProperties = {
   alignItems: 'center',
   flexWrap: 'wrap',
   gap: 12,
-  background: HERO_BG,
+  background: `var(--hero-bg, ${HERO_BG})`,
+  border: `1px solid var(--hero-border, ${HERO_BG})`,
   borderRadius: 16,
   padding: '18px 22px',
   marginBottom: 10,
@@ -467,11 +468,9 @@ export default function PresentacionesPage() {
   return (
     <>
       <header style={hero}>
-        <div style={{ flex: '1 1 300px', display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-          <span style={{ display: 'grid', placeItems: 'center', width: 48, height: 48, borderRadius: 12, background: '#fff', flexShrink: 0 }}>
-            <img src="/brand/kovo-logo-256.png" alt="" width={34} height={34} style={{ objectFit: 'contain' }} />
-          </span>
-          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
+        <div style={{ flex: '1 1 360px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 14, minWidth: 0 }}>
+          <img src="/brand/raizko-logo.png" alt="Raizko" width={144} height={48} style={{ borderRadius: 12, flexShrink: 0 }} />
+          <h1 style={{ margin: 0, whiteSpace: 'nowrap', fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
             Presentaciones <span style={{ color: HERO_ACCENT }}>HTML</span>
           </h1>
         </div>
@@ -481,7 +480,7 @@ export default function PresentacionesPage() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar"
           aria-label="Buscar presentaciones"
-          style={{ ...input, flex: '0 1 260px', width: 'auto', border: 'none', background: '#fff', color: HERO_BG, fontSize: 13 }}
+          style={{ ...input, flex: '1 1 150px', maxWidth: 260, width: 'auto', border: 'none', background: 'var(--hero-field-bg, #fff)', color: `var(--hero-field-text, ${HERO_BG})`, fontSize: 13 }}
         />
         <div role="group" aria-label="Forma de ver" style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: 'rgba(255,255,255,0.12)' }}>
           {(['tarjetas', 'lista'] as const).map((v) => (
@@ -490,7 +489,7 @@ export default function PresentacionesPage() {
               type="button"
               aria-pressed={view === v}
               onClick={() => chooseView(v)}
-              style={{ ...softBtn, padding: '6px 12px', background: view === v ? '#fff' : 'transparent', color: view === v ? HERO_BG : '#fff' }}
+              style={{ ...softBtn, padding: '6px 12px', background: view === v ? 'var(--hero-tab-bg, #fff)' : 'transparent', color: view === v ? `var(--hero-tab-text, ${HERO_BG})` : '#fff' }}
             >
               {v === 'tarjetas' ? 'Tarjetas' : 'Lista'}
             </button>
