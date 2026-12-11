@@ -108,6 +108,8 @@ const whopBilling = require('./billing/whop');
 const { syncAllOrganizations: syncAllPancakeOrganizations, quickSyncAllOrganizations: quickSyncPancake } = require('./pancake/pancakeSync');
 const { syncAllOrganizations: syncAllDropiOrganizations } = require('./dropi/dropiSync');
 const { getActiveShopifyConnection } = require('./shopifyActiveConnection');
+const { protectShopifyToken } = require('./shopifyTokenCrypto');
+const { encryptStoredTokens } = require('./db/encryptStoredTokens');
 const staticDir = process.env.STATIC_DIR || path.join(__dirname, '..', 'frontend', 'dist');
 const hasFrontendDist = fs.existsSync(staticDir);
 
@@ -364,7 +366,7 @@ app.use('/webhooks', (req, res, next) => {
   }
   next();
 });
-app.use('/webhooks', shopifyComplianceRoutes);
+app.use('/webhooks', shopifyComplianceRoutes({ pool }));
 app.use(
   express.json({
     limit: '6mb',
@@ -9465,7 +9467,7 @@ app.get('/api/shopify/callback', async (req, res) => {
          scope = EXCLUDED.scope,
          status = 'connected',
          updated_at = now()`,
-      [stateRow.organization_id, shop, tokenBody.access_token, scopeStr],
+      [stateRow.organization_id, shop, protectShopifyToken(tokenBody.access_token), scopeStr],
     );
     await syncOrganizationShopifyDomain(pool, stateRow.organization_id, shop);
     await registerUninstallWebhook(shop, tokenBody.access_token);
@@ -9534,7 +9536,7 @@ app.post(
            scope = EXCLUDED.scope,
            status = 'connected',
            updated_at = now()`,
-        [organizationId, shop, accessToken, scopeStr],
+        [organizationId, shop, protectShopifyToken(accessToken), scopeStr],
       );
       await syncOrganizationShopifyDomain(pool, organizationId, shop);
 
@@ -9616,7 +9618,7 @@ app.post(
            scope = EXCLUDED.scope,
            status = 'connected',
            updated_at = now()`,
-        [organizationId, shop, storedAccess, scopeStr],
+        [organizationId, shop, protectShopifyToken(storedAccess), scopeStr],
       );
       await syncOrganizationShopifyDomain(pool, organizationId, shop);
 
@@ -13004,6 +13006,7 @@ function logDbStartupError(err) {
 async function start() {
   try {
     await initDb(pool);
+    await encryptStoredTokens(pool);
   } catch (err) {
     logDbStartupError(err);
     console.error(

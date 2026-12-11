@@ -760,3 +760,16 @@ CREATE TABLE IF NOT EXISTS organization_join_codes (
   uses INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_org_join_codes_org ON organization_join_codes (organization_id);
+
+-- Solicitudes de privacidad de Shopify. Sin datos del comprador: solo tienda, tipo y números de referencia.
+CREATE TABLE IF NOT EXISTS shopify_privacy_requests (
+  id SERIAL PRIMARY KEY,
+  shop_domain TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  organization_ids INTEGER[] NOT NULL DEFAULT '{}',
+  reference TEXT,
+  order_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  erased INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE shopify_privacy_requests ENABLE ROW LEVEL SECURITY;

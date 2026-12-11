@@ -73,7 +73,8 @@ async function getActiveShopifyConnection(pool, organizationId) {
     [organizationId],
   );
   if (rows[0]) {
-    return { ...rows[0], connection_source: 'v1' };
+    // decryptShopifyToken deja igual las claves antiguas sin cifrar.
+    return { ...rows[0], access_token: decryptShopifyToken(rows[0].access_token), connection_source: 'v1' };
   }
   return getActiveShopifyConnectionFromV2(pool, organizationId);
 }

@@ -12,6 +12,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { ENCRYPTED_SQL } = require('../db/encryptStoredTokens');
 
 const FOUNDER_EMAIL = 'cavimo25@gmail.com';
 const KOVO_ORG_ID = 14;
@@ -233,6 +234,33 @@ async function buildReport({ pool, proofsDir, mailConfigured, shopifyApiVersion,
       `${plural(lost, 'comprobante de pago perdido', 'comprobantes de pago perdidos')}`,
       'Se guardan en el disco de Render, que se borra con cada publicación.',
       'Vuelve a subirlos y pide que se guarden en la base de datos o en un almacenamiento externo.',
+    );
+  }
+
+  // ── Privacidad y claves ──────────────────────────────────────────────────
+  const [plain] = (await safeRows(
+    pool,
+    `SELECT (SELECT count(*)::int FROM shopify_connections WHERE access_token <> '' AND access_token !~ $1)
+          + (SELECT count(*)::int FROM meta_connections WHERE access_token <> '' AND access_token !~ $1) AS n`,
+    [ENCRYPTED_SQL],
+  )) || [null];
+  if (plain && plain.n > 0) {
+    add('claves-sin-cifrar', 'warning', `${plural(plain.n, 'clave guardada sin cifrar', 'claves guardadas sin cifrar')}`, 'Son claves de Shopify o de Meta de tus clientes.', 'Se cifran al reiniciar el servidor; si siguen, revisa las claves de cifrado en Render.');
+  }
+
+  const dataRequests =
+    (await safeRows(
+      pool,
+      `SELECT id, shop_domain, created_at FROM shopify_privacy_requests
+        WHERE topic = 'customers/data_request' AND created_at > now() - interval '30 days' ORDER BY id`,
+    )) || [];
+  for (const r of dataRequests) {
+    add(
+      `datos-shopify-${r.id}`,
+      'warning',
+      `Shopify pide los datos de un comprador de ${r.shop_domain}`,
+      `Llegó el ${new Date(r.created_at).toLocaleDateString('es-CO')}. Hay 30 días para responder.`,
+      'Entrega al comerciante la información que KOVO tenga de ese comprador.',
     );
   }
 

@@ -59,7 +59,18 @@ function decryptShopifyToken(storedValue) {
   }
 }
 
+/** Para guardar: cifrado si hay clave; si no la hay, no se bloquea la conexión de la tienda. */
+function protectShopifyToken(plainValue) {
+  try {
+    return encryptShopifyToken(plainValue);
+  } catch (e) {
+    console.warn('[shopify] clave guardada sin cifrar:', e.message);
+    return String(plainValue || '').trim();
+  }
+}
+
 module.exports = {
   encryptShopifyToken,
   decryptShopifyToken,
+  protectShopifyToken,
 };

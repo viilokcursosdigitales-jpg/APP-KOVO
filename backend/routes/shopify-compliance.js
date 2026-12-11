@@ -1,54 +1,39 @@
 const express = require('express');
-const crypto = require('crypto');
 const { verifyShopifyWebhookHmac } = require('../shopifyService');
+const { handlePrivacyRequest } = require('../shopifyPrivacy');
 
-const router = express.Router();
+const TOPICS = ['customers/redact', 'shop/redact', 'customers/data_request'];
 
-const SHOPIFY_API_SECRET = String(process.env.SHOPIFY_API_SECRET || '').trim();
+/** Webhooks de privacidad de Shopify. No se escribe en los registros ningún dato del comprador. */
+module.exports = function createShopifyComplianceRouter({ pool }) {
+  const router = express.Router();
+  const secret = String(process.env.SHOPIFY_API_SECRET || '').trim();
 
-function parseJsonSafe(rawBody) {
-  try {
-    return JSON.parse(rawBody.toString('utf8'));
-  } catch {
-    return null;
-  }
-}
-
-function handleComplianceWebhook(topic) {
-  return (req, res) => {
-    const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
+  const handle = (route) => async (req, res) => {
     const rawBody = req.rawBody || (Buffer.isBuffer(req.body) ? req.body : null);
-    const calculatedHmac =
-      rawBody && SHOPIFY_API_SECRET
-        ? crypto.createHmac('sha256', SHOPIFY_API_SECRET).update(rawBody).digest('base64')
-        : null;
-    const isValid =
-      Boolean(SHOPIFY_API_SECRET) && Boolean(rawBody) && verifyShopifyWebhookHmac(rawBody, hmacHeader, SHOPIFY_API_SECRET);
-
-    console.log(`[shopify compliance debug] ${topic}`, {
-      rawBodyPreview: rawBody ? rawBody.toString('utf8', 0, 100) : null,
-      hmacReceived: hmacHeader || null,
-      hmacCalculated: calculatedHmac,
-      hmacMatch: isValid,
-    });
-
-    if (!isValid) {
+    if (!secret || !rawBody || !verifyShopifyWebhookHmac(rawBody, req.get('X-Shopify-Hmac-Sha256'), secret)) {
       return res.status(401).send('Unauthorized');
     }
-
-    const payload = parseJsonSafe(rawBody);
-    console.log(`[shopify compliance] ${topic}`, {
-      shop: req.get('X-Shopify-Shop-Domain') || null,
-      topic: req.get('X-Shopify-Topic') || topic,
-      payload,
-    });
-    return res.status(200).send('OK');
+    const topic = route || String(req.get('X-Shopify-Topic') || '').trim();
+    let payload = null;
+    try {
+      payload = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      return res.status(400).send('Bad request');
+    }
+    const shop = String(req.get('X-Shopify-Shop-Domain') || payload?.shop_domain || '').trim().toLowerCase();
+    if (!TOPICS.includes(topic) || !shop) return res.status(200).send('OK');
+    try {
+      const result = await handlePrivacyRequest(pool, topic, shop, payload);
+      console.log(`[shopify privacidad] ${topic} ${shop}: ${result.organizations} empresa(s), ${result.erased} registro(s) borrados`);
+      return res.status(200).send('OK');
+    } catch (e) {
+      console.error(`[shopify privacidad] ${topic} ${shop}:`, e.message);
+      return res.status(500).send('Error');
+    }
   };
-}
 
-router.post('/customers/redact', handleComplianceWebhook('customers/redact'));
-router.post('/shop/redact', handleComplianceWebhook('shop/redact'));
-router.post('/customers/data_request', handleComplianceWebhook('customers/data_request'));
-router.post('/', handleComplianceWebhook('base'));
-
-module.exports = router;
+  for (const topic of TOPICS) router.post(`/${topic}`, handle(topic));
+  router.post('/', handle(null));
+  return router;
+};
