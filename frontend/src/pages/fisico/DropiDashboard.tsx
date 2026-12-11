@@ -91,9 +91,15 @@ const bestRows = (rows: Row[]) =>
 
 const CARRIER_LOGOS: Array<[RegExp, string]> = [
   [/env[ií]a/i, 'envia.png'],
-  [/inter\s*r[aá]pid/i, 'interrapidisimo.jpg'],
+  [/inter\s*r[aá]pid/i, 'interrapidisimo.png'],
   [/coordinadora/i, 'coordinadora.png'],
-  [/\btcc\b/i, 'tcc.jpg'],
+  [/\btcc\b/i, 'tcc.png'],
+  [/99\s*minutos/i, '99minutos.png'],
+  [/derocha/i, 'derocha-express.png'],
+  [/domina/i, 'domina.png'],
+  [/speed\s*go/i, 'speedgo.png'],
+  [/veloces/i, 'veloces.png'],
+  [/ventas[\s-]*bogot[aá]/i, 'ventas-bogota.png'],
 ];
 
 /** El nombre de la transportadora con su logo; si no hay logo, solo el nombre. */
@@ -102,18 +108,7 @@ function Carrier({ name }: { name: string }) {
   if (!logo) return <>{name}</>;
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
-      <span style={{ position: 'relative', width: 34, height: 24, overflow: 'hidden', borderRadius: 5, border: `1px solid ${ds.borderCard}`, background: '#fff', flexShrink: 0 }}>
-        <img
-          src={`/transportadoras/${logo}`}
-          alt=""
-          style={
-            // El de Coordinadora es una palabra muy alargada: se acerca a su símbolo, el nombre ya va al lado
-            logo === 'coordinadora.png'
-              ? { position: 'absolute', width: 142, maxWidth: 'none', left: -4, top: -36 }
-              : { display: 'block', width: '100%', height: '100%', objectFit: 'cover' }
-          }
-        />
-      </span>
+      <img src={`/transportadoras/${logo}`} alt="" width={30} height={30} style={{ objectFit: 'contain', borderRadius: 6, border: `1px solid ${ds.borderCard}`, background: '#fff', flexShrink: 0 }} />
       <span>{name}</span>
     </span>
   );
