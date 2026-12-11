@@ -265,7 +265,13 @@ module.exports = function createNegocioFisicoRouter({ pool, verifyToken, scopeTo
     }
   });
 
+  const BASELINE = '1900-01-01';
+
+  /** Fecha de hoy en Colombia/Ecuador (UTC-5), para que «desde hoy» no dependa de la hora del servidor. */
+  const todayLocal = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+
   router.put('/logistica/complementario', admin, async (req, res) => {
+    let client = null;
     try {
       const b = req.body || {};
       const key = str(b.key, 200);
@@ -273,18 +279,95 @@ module.exports = function createNegocioFisicoRouter({ pool, verifyToken, scopeTo
       const unitCost = optMoney(b.unit_cost);
       const freight = optMoney(b.avg_freight);
       if (Number.isNaN(unitCost) || Number.isNaN(freight)) return res.status(400).json({ error: 'Escribe valores válidos (0 o más)' });
-      await pool.query(
+      const all = b.apply_to === 'todo';
+      let validFrom = todayLocal();
+      if (!all && b.valid_from !== undefined && b.valid_from !== null && b.valid_from !== '') {
+        validFrom = String(b.valid_from);
+        const t = Date.parse(validFrom);
+        if (!YMD.test(validFrom) || !Number.isFinite(t) || validFrom <= BASELINE || t > Date.now() + 366 * 86400000) {
+          return res.status(400).json({ error: 'La fecha de vigencia no es válida' });
+        }
+      }
+      const orgId = req.organizationId;
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const cur = await client.query(
+        `SELECT unit_cost, avg_freight FROM logistics_product_costs WHERE organization_id=$1 AND source='dropi' AND product_key=$2 FOR UPDATE`,
+        [orgId, key],
+      );
+      const old = cur.rows[0] || null;
+      const firstTime = !old || (old.unit_cost == null && old.avg_freight == null);
+      const same = old && (old.unit_cost == null ? null : num(old.unit_cost)) === unitCost && (old.avg_freight == null ? null : num(old.avg_freight)) === freight;
+      if (!same) {
+        const hist = await client.query(`SELECT 1 FROM cost_history WHERE organization_id=$1 AND source='dropi' AND product_key=$2 LIMIT 1`, [orgId, key]);
+        const put = (d) =>
+          client.query(
+            `INSERT INTO cost_history (organization_id, source, product_key, valid_from, unit_cost, avg_freight) VALUES ($1,'dropi',$2,$3,$4,$5)
+             ON CONFLICT (organization_id, source, product_key, valid_from) DO UPDATE SET unit_cost=EXCLUDED.unit_cost, avg_freight=EXCLUDED.avg_freight`,
+            [orgId, key, d, unitCost, freight],
+          );
+        if (firstTime || all) {
+          // Primer costo o corrección total: un solo valor que vale para todo el historial.
+          await client.query(`DELETE FROM cost_history WHERE organization_id=$1 AND source='dropi' AND product_key=$2`, [orgId, key]);
+          await put(BASELINE);
+        } else {
+          if (!hist.rows[0] && old) {
+            // Aún sin historial: lo que había escrito vale como costo desde siempre hasta este cambio.
+            await client.query(
+              `INSERT INTO cost_history (organization_id, source, product_key, valid_from, unit_cost, avg_freight) VALUES ($1,'dropi',$2,$3,$4,$5)
+               ON CONFLICT DO NOTHING`,
+              [orgId, key, BASELINE, old.unit_cost, old.avg_freight],
+            );
+          }
+          await put(validFrom);
+        }
+      }
+      // El costo vigente hoy es el de la última vigencia que ya empezó.
+      const eff = await client.query(
+        `SELECT unit_cost, avg_freight FROM cost_history WHERE organization_id=$1 AND source='dropi' AND product_key=$2 AND valid_from <= $3::date
+         ORDER BY valid_from DESC LIMIT 1`,
+        [orgId, key, todayLocal()],
+      );
+      const e = eff.rows[0] || { unit_cost: unitCost, avg_freight: freight };
+      await client.query(
         `INSERT INTO logistics_product_costs (organization_id, source, product_key, product_name, unit_cost, avg_freight, updated_at)
          VALUES ($1,'dropi',$2,$3,$4,$5,now())
          ON CONFLICT (organization_id, source, product_key) DO UPDATE SET
            product_name = COALESCE(EXCLUDED.product_name, logistics_product_costs.product_name),
            unit_cost = EXCLUDED.unit_cost, avg_freight = EXCLUDED.avg_freight, updated_at = now()`,
-        [req.organizationId, key, str(b.name, 160) || null, unitCost, freight],
+        [orgId, key, str(b.name, 160) || null, e.unit_cost, e.avg_freight],
       );
-      res.json({ ok: true, key, unit_cost: unitCost, avg_freight: freight });
+      await client.query('COMMIT');
+      res.json({ ok: true, key, unit_cost: e.unit_cost == null ? null : num(e.unit_cost), avg_freight: e.avg_freight == null ? null : num(e.avg_freight) });
     } catch (e) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
       console.error('[fisico] complementario PUT', e.message);
       res.status(500).json({ error: 'No se pudo guardar el costo' });
+    } finally {
+      if (client) client.release();
+    }
+  });
+
+  router.get('/logistica/complementario/historial', async (req, res) => {
+    try {
+      const key = str(req.query.key, 200);
+      if (!key) return res.status(400).json({ error: 'Falta el producto' });
+      const q = await pool.query(
+        `SELECT to_char(valid_from,'YYYY-MM-DD') AS valid_from, unit_cost, avg_freight FROM cost_history
+         WHERE organization_id=$1 AND source='dropi' AND product_key=$2 ORDER BY valid_from DESC`,
+        [req.organizationId, key],
+      );
+      res.json({
+        history: q.rows.map((r) => ({
+          valid_from: r.valid_from,
+          unit_cost: r.unit_cost == null ? null : num(r.unit_cost),
+          avg_freight: r.avg_freight == null ? null : num(r.avg_freight),
+        })),
+      });
+    } catch (e) {
+      if (e && e.code === '42P01') return res.json({ history: [] });
+      console.error('[fisico] complementario historial', e.message);
+      res.status(500).json({ error: 'No se pudo leer el historial' });
     }
   });
 

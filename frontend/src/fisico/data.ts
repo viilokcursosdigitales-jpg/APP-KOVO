@@ -458,3 +458,14 @@ export async function loadMonthExpenses(month: string): Promise<MonthData> {
   if (!r.ok) throw new Error(j.error || 'No se pudieron leer los gastos del mes');
   return j;
 }
+
+/* ---------- Vigencia de costos ---------- */
+
+export type CostVersion = { valid_from: string; unit_cost: number | null; avg_freight: number | null };
+
+export async function loadCostHistory(key: string): Promise<CostVersion[]> {
+  const r = await apiFetch(`/api/fisico/logistica/complementario/historial?key=${encodeURIComponent(key)}`);
+  const j = (await r.json().catch(() => ({}))) as { history?: CostVersion[]; error?: string };
+  if (!r.ok) throw new Error(j.error || 'No se pudo leer el historial');
+  return j.history || [];
+}

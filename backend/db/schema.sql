@@ -690,6 +690,18 @@ CREATE TABLE IF NOT EXISTS month_expenses (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, month, kind, category)
 );
+-- Vigencia de costos: cada cambio de costo o flete de un producto queda con su fecha (los pedidos usan el costo que valía ese día).
+CREATE TABLE IF NOT EXISTS cost_history (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  source VARCHAR(20) NOT NULL DEFAULT 'dropi',
+  product_key TEXT NOT NULL,
+  valid_from DATE NOT NULL,
+  unit_cost DOUBLE PRECISION,
+  avg_freight DOUBLE PRECISION,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, source, product_key, valid_from)
+);
+ALTER TABLE cost_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE month_budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE month_expenses ENABLE ROW LEVEL SECURITY;
 

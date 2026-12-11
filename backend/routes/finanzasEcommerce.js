@@ -74,6 +74,8 @@ function emptyBlock() {
  * @param {Map<string,{unit_cost:number|null,avg_freight:number|null}>} costs
  */
 function computePyg(orders, costs, settings, flagsOf, keyOf) {
+  // costs: Map(key → costo) o función (key, 'YYYY-MM-DD') → costo vigente ese día.
+  const costAt = typeof costs === 'function' ? costs : (k) => costs.get(k);
   const blocks = { cod: emptyBlock(), ant: emptyBlock() };
   const missing = new Set();
   const seen = new Set();
@@ -90,7 +92,7 @@ function computePyg(orders, costs, settings, flagsOf, keyOf) {
     for (const it of items) {
       const k = keyOf(it);
       seen.add(k);
-      const c = costs.get(k);
+      const c = costAt(k, o.d);
       if (!c || c.unit_cost == null || c.avg_freight == null) missing.add(k);
     }
 
@@ -111,7 +113,7 @@ function computePyg(orders, costs, settings, flagsOf, keyOf) {
     }
 
     // Pedido cerrado: un solo flete por pedido (el mayor flete promedio de sus productos).
-    const freight = Math.max(0, ...items.map((it) => (costs.get(keyOf(it)) || {}).avg_freight || 0));
+    const freight = Math.max(0, ...items.map((it) => (costAt(keyOf(it), o.d) || {}).avg_freight || 0));
     b.envio += freight;
     if (f.ret) {
       b.devueltos += 1;
@@ -123,7 +125,7 @@ function computePyg(orders, costs, settings, flagsOf, keyOf) {
     b.ingresos_reales += total;
     let complete = items.length > 0;
     for (const it of items) {
-      const c = costs.get(keyOf(it));
+      const c = costAt(keyOf(it), o.d);
       if (!c || c.unit_cost == null) complete = false;
       else b.costo_producto += c.unit_cost * (num(it.qty) || 1);
     }
@@ -154,6 +156,37 @@ module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, sco
   const router = express.Router();
   router.use(verifyToken, scopeToOrganization);
   const admin = requireRole('owner', 'admin');
+
+  /** Costo vigente de cada producto según la fecha del pedido (usa el historial; sin historial, el costo actual). */
+  async function loadCostBook(orgId) {
+    const cq = await pool.query(
+      `SELECT product_key, unit_cost, avg_freight FROM logistics_product_costs WHERE organization_id=$1 AND source='dropi'`,
+      [orgId],
+    );
+    const current = new Map();
+    for (const r of cq.rows) current.set(r.product_key, { unit_cost: r.unit_cost == null ? null : num(r.unit_cost), avg_freight: r.avg_freight == null ? null : num(r.avg_freight) });
+    const byKey = new Map();
+    try {
+      const hq = await pool.query(
+        `SELECT product_key, to_char(valid_from,'YYYY-MM-DD') AS d, unit_cost, avg_freight FROM cost_history
+         WHERE organization_id=$1 AND source='dropi' ORDER BY product_key, valid_from`,
+        [orgId],
+      );
+      for (const r of hq.rows) {
+        if (!byKey.has(r.product_key)) byKey.set(r.product_key, []);
+        byKey.get(r.product_key).push({ d: r.d, unit_cost: r.unit_cost == null ? null : num(r.unit_cost), avg_freight: r.avg_freight == null ? null : num(r.avg_freight) });
+      }
+    } catch (e) {
+      if (!e || e.code !== '42P01') throw e;
+    }
+    return (key, ymd) => {
+      const list = byKey.get(key);
+      if (!list || !list.length) return current.get(key);
+      let pick = null;
+      for (const h of list) if (!ymd || h.d <= ymd) pick = h;
+      return pick || list[0];
+    };
+  }
 
   async function loadSettings(orgId) {
     try {
@@ -223,25 +256,15 @@ module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, sco
       const conn = await pool.query('SELECT 1 FROM dropi_connections WHERE organization_id=$1', [orgId]);
       if (!conn.rows[0]) return res.json({ connected: false });
 
-      const [oq, cq, settings] = await Promise.all([
+      const [oq, costs, settings] = await Promise.all([
         pool.query(
-          `SELECT status, total, rate_type, items FROM dropi_orders
+          `SELECT status, total, rate_type, items, to_char(order_created_at,'YYYY-MM-DD') AS d FROM dropi_orders
            WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
           [orgId, since, until],
         ),
-        pool.query(
-          `SELECT product_key, unit_cost, avg_freight FROM logistics_product_costs WHERE organization_id=$1 AND source='dropi'`,
-          [orgId],
-        ),
+        loadCostBook(orgId),
         loadSettings(orgId),
       ]);
-      const costs = new Map();
-      for (const r of cq.rows) {
-        costs.set(r.product_key, {
-          unit_cost: r.unit_cost == null ? null : num(r.unit_cost),
-          avg_freight: r.avg_freight == null ? null : num(r.avg_freight),
-        });
-      }
       const pyg = computePyg(oq.rows, costs, settings, negocioFisico.dropiFlags, negocioFisico.productKey);
       res.json({ connected: true, since, until, settings, ...pyg });
     } catch (e) {
@@ -270,16 +293,14 @@ module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, sco
       out.settings = settings;
 
       if (out.dropi.connected) {
-        const [oq, cq] = await Promise.all([
+        const [oq, costs] = await Promise.all([
           pool.query(
             `SELECT status, total, rate_type, items, to_char(order_created_at,'YYYY-MM-DD') AS d FROM dropi_orders
              WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
             [orgId, since, until],
           ),
-          pool.query(`SELECT product_key, unit_cost, avg_freight FROM logistics_product_costs WHERE organization_id=$1 AND source='dropi'`, [orgId]),
+          loadCostBook(orgId),
         ]);
-        const costs = new Map();
-        for (const r of cq.rows) costs.set(r.product_key, { unit_cost: r.unit_cost == null ? null : num(r.unit_cost), avg_freight: r.avg_freight == null ? null : num(r.avg_freight) });
         const pyg = computePyg(oq.rows, costs, settings, negocioFisico.dropiFlags, negocioFisico.productKey);
         const daily = {};
         const estados = { entregado: 0, devuelto: 0, cancelado: 0, en_camino: 0 };
