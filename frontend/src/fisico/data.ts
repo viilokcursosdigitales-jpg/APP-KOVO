@@ -469,3 +469,26 @@ export async function loadCostHistory(key: string): Promise<CostVersion[]> {
   if (!r.ok) throw new Error(j.error || 'No se pudo leer el historial');
   return j.history || [];
 }
+
+/* ---------- Tablero de operación y rentabilidad (base Dropi) ---------- */
+
+export type DayPick = { pedidos: number; ventas_tienda: number; ingresos_reales: number; margen: number };
+export type TableroResult =
+  | { connected: false }
+  | {
+      connected: true;
+      since: string;
+      until: string;
+      cod: PygBlock;
+      ant: PygBlock;
+      total: PygBlock;
+      cobertura: { productos: number; productos_sin_costo: number; entregados_sin_costo: number };
+      daily: { d: string; cod: DayPick; ant: DayPick; total: DayPick }[];
+    };
+
+export async function loadTablero(since: string, until: string): Promise<TableroResult> {
+  const r = await apiFetch(`/api/fisico/finanzas/tablero?since=${since}&until=${until}`);
+  const j = (await r.json().catch(() => ({}))) as TableroResult & { error?: string };
+  if (!r.ok) throw new Error((j as { error?: string }).error || 'No se pudo calcular el tablero');
+  return j;
+}

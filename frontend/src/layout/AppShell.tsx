@@ -183,6 +183,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('alumnos', <IconUsers />, ['coaching']),
   ];
   const finanzas: NavItem[] = [
+    { to: '/finanzas/tablero', label: 'Operación y rentabilidad', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
     { to: '/finanzas/estado-resultados', label: 'Estado de resultado', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
     { to: '/analisis-producto', label: 'Utilidad por producto', icon: <IconProduct />, moduleId: 'analisis_producto', models: FISICO },
     { to: '/finanzas/gastos-fijos', label: 'Gastos fijos', icon: <IconCalendar />, moduleId: 'ganancia_diaria', models: FISICO },

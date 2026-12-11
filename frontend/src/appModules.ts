@@ -88,6 +88,7 @@ const PATH_TO_MODULE: Record<string, AppModuleId> = {
   '/finanzas/gastos-fijos': 'ganancia_diaria',
   '/finanzas/costos': 'ganancia_diaria',
   '/finanzas/gastos-mes': 'ganancia_diaria',
+  '/finanzas/tablero': 'ganancia_diaria',
   '/finanzas/comparativo': 'ganancia_diaria',
 };
 

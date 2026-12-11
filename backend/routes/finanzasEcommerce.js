@@ -8,6 +8,7 @@
  *   GET  /api/fisico/finanzas/pyg-dropi        → cascada por tipo de pago (?since=YYYY-MM-DD&until=YYYY-MM-DD)
  *   GET  /api/fisico/finanzas/comparativo      → Dropi y Poscake por separado: cascada, por día, estado y tipo de pago
  *   GET/PUT /api/fisico/finanzas/gastos-mes    → presupuesto contra real por categoría (?month=YYYY-MM); PUT /gastos-mes/cierre abre o cierra el mes
+ *   GET  /api/fisico/finanzas/tablero          → cascada por tipo de pago y por día (base Dropi)
  *   GET  /api/fisico/finanzas/product-links    → pares producto de Dropi ↔ producto de Shopify
  *   PUT  /api/fisico/finanzas/product-links    → crea o quita un par (owner/admin)
  *
@@ -444,6 +445,46 @@ module.exports = function createFinanzasEcommerceRouter({ pool, verifyToken, sco
     } catch (e) {
       console.error('[finanzas] gastos-mes cierre', e.message);
       res.status(500).json({ error: 'No se pudo cambiar el estado del mes' });
+    }
+  });
+
+  /**
+   * Tablero de operación y rentabilidad (base Dropi): cascada por tipo de pago y la misma cascada día por día.
+   * La publicidad (Meta) y los gastos del mes se suman en el cliente: aquí termina en el margen antes de publicidad.
+   */
+  router.get('/tablero', async (req, res) => {
+    try {
+      const since = String(req.query.since || '');
+      const until = String(req.query.until || '');
+      if (!YMD.test(since) || !YMD.test(until) || since > until) return res.status(400).json({ error: 'Rango de fechas no válido' });
+      if (Date.parse(until) - Date.parse(since) > 400 * DAY_MS) return res.status(400).json({ error: 'El rango es demasiado largo (máximo 400 días)' });
+      const orgId = req.organizationId;
+      const conn = await pool.query('SELECT 1 FROM dropi_connections WHERE organization_id=$1', [orgId]);
+      if (!conn.rows[0]) return res.json({ connected: false });
+      const [oq, costs, settings] = await Promise.all([
+        pool.query(
+          `SELECT status, total, rate_type, items, to_char(order_created_at,'YYYY-MM-DD') AS d FROM dropi_orders
+           WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
+          [orgId, since, until],
+        ),
+        loadCostBook(orgId),
+        loadSettings(orgId),
+      ]);
+      const pyg = computePyg(oq.rows, costs, settings, negocioFisico.dropiFlags, negocioFisico.productKey);
+      const byDay = new Map();
+      for (const o of oq.rows) {
+        if (!byDay.has(o.d)) byDay.set(o.d, []);
+        byDay.get(o.d).push(o);
+      }
+      const daily = [...byDay.keys()].sort().map((d) => {
+        const r = computePyg(byDay.get(d), costs, settings, negocioFisico.dropiFlags, negocioFisico.productKey);
+        const pick = (b) => ({ pedidos: b.pedidos, ventas_tienda: b.ventas_tienda, ingresos_reales: b.ingresos_reales, margen: b.margen_antes_publicidad });
+        return { d, cod: pick(r.cod), ant: pick(r.ant), total: pick(r.total) };
+      });
+      res.json({ connected: true, since, until, settings, cod: pyg.cod, ant: pyg.ant, total: pyg.total, cobertura: pyg.cobertura, daily });
+    } catch (e) {
+      console.error('[finanzas] tablero', e.message);
+      res.status(500).json({ error: 'No se pudo calcular el tablero' });
     }
   });
 
