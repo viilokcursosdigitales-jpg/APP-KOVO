@@ -492,6 +492,11 @@ function FolderCard({
   return (
     <div
       {...drop.props}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, `carpeta:${folder.id}`);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
       className="kv-hover-card"
       style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 14, border: `1px solid ${drop.over ? ds.brand : ds.borderCard}`, borderRadius: 12, background: drop.over ? ds.bgSubtle : ds.bgCard, padding: 16, minWidth: 0 }}
     >
@@ -813,8 +818,17 @@ export default function ArchivosPage() {
   };
 
   const move = (tipo: string, id: number, to: number | null) => {
-    const entry = entries.find((e) => e.tipo === tipo && e.id === id);
-    if (!entry || entry.folder_id === to) return;
+    if (tipo === 'carpeta') {
+      const f = folders.find((x) => x.id === id);
+      if (!f || f.parent_id === to) return;
+      if (to === id || trail(folders, to).some((x) => x.id === id)) {
+        setError('No puedes meter una carpeta dentro de sí misma.');
+        return;
+      }
+    } else {
+      const entry = entries.find((e) => e.tipo === tipo && e.id === id);
+      if (!entry || entry.folder_id === to) return;
+    }
     void send('/api/archivos/mover', { method: 'POST', body: JSON.stringify({ tipo, id, folder_id: to }) });
   };
 

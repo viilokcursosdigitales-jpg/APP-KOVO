@@ -9,7 +9,7 @@
  *   POST   /api/archivos                  → sube { name, folder_id, data_base64 }
  *   GET    /api/archivos/:id/contenido    → el archivo
  *   DELETE /api/archivos/:id              → borra un archivo
- *   POST   /api/archivos/mover            → { tipo: 'archivo' | 'presentacion', id, folder_id }
+ *   POST   /api/archivos/mover            → { tipo: 'archivo' | 'presentacion' | 'carpeta', id, folder_id }
  *   POST   /api/archivos/carpetas         → crea { name, parent_id }
  *   PUT    /api/archivos/carpetas/:id     → renombra { name }
  *   DELETE /api/archivos/carpetas/:id     → borra una carpeta vacía
@@ -119,6 +119,29 @@ function createArchivosRouter({ pool, verifyToken, scopeToOrganization, guard })
   }));
 
   router.post('/mover', handle('move', 'No se pudo mover', async (req, res, orgId) => {
+    if (req.body && req.body.tipo === 'carpeta') {
+      const id = toId(req.body.id);
+      if (!id) return res.status(400).json({ error: 'Elemento no válido' });
+      const cur = await pool.query(`SELECT id, name FROM file_folders WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+      if (!cur.rows.length) return res.status(404).json({ error: 'Esa carpeta ya no existe.' });
+      const parentId = await resolveFolder(pool, orgId, req.body.folder_id);
+      if (parentId === undefined) return res.status(404).json({ error: 'Esa carpeta ya no existe.' });
+      if (parentId !== null) {
+        // No se puede meter una carpeta dentro de sí misma ni de una de sus subcarpetas.
+        const loop = await pool.query(
+          `WITH RECURSIVE sub AS (
+             SELECT id FROM file_folders WHERE id = $1 AND organization_id = $2
+             UNION ALL
+             SELECT f.id FROM file_folders f JOIN sub s ON f.parent_id = s.id WHERE f.organization_id = $2
+           ) SELECT 1 FROM sub WHERE id = $3`,
+          [id, orgId, parentId],
+        );
+        if (loop.rows.length) return res.status(400).json({ error: 'No puedes meter una carpeta dentro de sí misma.' });
+      }
+      if (await nameTaken(orgId, parentId, cur.rows[0].name, id)) return res.status(409).json({ error: 'Ya hay una carpeta con ese nombre en ese lugar.' });
+      await pool.query(`UPDATE file_folders SET parent_id = $1 WHERE id = $2 AND organization_id = $3`, [parentId, id, orgId]);
+      return res.json({ ok: true });
+    }
     const table = { archivo: 'org_files', presentacion: 'presentations' }[req.body && req.body.tipo];
     const id = toId(req.body && req.body.id);
     if (!table || !id) return res.status(400).json({ error: 'Elemento no válido' });
