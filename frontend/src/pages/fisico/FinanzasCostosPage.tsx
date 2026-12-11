@@ -26,6 +26,8 @@ type PeriodKey = '30d' | 'mes' | 'mes-anterior';
 type ShopifyProduct = { id: number; title: string; manual_product_price?: number | null; manual_avg_freight_price?: number | null };
 
 const MIN_SUGGEST = 0.5;
+/** Solo las coincidencias casi idénticas se confirman en bloque; el resto se revisa una por una. */
+const BULK_MIN = 0.9;
 
 const FIELDS: { key: keyof FinanceSettings; label: string; hint: string; money?: boolean }[] = [
   { key: 'cod_collection_pct', label: 'Recaudo contra entrega (%)', hint: 'Lo que cobra la transportadora por recaudar el pago, como % del valor cobrado. 0 si ya viene en el flete.' },
@@ -407,9 +409,11 @@ function LinksSection({ canEdit }: { canEdit: boolean }) {
     }
   };
 
+  const bulk = useMemo(() => [...suggestions].filter(([, sg]) => sg.score >= BULK_MIN), [suggestions]);
+
   const confirmAll = async () => {
     let ok = 0;
-    for (const [key, sg] of suggestions) {
+    for (const [key, sg] of bulk) {
       try {
         await sendJson('/api/fisico/finanzas/product-links', 'PUT', { dropi_key: key, shopify_product_id: String(sg.product.id) });
         ok += 1;
@@ -427,9 +431,9 @@ function LinksSection({ canEdit }: { canEdit: boolean }) {
       <div style={{ padding: '16px 16px 0' }}>
         <SectionTitle
           right={
-            canEdit && suggestions.size > 1 ? (
+            canEdit && bulk.length > 1 ? (
               <button type="button" style={{ ...buttonSt(false), padding: '6px 12px' }} onClick={() => void confirmAll()}>
-                Confirmar las {suggestions.size} sugerencias
+                Confirmar las {bulk.length} coincidencias exactas
               </button>
             ) : null
           }
@@ -437,7 +441,7 @@ function LinksSection({ canEdit }: { canEdit: boolean }) {
           Mismo producto en Dropi y en Shopify
         </SectionTitle>
         <p style={{ margin: '0 0 10px', fontSize: 13, color: ds.textSecondary }}>
-          Dropi y Shopify llaman distinto al mismo producto. KOVO sugiere el par por el nombre: revísalo y confirma. Con el par confirmado puedes copiar el costo y el
+          Dropi y Shopify llaman distinto al mismo producto. KOVO sugiere el par por el nombre: las coincidencias exactas se pueden confirmar juntas; las demás, revísalas una por una. Con el par confirmado puedes copiar el costo y el
           flete que ya escribiste en Inventario, en vez de escribirlos dos veces. <Link to="/logistica/complementario">Editar costos de Dropi</Link>
         </p>
         {err ? <Notice tone="bad">{err}</Notice> : null}
