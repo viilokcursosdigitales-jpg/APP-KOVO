@@ -76,29 +76,38 @@ const cityOf = (o: Order) => [o.city || 'Sin ciudad'];
 
 const options = (rows: Row[]) => rows.map((r) => ({ value: r.name, label: `${r.name} (${r.pedidos})` }));
 
-/** % frente al período comparado; «inverse» = subir es malo. */
-function Delta({ cur, prev, inverse }: { cur: number | null; prev: number | null | undefined; inverse?: boolean }) {
+/** La cifra del período comparado; el color dice si se mejoró («inverse» = subir es malo). */
+function Delta({ cur, prev, show, inverse }: { cur: number | null; prev: number | null | undefined; show: (n: number) => string; inverse?: boolean }) {
   if (prev === undefined) return null;
-  if (cur === null || !prev) return <span style={{ fontSize: 11.5, color: ds.textMuted }}>sin dato anterior</span>;
-  const d = ((cur - prev) / Math.abs(prev)) * 100;
+  if (cur === null || prev === null) return <span style={{ fontSize: 11.5, color: ds.textMuted }}>sin dato anterior</span>;
+  const d = cur - prev;
   const good = d === 0 ? null : d > 0 !== Boolean(inverse);
   return (
-    <span style={{ fontSize: 12, fontWeight: 700, color: good === null ? ds.textMuted : good ? ds.successText : ds.dangerText }}>
-      {d > 0 ? '▲' : d < 0 ? '▼' : '='} {Math.abs(d).toFixed(0)} %
+    <span style={{ fontSize: 12, fontWeight: 600, color: good === null ? ds.textMuted : good ? ds.successText : ds.dangerText }}>
+      {d > 0 ? '▲' : d < 0 ? '▼' : '='} antes: {show(prev)}
     </span>
   );
 }
 
-function Stat({ label, value, extra, delta }: { label: string; value: ReactNode; extra?: ReactNode; delta: ReactNode }) {
-  return (
-    <div className="kv-hover-card" style={{ ...card, padding: '14px 16px' }}>
-      <div style={{ fontSize: 12, color: ds.textSecondary }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: ds.textPrimary, margin: '6px 0 2px' }}>{value}</div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', minHeight: 18 }}>
-        {delta}
-        {extra ? <span style={{ fontSize: 11.5, color: ds.textMuted }}>{extra}</span> : null}
+/** Con «to», la tarjeta lleva a la pestaña con el detalle. */
+function Stat({ label, value, delta, to, hint }: { label: string; value: ReactNode; delta: ReactNode; to?: string; hint?: string }) {
+  const body = (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: ds.textSecondary }}>
+        <span>{label}</span>
+        {hint ? <span style={{ color: ds.brand, fontWeight: 600 }}>{hint} →</span> : null}
       </div>
-    </div>
+      <div style={{ fontSize: 22, fontWeight: 800, color: ds.textPrimary, margin: '6px 0 2px' }}>{value}</div>
+      <div style={{ minHeight: 18 }}>{delta}</div>
+    </>
+  );
+  const style: CSSProperties = { ...card, padding: '14px 16px' };
+  return to ? (
+    <Link to={to} className="kv-hover-card" style={{ ...style, display: 'block', textDecoration: 'none' }}>
+      {body}
+    </Link>
+  ) : (
+    <div style={style}>{body}</div>
   );
 }
 
@@ -157,6 +166,10 @@ function Daily({ orders, from, to, fmtN }: { orders: Order[]; from: string; to: 
 
 const efectividad = (r: Row) => (r.entregados + r.devoluciones ? (r.entregados / (r.entregados + r.devoluciones)) * 100 : null);
 
+/** Con menos envíos cerrados que esto, el porcentaje todavía no dice nada. */
+const MIN_CLOSED = 5;
+const fewData = (r: Row, min: number) => r.entregados + r.devoluciones > 0 && r.entregados + r.devoluciones < min;
+
 type SortKey = 'name' | 'pedidos' | 'entregados' | 'devoluciones' | 'efectividad' | 'ventas';
 type Sort = { key: SortKey; desc: boolean };
 const COLUMNS: Array<{ key: SortKey; label: string }> = [
@@ -169,12 +182,14 @@ const COLUMNS: Array<{ key: SortKey; label: string }> = [
 ];
 const DEFAULT_SORT: Sort = { key: 'pedidos', desc: true };
 
-function sortRows(rows: Row[], { key, desc }: Sort): Row[] {
+function sortRows(rows: Row[], { key, desc }: Sort, min = 0): Row[] {
   const dir = desc ? -1 : 1;
   return [...rows].sort((a, b) => {
     if (key === 'name') return dir * a.name.localeCompare(b.name, 'es');
     const x = key === 'efectividad' ? efectividad(a) : a[key];
     const y = key === 'efectividad' ? efectividad(b) : b[key];
+    // Al ordenar por efectividad, lo que tiene pocos datos va al final
+    if (key === 'efectividad' && fewData(a, min) !== fewData(b, min)) return fewData(a, min) ? 1 : -1;
     // Sin envíos cerrados no hay efectividad: siempre al final
     if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
     return dir * (x - y) || b.pedidos - a.pedidos;
@@ -186,29 +201,31 @@ function Table({
   first,
   rows,
   fmt,
-  all,
-  onAll,
   sort,
   onSort,
+  min = 0,
+  tools,
   style,
 }: {
+  min?: number;
+  tools?: ReactNode;
   sort: Sort;
   onSort: (key: SortKey) => void;
   heading: string;
   first: string;
   rows: Row[];
   fmt: ReturnType<typeof useFmt>;
-  all: boolean;
-  onAll: () => void;
   style?: CSSProperties;
 }) {
-  const shown = all ? rows : rows.slice(0, 8);
   // width 1 %: cada columna de cifras ocupa solo lo que mide
   const th: CSSProperties = { textAlign: 'right', fontSize: 11, fontWeight: 600, color: ds.textMuted, padding: '0 0 8px 12px', width: '1%', lineHeight: 1.2 };
   const td: CSSProperties = { textAlign: 'right', fontSize: 13, color: ds.textPrimary, padding: '8px 0 8px 12px', borderTop: `1px solid ${ds.borderCard}`, whiteSpace: 'nowrap' };
   return (
     <section style={{ ...card, minWidth: 0, ...style }}>
-      <h2 style={title}>{heading}</h2>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <h2 style={{ ...title, margin: 0 }}>{heading}</h2>
+        {tools}
+      </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
@@ -239,7 +256,7 @@ function Table({
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => {
+            {rows.map((r) => {
               const rate = efectividad(r);
               return (
                 <tr key={r.id ?? r.name}>
@@ -250,7 +267,14 @@ function Table({
                   <td style={td}>{fmt.n(r.pedidos)}</td>
                   <td style={td}>{fmt.n(r.entregados)}</td>
                   <td style={td}>{fmt.n(r.devoluciones)}</td>
-                  <td style={td}>{rate === null ? '—' : fmt.pct(rate, 0)}</td>
+                  {fewData(r, min) ? (
+                    <td style={{ ...td, color: ds.textMuted }} title={`Solo ${r.entregados + r.devoluciones} envíos cerrados`}>
+                      {fmt.pct(rate!, 0)}
+                      <span style={{ display: 'block', fontSize: 10.5 }}>pocos datos</span>
+                    </td>
+                  ) : (
+                    <td style={td}>{rate === null ? '—' : fmt.pct(rate, 0)}</td>
+                  )}
                   <td style={td}>{fmt.money(r.ventas)}</td>
                 </tr>
               );
@@ -258,11 +282,6 @@ function Table({
           </tbody>
         </table>
       </div>
-      {rows.length > 8 ? (
-        <button type="button" onClick={onAll} style={{ border: 'none', background: 'transparent', color: ds.brand, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '10px 0 0' }}>
-          {all ? 'Ver menos' : `Ver los ${rows.length}`}
-        </button>
-      ) : null}
     </section>
   );
 }
@@ -278,7 +297,8 @@ function Rings({ rows, fmt, style }: { rows: Row[]; fmt: ReturnType<typeof useFm
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 14 }}>
         {rows.map((r) => {
           const rate = efectividad(r);
-          const color = rate === null ? ds.borderCard : rate >= 80 ? '#16a34a' : rate >= 70 ? '#d97706' : '#dc2626';
+          const few = fewData(r, MIN_CLOSED);
+          const color = rate === null ? ds.borderCard : few ? '#94a3b8' : rate >= 80 ? '#16a34a' : rate >= 70 ? '#d97706' : '#dc2626';
           const detail = `${r.name}: ${fmt.n(r.entregados)} entregados, ${fmt.n(r.devoluciones)} devoluciones`;
           return (
             <figure key={r.name} title={detail} style={{ margin: 0, textAlign: 'center', minWidth: 0 }}>
@@ -294,6 +314,7 @@ function Rings({ rows, fmt, style }: { rows: Row[]; fmt: ReturnType<typeof useFm
               <figcaption style={{ fontSize: 11.5, color: ds.textSecondary, lineHeight: 1.25, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                 {r.name}
               </figcaption>
+              {few ? <div style={{ fontSize: 10.5, color: ds.textMuted }}>pocos datos</div> : null}
             </figure>
           );
         })}
@@ -302,44 +323,111 @@ function Rings({ rows, fmt, style }: { rows: Row[]; fmt: ReturnType<typeof useFm
   );
 }
 
-function Breakdowns({ orders, fmt }: { orders: Order[]; fmt: ReturnType<typeof useFmt> }) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
-  const toggle = (id: string) => () => setOpen((o) => ({ ...o, [id]: !o[id] }));
-  const [sorts, setSorts] = useState<Record<string, Sort>>({});
-  const defaultOf = (id: string): Sort => (id === 'customer' ? { key: 'devoluciones', desc: true } : DEFAULT_SORT);
-  const sortOf = (id: string) => sorts[id] || defaultOf(id);
+type Tab = 'resumen' | 'productos' | 'transportadoras' | 'ciudades' | 'usuarios';
+type ListTab = Exclude<Tab, 'resumen'>;
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'resumen', label: 'Resumen' },
+  { id: 'productos', label: 'Productos' },
+  { id: 'transportadoras', label: 'Transportadoras' },
+  { id: 'ciudades', label: 'Ciudades' },
+  { id: 'usuarios', label: 'Usuarios' },
+];
+
+const LISTS: Record<ListTab, { heading: string; first: string; build: (orders: Order[]) => Row[]; search?: string }> = {
+  productos: { heading: 'Por producto', first: 'Producto', build: (o) => breakdown(o, productsOf) },
+  transportadoras: { heading: 'Por transportadora', first: 'Transportadora', build: (o) => breakdown(o, carrierOf) },
+  ciudades: { heading: 'Por ciudad', first: 'Ciudad', build: (o) => breakdown(o, cityOf), search: 'Buscar ciudad' },
+  usuarios: { heading: 'Devoluciones por usuario', first: 'Usuario', build: byCustomer, search: 'Buscar nombre o teléfono' },
+};
+
+/** Sin tildes ni mayúsculas, para buscar «bogota» y encontrar «Bogotá». */
+const plain = (v: string) => v.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+async function downloadExcel(file: string, first: string, rows: Row[]) {
+  const XLSX = await import('xlsx');
+  const sheet = XLSX.utils.json_to_sheet(
+    rows.map((r) => {
+      const rate = efectividad(r);
+      return {
+        [first]: r.name,
+        ...(r.sub !== undefined ? { Teléfono: r.sub } : {}),
+        Pedidos: r.pedidos,
+        Entregados: r.entregados,
+        Devoluciones: r.devoluciones,
+        'Efectividad %': rate === null ? '' : Math.round(rate),
+        'Ventas entregadas': r.ventas,
+      };
+    }),
+  );
+  sheet['!cols'] = [{ wch: 36 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 18 }];
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, first);
+  XLSX.writeFile(book, file);
+}
+
+function Detail({ tab, orders, fmt, suffix }: { tab: ListTab; orders: Order[]; fmt: ReturnType<typeof useFmt>; suffix: string }) {
+  const [sorts, setSorts] = useState<Partial<Record<ListTab, Sort>>>({});
+  const [queries, setQueries] = useState<Partial<Record<ListTab, string>>>({});
+  const defaultOf = (id: ListTab): Sort => (id === 'usuarios' ? { key: 'devoluciones', desc: true } : DEFAULT_SORT);
+  const sort = sorts[tab] || defaultOf(tab);
   // Otro clic en la misma columna invierte el orden; los nombres empiezan por la A y las cifras por la mayor
-  const sortBy = (id: string) => (key: SortKey) =>
+  const onSort = (key: SortKey) =>
     setSorts((all) => {
-      const cur = all[id] || defaultOf(id);
-      return { ...all, [id]: { key, desc: cur.key === key ? !cur.desc : key !== 'name' } };
+      const cur = all[tab] || defaultOf(tab);
+      return { ...all, [tab]: { key, desc: cur.key === key ? !cur.desc : key !== 'name' } };
     });
-  const sorting = (id: string) => ({ sort: sortOf(id), onSort: sortBy(id) });
-  const products = sortRows(breakdown(orders, productsOf), sortOf('producto'));
-  const customers = sortRows(byCustomer(orders), sortOf('customer'));
-  return (
-    <>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }}>
-        <Table heading="Por producto" first="Producto" rows={products} fmt={fmt} all={Boolean(open.producto)} onAll={toggle('producto')} {...sorting('producto')} style={{ flex: '3 1 520px' }} />
-        <Rings rows={open.producto ? products : products.slice(0, 8)} fmt={fmt} style={{ flex: '2 1 320px' }} />
-      </div>
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(520px, 100%), 1fr))', alignItems: 'start' }}>
-        <Table heading="Por transportadora" first="Transportadora" rows={sortRows(breakdown(orders, carrierOf), sortOf('carrier'))} fmt={fmt} all={Boolean(open.carrier)} onAll={toggle('carrier')} {...sorting('carrier')} />
-        <Table heading="Por ciudad" first="Ciudad" rows={sortRows(breakdown(orders, cityOf), sortOf('city'))} fmt={fmt} all={Boolean(open.city)} onAll={toggle('city')} {...sorting('city')} />
-        {customers.length ? (
-          <Table heading={`Devoluciones por usuario (${fmt.n(customers.length)})`} first="Usuario" rows={customers} fmt={fmt} all={Boolean(open.customer)} onAll={toggle('customer')} {...sorting('customer')} />
-        ) : (
-          <Notice tone="info">Ningún usuario tiene devoluciones en este período.</Notice>
-        )}
-      </div>
-    </>
+
+  const list = LISTS[tab];
+  // Cada usuario tiene pocos pedidos: ahí el aviso de pocos datos solo sería ruido
+  const min = tab === 'usuarios' ? 0 : MIN_CLOSED;
+  const query = queries[tab] || '';
+  const found = list.build(orders).filter((r) => !query || plain(`${r.name} ${r.sub || ''}`).includes(plain(query.trim())));
+  const rows = sortRows(found, sort, min);
+
+  if (tab === 'usuarios' && !query && !rows.length) return <Notice tone="info">Ningún usuario tiene devoluciones en este período.</Notice>;
+
+  const tools = (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      {list.search ? (
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQueries((q) => ({ ...q, [tab]: e.target.value }))}
+          placeholder={list.search}
+          aria-label={list.search}
+          style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 8, padding: '7px 10px', fontSize: 13, color: ds.textPrimary, background: 'transparent', minWidth: 200 }}
+        />
+      ) : null}
+      <button
+        type="button"
+        disabled={!rows.length}
+        onClick={() => void downloadExcel(`dropi-${tab}-${suffix}.xlsx`, list.first, rows)}
+        style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 8, padding: '7px 12px', fontSize: 13, fontWeight: 600, color: ds.brand, background: 'transparent', cursor: rows.length ? 'pointer' : 'default' }}
+      >
+        Descargar Excel
+      </button>
+    </div>
+  );
+  const table = (style: CSSProperties) => (
+    <Table heading={`${list.heading} (${fmt.n(rows.length)})`} first={list.first} rows={rows} fmt={fmt} sort={sort} onSort={onSort} min={min} tools={tools} style={style} />
+  );
+
+  return tab === 'productos' ? (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
+      {table({ flex: '3 1 520px' })}
+      <Rings rows={rows} fmt={fmt} style={{ flex: '2 1 320px' }} />
+    </div>
+  ) : (
+    // Ancho limitado para que las cifras no queden lejos del nombre
+    table({ maxWidth: 860 })
   );
 }
 
 const isDay = (v: string | null): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
 
 export default function DropiDashboard() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'resumen';
   const [range, setRange] = useState<DateRangeValue>(() => {
     const from = params.get('desde');
     const to = params.get('hasta');
@@ -393,6 +481,11 @@ export default function DropiDashboard() {
     { id: 'transportadora', label: 'Transportadora', options: options(breakdown(inRange, carrierOf)) },
     { id: 'ciudad', label: 'Ciudad', options: options(breakdown(inRange, cityOf)) },
   ];
+  const tabLink = (id: Tab) => `?${new URLSearchParams({ tab: id, desde: range.from, hasta: range.to })}`;
+  const changeRange = (next: DateRangeValue) => {
+    setRange(next);
+    setParams({ tab, desde: next.from, hasta: next.to }, { replace: true });
+  };
   const share = (n: number) => (now.pedidos ? `${fmt.pct((n / now.pedidos) * 100, 0)} de los pedidos` : undefined);
 
   return (
@@ -405,12 +498,25 @@ export default function DropiDashboard() {
         >
           ←
         </Link>
-        <DateRangePicker value={range} onChange={setRange} align="left" />
+        <DateRangePicker value={range} onChange={changeRange} align="left" />
         <ComparePicker range={range} value={compare} onChange={setCompare} />
         <div style={{ marginLeft: 'auto' }}>
           <FilterMenu filters={filterDefs} value={filters} onChange={setFilters} />
         </div>
       </div>
+
+      <nav aria-label="Vistas del reporte" style={{ display: 'flex', gap: 4, overflowX: 'auto', borderBottom: `1px solid ${ds.borderCard}` }}>
+        {TABS.map((t) => (
+          <Link
+            key={t.id}
+            to={tabLink(t.id)}
+            aria-current={tab === t.id ? 'page' : undefined}
+            style={{ padding: '8px 14px', fontSize: 13.5, fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap', color: tab === t.id ? ds.brand : ds.textSecondary, borderBottom: `2px solid ${tab === t.id ? ds.brand : 'transparent'}` }}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
 
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {data?.last_error ? <Notice tone="bad">Dropi: {data.last_error}</Notice> : null}
@@ -418,20 +524,21 @@ export default function DropiDashboard() {
 
       {data ? (
         <>
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-            <Stat label="Pedidos" value={fmt.n(now.pedidos)} delta={<Delta cur={now.pedidos} prev={prev?.pedidos} />} />
-            <Stat label="Entregados" value={fmt.n(now.count.entregado)} delta={<Delta cur={now.count.entregado} prev={prev?.count.entregado} />} />
-            <Stat label="Tasa de entrega" value={now.tasa === null ? '—' : fmt.pct(now.tasa, 0)} delta={<Delta cur={now.tasa} prev={prev ? prev.tasa : undefined} />} />
-            <Stat label="Devoluciones" value={fmt.n(now.count.devolucion)} delta={<Delta cur={now.count.devolucion} prev={prev?.count.devolucion} inverse />} />
-            <Stat label="En tránsito" value={fmt.n(now.count.transito)} delta={<Delta cur={now.count.transito} prev={prev?.count.transito} />} />
-            <Stat label="Cancelados" value={fmt.n(now.count.cancelado)} delta={<Delta cur={now.count.cancelado} prev={prev?.count.cancelado} inverse />} />
-            <Stat label="Ventas entregadas" value={fmt.money(now.ventas)} delta={<Delta cur={now.ventas} prev={prev?.ventas} />} />
-          </div>
+          {tab === 'resumen' ? (
+            <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+              <Stat label="Pedidos" value={fmt.n(now.pedidos)} to={tabLink('ciudades')} hint="Ciudades" delta={<Delta cur={now.pedidos} prev={prev?.pedidos} show={fmt.n} />} />
+              <Stat label="Entregados" value={fmt.n(now.count.entregado)} to={tabLink('productos')} hint="Productos" delta={<Delta cur={now.count.entregado} prev={prev?.count.entregado} show={fmt.n} />} />
+              <Stat label="Tasa de entrega" value={now.tasa === null ? '—' : fmt.pct(now.tasa, 0)} to={tabLink('transportadoras')} hint="Transportadoras" delta={<Delta cur={now.tasa} prev={prev ? prev.tasa : undefined} show={(n) => fmt.pct(n, 0)} />} />
+              <Stat label="Devoluciones" value={fmt.n(now.count.devolucion)} to={tabLink('usuarios')} hint="Usuarios" delta={<Delta cur={now.count.devolucion} prev={prev?.count.devolucion} show={fmt.n} inverse />} />
+              <Stat label="En tránsito" value={fmt.n(now.count.transito)} delta={<Delta cur={now.count.transito} prev={prev?.count.transito} show={fmt.n} />} />
+              <Stat label="Cancelados" value={fmt.n(now.count.cancelado)} delta={<Delta cur={now.count.cancelado} prev={prev?.count.cancelado} show={fmt.n} inverse />} />
+              <Stat label="Ventas entregadas" value={fmt.money(now.ventas)} to={tabLink('productos')} hint="Productos" delta={<Delta cur={now.ventas} prev={prev?.ventas} show={fmt.money} />} />
+            </div>
+          ) : null}
 
           {now.pedidos === 0 ? (
             <Notice tone="info">No hay pedidos de Dropi con estos filtros.</Notice>
-          ) : (
-            <>
+          ) : tab === 'resumen' ? (
               <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))' }}>
                 <Daily orders={orders} from={range.from} to={range.to} fmtN={fmt.n} />
                 <section style={card}>
@@ -448,8 +555,8 @@ export default function DropiDashboard() {
                   ))}
                 </section>
               </div>
-              <Breakdowns orders={orders} fmt={fmt} />
-            </>
+          ) : (
+            <Detail tab={tab} orders={orders} fmt={fmt} suffix={`${range.from}-a-${range.to}`} />
           )}
         </>
       ) : null}
