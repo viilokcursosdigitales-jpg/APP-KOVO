@@ -1581,7 +1581,7 @@ async function buildSessionPayload(userId, organizationId) {
   };
 }
 
-const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v21.0';
+const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v26.0';
 const META_APP_ID_ENV = String(process.env.META_APP_ID || '').replace(/\s/g, '');
 const META_APP_SECRET_ENV = String(process.env.META_APP_SECRET || '').trim();
 const META_REDIRECT_URI_ENV = String(process.env.META_REDIRECT_URI || '').trim();

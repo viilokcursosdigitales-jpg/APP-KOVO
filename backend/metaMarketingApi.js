@@ -15,7 +15,7 @@ const tokenSlotState = new Map();
 const hourlyCallCounts = new Map();
 
 function getGraphVersion() {
-  return String(process.env.META_GRAPH_VERSION || 'v21.0').trim() || 'v21.0';
+  return String(process.env.META_GRAPH_VERSION || 'v26.0').trim() || 'v26.0';
 }
 
 function sleep(ms) {
