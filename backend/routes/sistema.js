@@ -72,7 +72,7 @@ async function buildReport({ pool, proofsDir, mailConfigured, shopifyApiVersion,
     pool,
     `SELECT pg_database_size(current_database())::bigint AS bytes,
             current_setting('max_connections')::int AS max_conn,
-            (SELECT count(*)::int FROM pg_stat_activity) AS conn`,
+            (SELECT count(*)::int FROM pg_stat_activity WHERE backend_type = 'client backend') AS conn`,
   )) || [null];
   const meters = [];
   if (sizes) {
@@ -109,7 +109,7 @@ async function buildReport({ pool, proofsDir, mailConfigured, shopifyApiVersion,
       unit: '',
       pct: connPct,
       level: levelFor(connPct, 70, 90),
-      help: 'Si se agotan, la app muestra errores cuando entran muchas personas a la vez.',
+      help: 'Canales abiertos entre KOVO y su base de datos (no son Meta ni Dropi). Si se agotan, la app muestra errores.',
     });
     if (connPct >= 70) {
       add('conexiones', levelFor(connPct, 70, 90), 'Muchas conexiones abiertas a la base', `${sizes.conn} de ${sizes.max_conn}.`, 'Revisa si hay procesos atascados o sube el plan de Supabase.');
