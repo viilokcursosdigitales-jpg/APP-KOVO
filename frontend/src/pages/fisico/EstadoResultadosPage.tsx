@@ -105,9 +105,16 @@ export default function EstadoResultadosPage() {
             </thead>
             <tbody>
               {row('Ventas despachadas', a.ventas, b.ventas)}
-              {row('Costo del producto', a.costoProducto, b.costoProducto, { minus: true, indent: true })}
+              {row('Pedidos que no se entregan (estimado)', a.ventas - a.entregadas, b.ventas - b.entregadas, { minus: true, indent: true })}
+              {row('Ventas entregadas', a.entregadas, b.entregadas, { total: true })}
+              {row('Costo del producto entregado', a.costoProductoEntregado, b.costoProductoEntregado, { minus: true, indent: true })}
               {row('Flete', a.flete, b.flete, { minus: true, indent: true })}
-              {row('Utilidad bruta', a.ventas - a.costoProducto - a.flete, b.ventas - b.costoProducto - b.flete, { total: true })}
+              {row(
+                'Utilidad bruta',
+                a.entregadas - a.costoProductoEntregado - a.flete,
+                b.entregadas - b.costoProductoEntregado - b.flete,
+                { total: true },
+              )}
               {row('Publicidad', a.publicidad, b.publicidad, { minus: true, indent: true })}
               {row('Ganancia', a.ganancia, b.ganancia, { total: true })}
               {perExpense.length
@@ -128,8 +135,8 @@ export default function EstadoResultadosPage() {
         </section>
       ) : null}
       <p style={{ fontSize: 12, color: ds.textMuted, marginTop: 14, lineHeight: 1.5 }}>
-        Ventas, costo del producto, flete y publicidad salen de Ganancia diaria (Shopify + Meta, con los costos y fletes de Inventario). Los gastos
-        mensuales se reparten por días. Pedidos de mensajería propia: <Link to="/estado-resultado-motico">Estado de resultado Motico</Link>.
+        Ventas, costo del producto, flete y publicidad salen de Ganancia diaria (Shopify + Meta, con los costos y fletes de Inventario). Las ventas
+        entregadas se estiman con el porcentaje de entrega que configuraste en cada producto. Los gastos mensuales se reparten por días. Pedidos de mensajería propia: <Link to="/estado-resultado-motico">Estado de resultado Motico</Link>.
       </p>
     </div>
   );

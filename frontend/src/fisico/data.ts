@@ -60,9 +60,14 @@ export type SeriesDay = {
   ventas_entregadas_total: number;
   ventas_despachadas_pedidos: number;
   costo_producto_total: number;
+  /** Costo del producto solo de lo que se entrega (ventas despachadas × efectividad de entrega). */
+  costo_producto_entregado_total?: number;
   costo_flete_promedio_total: number;
   gasto_publicitario_total: number;
+  /** OJO: es «ventas despachadas − publicidad». No descuenta producto ni flete: no es utilidad. */
   ganancia: number | null;
+  /** Utilidad real del día: ventas entregadas − publicidad − costo del producto entregado − flete. */
+  utilidad?: number | null;
 };
 
 export type SeriesResult = { ok: true; days: SeriesDay[]; currency: string | null } | { ok: false; error: string; notConnected: boolean };
@@ -82,27 +87,36 @@ export type SeriesTotals = {
   ventas: number;
   entregadas: number;
   pedidos: number;
+  /** Costo del producto de todo lo despachado. */
   costoProducto: number;
+  /** Costo del producto solo de lo entregado (el que entra en la utilidad). */
+  costoProductoEntregado: number;
   flete: number;
   publicidad: number;
+  /**
+   * Utilidad antes de gastos fijos = ventas entregadas − costo del producto entregado − flete − publicidad.
+   * (Antes era «despachadas − publicidad», que no descontaba producto ni flete y inflaba la utilidad.)
+   */
   ganancia: number;
 };
 
 export function sumSeries(days: SeriesDay[], since: string, until: string): SeriesTotals {
-  const t: SeriesTotals = { ventas: 0, entregadas: 0, pedidos: 0, costoProducto: 0, flete: 0, publicidad: 0, ganancia: 0 };
+  const t: SeriesTotals = { ventas: 0, entregadas: 0, pedidos: 0, costoProducto: 0, costoProductoEntregado: 0, flete: 0, publicidad: 0, ganancia: 0 };
   for (const d of days) {
     if (d.date < since || d.date > until) continue;
+    const costoEnt = d.costo_producto_entregado_total ?? d.costo_producto_total ?? 0;
     t.ventas += d.ventas_despachadas_total || 0;
     t.entregadas += d.ventas_entregadas_total || 0;
     t.pedidos += d.ventas_despachadas_pedidos || 0;
     t.costoProducto += d.costo_producto_total || 0;
+    t.costoProductoEntregado += costoEnt;
     t.flete += d.costo_flete_promedio_total || 0;
     t.publicidad += d.gasto_publicitario_total || 0;
-    // La ganancia diaria ya resta producto, flete y publicidad; si un día no la trae, se calcula igual.
+    // Misma utilidad que calcula el servidor para Ganancia diaria; si un día no la trae, se calcula igual.
     t.ganancia +=
-      d.ganancia != null
-        ? d.ganancia
-        : (d.ventas_despachadas_total || 0) - (d.costo_producto_total || 0) - (d.costo_flete_promedio_total || 0) - (d.gasto_publicitario_total || 0);
+      d.utilidad != null
+        ? d.utilidad
+        : (d.ventas_entregadas_total || 0) - costoEnt - (d.costo_flete_promedio_total || 0) - (d.gasto_publicitario_total || 0);
   }
   return t;
 }
