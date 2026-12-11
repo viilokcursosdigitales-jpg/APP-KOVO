@@ -198,15 +198,15 @@ function Insights({ sources, setDim }: { sources: Source[]; setDim: (d: Dim) => 
       Math.abs(gap) < 1
         ? 'Las dos fuentes coinciden.'
         : top && Math.abs(gap) > 0 && Math.abs(top.v) / Math.abs(gap) >= 0.25
-          ? `El día ${top.d.slice(8)}/${top.d.slice(5, 7)} explica ${fmt.money(Math.abs(top.v))} (${Math.round((Math.abs(top.v) / Math.abs(gap)) * 100)} %). Probable: pedidos de un lado que no llegaron al otro ese día, o una falla de sincronización.`
-          : 'La diferencia está repartida entre los días; ningún día la concentra. Probable: diferencia normal entre canales de venta.',
+          ? `El día ${top.d.slice(8)}/${top.d.slice(5, 7)} explica ${fmt.money(Math.abs(top.v))} (${Math.round((Math.abs(top.v) / Math.abs(gap)) * 100)} %). Pedidos de un lado que no llegaron al otro ese día, o una falla de sincronización.`
+          : 'La diferencia está repartida entre los días; ningún día la concentra. Es la diferencia normal entre canales de venta.',
     go: 'dia',
     goLabel: 'Ver por día',
   });
   if (last && last !== top && Math.abs(gap) > 0 && Math.abs(last.v) / Math.abs(gap) >= 0.15) {
     items.push({
       text: `El último día con ventas (${last.d.slice(8)}/${last.d.slice(5, 7)}) suma ${fmt.money(Math.abs(last.v))} de diferencia (${Math.round((Math.abs(last.v) / Math.abs(gap)) * 100)} %).`,
-      why: 'Probable: pedidos recientes que todavía no llegan a la otra fuente; suele corregirse solo en uno o dos días.',
+      why: 'Pedidos recientes que todavía no llegan a la otra fuente; suele corregirse solo en uno o dos días.',
       go: 'dia',
       goLabel: 'Ver por día',
     });
@@ -216,7 +216,7 @@ function Insights({ sources, setDim }: { sources: Source[]; setDim: (d: Dim) => 
   if (B.estados && Math.abs(entregaShopify - entregaDropi) >= 5) {
     items.push({
       text: `Shopify estima ingresos reales de ${fmt.money(A.ingresos)}; Dropi mide ${fmt.money(B.ingresos)}.`,
-      why: `Shopify no sabe qué se entregó y usa una efectividad estimada de ${Math.round(entregaShopify)} %. En Dropi se entregaron ${B.estados.entregado} de ${B.pedidos} pedidos (${Math.round(entregaDropi)} %). Probable: ${entregaShopify > entregaDropi ? 'la efectividad de Shopify está alta y su margen se ve más alto de lo medido' : 'la efectividad de Shopify está baja'}.`,
+      why: `Shopify no sabe qué se entregó y usa una efectividad estimada de ${Math.round(entregaShopify)} %. En Dropi se entregaron ${B.estados.entregado} de ${B.pedidos} pedidos (${Math.round(entregaDropi)} %). ${entregaShopify > entregaDropi ? 'La efectividad de Shopify está alta y su margen se ve más alto de lo medido' : 'La efectividad de Shopify está baja'}.`,
       go: 'estado',
       goLabel: 'Ver por estado',
     });
