@@ -7,6 +7,7 @@ import SubscriptionBanner, { type SubscriptionStatusPayload } from '../component
 import { OrgAvatar } from '../components/OrgLogo';
 import { BusinessSetup, NEW_COMPANY_KEY } from '../components/BusinessSetup';
 import { CompanyCreated } from '../components/CompanyCreated';
+import { ActivateCompany } from '../components/ActivateCompany';
 import { AccountHeader, MyOrganizationsSection } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
@@ -534,7 +535,7 @@ export function AppShell() {
   const [mobile, setMobile] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionStatusPayload | null>(null);
   const location = useLocation();
-  const { user, organization } = useAuth();
+  const { user, organization, canManageOrg } = useAuth();
   const [subscriptionTick, setSubscriptionTick] = useState(0);
   const [newCompanySeen, setNewCompanySeen] = useState(false);
 
@@ -605,11 +606,24 @@ export function AppShell() {
   // Empresa recién registrada: primero se configura (no en el Panel ni en la cuenta).
   const needsSetup = Boolean(organization?.needs_setup) && !['/panel', '/profile'].includes(location.pathname);
 
-  // Empresa recién creada: al volver del pago se felicita (o se recuerda que falta activar).
-  const newCompany =
+  const inCompany = !['/panel', '/profile'].includes(location.pathname);
+  // Paso 3: primera empresa que nunca activó la prueba. No se sigue sin el método de pago.
+  const needsActivation =
     !needsSetup &&
+    inCompany &&
+    canManageOrg &&
+    !isBypassUser &&
+    subscription != null &&
+    !subscription.canAccess &&
+    subscription.trialAvailable !== false &&
+    !subscription.trialEndsAt &&
+    !subscription.subscriptionExpiresAt;
+  // Paso 4: al confirmar Whop, felicitación y conexiones.
+  const showCreated =
+    !needsSetup &&
+    inCompany &&
     !newCompanySeen &&
-    !['/panel', '/profile'].includes(location.pathname) &&
+    subscription?.canAccess === true &&
     organization != null &&
     localStorage.getItem(NEW_COMPANY_KEY) === String(organization.id);
 
@@ -638,13 +652,13 @@ export function AppShell() {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: '100%' }}>
             {showSystemBell ? <SystemBell /> : null}
-            {needsSetup || newCompany ? null : <SubscriptionBanner subscription={subscription} userEmail={user?.email} />}
+            {needsSetup || needsActivation || showCreated ? null : <SubscriptionBanner subscription={subscription} userEmail={user?.email} />}
             {needsSetup ? (
               <BusinessSetup />
-            ) : newCompany ? (
+            ) : needsActivation ? (
+              <ActivateCompany onRefresh={() => setSubscriptionTick((n) => n + 1)} />
+            ) : showCreated ? (
               <CompanyCreated
-                active={subscription?.canAccess === true}
-                onRefresh={() => setSubscriptionTick((n) => n + 1)}
                 onDone={() => {
                   localStorage.removeItem(NEW_COMPANY_KEY);
                   setNewCompanySeen(true);

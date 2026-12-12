@@ -175,32 +175,6 @@ function FaqItem({ q, a }: { q: string; a: string }) {
   );
 }
 
-/** Indicativos para el teléfono del registro. */
-const DIAL_CODES: [string, string][] = [
-  ['Colombia', '+57'],
-  ['México', '+52'],
-  ['Estados Unidos', '+1'],
-  ['España', '+34'],
-  ['Perú', '+51'],
-  ['Ecuador', '+593'],
-  ['Chile', '+56'],
-  ['Argentina', '+54'],
-  ['Guatemala', '+502'],
-  ['República Dominicana', '+1'],
-  ['Venezuela', '+58'],
-  ['Bolivia', '+591'],
-  ['Paraguay', '+595'],
-  ['Uruguay', '+598'],
-  ['Costa Rica', '+506'],
-  ['Panamá', '+507'],
-  ['El Salvador', '+503'],
-  ['Honduras', '+504'],
-  ['Nicaragua', '+505'],
-  ['Puerto Rico', '+1'],
-  ['Brasil', '+55'],
-  ['Canadá', '+1'],
-];
-
 type TabMode = 'register' | 'login';
 
 export default function AuthLandingPage() {
@@ -227,8 +201,6 @@ export default function AuthLandingPage() {
   const [name, setName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   // Se guarda el país (no el indicativo): varios comparten +1.
-  const [dialCountry, setDialCountry] = useState('Colombia');
-  const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [regError, setRegError] = useState('');
@@ -343,11 +315,6 @@ export default function AuthLandingPage() {
       setRegError('Indica tu nombre completo');
       return;
     }
-    const phoneDigits = regPhone.replace(/\D/g, '');
-    if (phoneDigits.length < 7 || phoneDigits.length > 12) {
-      setRegError('Escribe un número de teléfono válido');
-      return;
-    }
     setRegLoading(true);
     try {
       const res = await fetch(apiUrl('/api/auth/register'), {
@@ -356,7 +323,6 @@ export default function AuthLandingPage() {
         body: JSON.stringify({
           name: name.trim(),
           email: regEmail.trim(),
-          phone: `${DIAL_CODES.find(([c]) => c === dialCountry)?.[1] ?? '+57'}${phoneDigits}`,
           password: regPassword,
         }),
       });
@@ -366,9 +332,15 @@ export default function AuthLandingPage() {
         return;
       }
       setRegSuccess(true);
-      window.setTimeout(() => {
-        navigate('/login?registered=1', { replace: true });
-      }, 1800);
+      // Entra de una vez para seguir con el paso 2 (tu empresa).
+      const auth = await fetch(apiUrl('/api/auth/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: regEmail.trim(), password: regPassword }),
+      });
+      const session = await auth.json().catch(() => ({}));
+      if (auth.ok && session.token) finishLogin(session);
+      else navigate('/login?registered=1', { replace: true });
     } catch {
       setRegError('Error de red. Comprueba que el servidor esté en marcha.');
     } finally {
@@ -466,10 +438,10 @@ export default function AuthLandingPage() {
                 <>
                   <h2 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 800, textAlign: 'center' }}>Crea tu cuenta de Kovo</h2>
                   <p style={{ margin: '0 0 16px', fontSize: 14, color: K.muted, lineHeight: 1.5, textAlign: 'center' }}>
-                    3 días gratis. Después, 20 USD/mes por empresa.
+                    Empieza 3 días gratis, sigue por 20 USD al mes.
                   </p>
 
-                  {regSuccess && <div style={alertBox(K.greenBg, '#0f6e3a')}>¡Cuenta creada! Te llevamos a iniciar sesión…</div>}
+                  {regSuccess && <div style={alertBox(K.greenBg, '#0f6e3a')}>¡Cuenta creada!</div>}
                   {regError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{regError}</div>}
 
                   <form onSubmit={handleRegister}>
@@ -480,34 +452,6 @@ export default function AuthLandingPage() {
                     <label style={labelSt}>
                       Correo electrónico
                       <input className="ra-input" type="email" autoComplete="email" required value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={inputBase} />
-                    </label>
-                    <label style={labelSt}>
-                      Teléfono
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <select
-                          className="ra-input"
-                          aria-label="País del teléfono"
-                          value={dialCountry}
-                          onChange={(e) => setDialCountry(e.target.value)}
-                          style={{ ...inputBase, width: 170, flexShrink: 0 }}
-                        >
-                          {DIAL_CODES.map(([country, dial]) => (
-                            <option key={country} value={country}>
-                              {country} {dial}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          className="ra-input"
-                          type="tel"
-                          autoComplete="tel-national"
-                          inputMode="numeric"
-                          required
-                          value={regPhone}
-                          onChange={(e) => setRegPhone(e.target.value.replace(/[^\d\s]/g, ''))}
-                          style={{ ...inputBase, flex: 1, minWidth: 0 }}
-                        />
-                      </div>
                     </label>
                     <label style={labelSt}>
                       Contraseña
@@ -535,7 +479,7 @@ export default function AuthLandingPage() {
                           Creando cuenta…
                         </>
                       ) : (
-                        'Regístrate'
+                        'Continuar'
                       )}
                     </button>
                   </form>

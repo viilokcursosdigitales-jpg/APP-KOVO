@@ -2718,7 +2718,7 @@ app.post('/api/auth/register', async (req, res) => {
     if (organizationName.length < 2) {
       return res.status(400).json({ error: 'El nombre de la empresa debe tener al menos 2 caracteres' });
     }
-    if ((needsSetup || phone) && !/^\+\d{8,15}$/.test(phone)) {
+    if (phone && !/^\+\d{8,15}$/.test(phone)) {
       return res.status(400).json({ error: 'Teléfono no válido' });
     }
     if (!n || n.length < 2) {
