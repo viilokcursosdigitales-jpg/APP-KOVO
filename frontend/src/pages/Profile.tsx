@@ -7,7 +7,7 @@ import { PageHeader } from '../design-system/PageHeader';
 import { TwoFactorSection } from '../components/TwoFactorSection';
 import { TimezoneSection } from '../components/TimezoneSection';
 import { AccountAccess } from '../components/AccountAccess';
-import { UserPhoto, UserPhotoPicker } from '../components/UserPhotoPicker';
+import { UserPhotoPicker } from '../components/UserPhotoPicker';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
 
@@ -95,7 +95,6 @@ export default function Profile() {
           gap: 16,
         }}
       >
-        <UserPhoto photo={user.photo_data_url} name={user.name} size={56} />
         <div>
           <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{user.name}</div>
           <div style={{ fontSize: 12, color: ds.textMuted, marginTop: 4 }}>{user.email}</div>

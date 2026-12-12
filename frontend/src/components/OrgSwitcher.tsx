@@ -317,9 +317,14 @@ export function OrganizationsPanel() {
     return i < 0 ? order.length : i;
   };
   const sorted = [...(orgs || [])].sort((a, b) => position(a.id) - position(b.id));
-  const shown = sorted.filter((o) => norm(o.name).includes(norm(query)));
-  // Con una búsqueda activa solo se ve una parte: no se reordena.
-  const canDrag = !query.trim() && sorted.length > 1;
+  // Propias: eres el dueño. Compartidas: te invitaron como administrador o miembro.
+  const [scope, setScope] = useState<'todas' | 'propias' | 'compartidas'>('todas');
+  const own = sorted.filter((o) => o.role === 'owner');
+  const others = sorted.filter((o) => o.role !== 'owner');
+  const inScope = scope === 'propias' ? own : scope === 'compartidas' ? others : sorted;
+  const shown = inScope.filter((o) => norm(o.name).includes(norm(query)));
+  // Con un filtro o una búsqueda solo se ve una parte: no se reordena.
+  const canDrag = scope === 'todas' && !query.trim() && sorted.length > 1;
 
   const moveOver = (targetId: number) => {
     if (dragId == null || dragId === targetId) return;
@@ -382,6 +387,25 @@ export function OrganizationsPanel() {
         <Link to="/unirse" style={toolbarBtn}>
           <IconKey size={16} /> Unirme con código
         </Link>
+        <div
+          role="group"
+          aria-label="Filtrar empresas"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 3 }}
+        >
+          {([['todas', 'Todas', sorted.length], ['propias', 'Propietario', own.length], ['compartidas', 'Compartidas', others.length]] as const).map(
+            ([key, label, count]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={scope === key}
+                onClick={() => setScope(key)}
+                style={{ padding: '6px 12px', borderRadius: 7, border: 'none', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: scope === key ? ds.brandBg : 'transparent', color: scope === key ? ds.brand : ds.textSecondary }}
+              >
+                {label} {count}
+              </button>
+            ),
+          )}
+        </div>
         <input
           type="search"
           value={query}
@@ -395,7 +419,9 @@ export function OrganizationsPanel() {
       {error ? <p role="alert" style={{ margin: 0, fontSize: 13, color: ds.dangerText }}>{error}</p> : null}
       {orgs === null ? <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Cargando tus empresas…</p> : null}
       {orgs !== null && shown.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Ninguna empresa coincide con «{query}».</p>
+        <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>
+          {query.trim() ? `Ninguna empresa coincide con «${query}».` : scope === 'compartidas' ? 'Nadie ha compartido una empresa contigo todavía.' : 'No tienes empresas propias todavía.'}
+        </p>
       ) : null}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>

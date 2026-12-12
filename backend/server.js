@@ -3884,9 +3884,6 @@ app.get('/api/dashboard-content', verifyToken, async (req, res) => {
   }
 });
 
-/** Correos con permisos fijos en el código: no se cambian ni se pueden tomar. */
-const LOCKED_EMAILS = [SUBSCRIPTION_BYPASS_EMAIL, ADMIN_USERS_EMAIL, 'carlitos.viilok@gmail.com'];
-
 /** Intentos fallidos de contraseña actual por usuario (en memoria): 5 cada 15 minutos. */
 const passwordFails = new Map();
 
@@ -3910,30 +3907,6 @@ async function requireCurrentPassword(req, res) {
   passwordFails.delete(id);
   return user;
 }
-
-app.put('/api/auth/email', verifyToken, async (req, res) => {
-  try {
-    const email = normalizeEmail(req.body?.email);
-    if (!isValidEmail(email)) return res.status(400).json({ error: 'Email no válido' });
-    const user = await requireCurrentPassword(req, res);
-    if (!user) return undefined;
-    if (LOCKED_EMAILS.includes(normalizeEmailAddress(user.email)) || LOCKED_EMAILS.includes(normalizeEmailAddress(email))) {
-      return res.status(403).json({ error: 'Ese correo no se puede cambiar ni usar' });
-    }
-    const taken = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1) AND id <> $2', [email, req.user.userId]);
-    if (taken.rowCount > 0) return res.status(409).json({ error: 'Ya existe una cuenta con este email' });
-    // El enlace de restablecer enviado al correo anterior deja de valer.
-    await pool.query('UPDATE users SET email = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2', [
-      email,
-      req.user.userId,
-    ]);
-    return res.json({ ok: true });
-  } catch (e) {
-    if (e && e.code === '23505') return res.status(409).json({ error: 'Ya existe una cuenta con este email' });
-    console.error('[auth/email]', e);
-    return res.status(500).json({ error: 'No se pudo cambiar el correo' });
-  }
-});
 
 app.put('/api/auth/password', verifyToken, async (req, res) => {
   try {

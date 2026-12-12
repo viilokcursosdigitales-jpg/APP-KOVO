@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { useAuth } from '../auth/AuthContext';
 import { apiFetch } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { inputStyle, labelStyle, primaryButton } from '../pages/authStyles';
@@ -27,33 +26,13 @@ function Result({ ok, error }: { ok: string; error: string }) {
   return null;
 }
 
-/** Cambio de correo y de contraseña. Los dos piden la contraseña actual. */
+/** Cambio de contraseña. Pide la contraseña actual. */
 export function AccountAccess() {
-  const { user, refreshUser } = useAuth();
-  const [email, setEmail] = useState('');
-  const [emailPass, setEmailPass] = useState('');
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
-  const [busy, setBusy] = useState<'email' | 'password' | null>(null);
-  const [emailState, setEmailState] = useState({ ok: '', error: '' });
+  const [busy, setBusy] = useState(false);
   const [passState, setPassState] = useState({ ok: '', error: '' });
-  // El correo del dueño de Kovo da los permisos de la plataforma: no se cambia.
-  const locked = String(user?.email || '').trim().toLowerCase() === 'cavimo25@gmail.com';
-
-  async function saveEmail(e: FormEvent) {
-    e.preventDefault();
-    setBusy('email');
-    setEmailState({ ok: '', error: '' });
-    const error = await put('/api/auth/email', { email: email.trim(), current_password: emailPass });
-    if (!error) {
-      setEmail('');
-      setEmailPass('');
-      await refreshUser();
-    }
-    setEmailState({ ok: error ? '' : 'Correo actualizado. Úsalo la próxima vez que inicies sesión.', error: error || '' });
-    setBusy(null);
-  }
 
   async function savePassword(e: FormEvent) {
     e.preventDefault();
@@ -61,7 +40,7 @@ export function AccountAccess() {
       setPassState({ ok: '', error: 'Las dos contraseñas nuevas no coinciden.' });
       return;
     }
-    setBusy('password');
+    setBusy(true);
     setPassState({ ok: '', error: '' });
     const error = await put('/api/auth/password', { current_password: current, new_password: next });
     if (!error) {
@@ -70,35 +49,11 @@ export function AccountAccess() {
       setRepeat('');
     }
     setPassState({ ok: error ? '' : 'Contraseña actualizada.', error: error || '' });
-    setBusy(null);
+    setBusy(false);
   }
 
   return (
     <>
-      <div style={card}>
-        <div style={title}>Cambiar correo</div>
-        {locked ? (
-          <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>
-            Este correo es el del dueño de Kovo y da los permisos de la plataforma, por eso no se puede cambiar.
-          </p>
-        ) : (
-          <form onSubmit={saveEmail}>
-            <label style={labelStyle}>
-              Correo nuevo
-              <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={field} />
-            </label>
-            <label style={labelStyle}>
-              Contraseña actual
-              <input type="password" required autoComplete="current-password" value={emailPass} onChange={(e) => setEmailPass(e.target.value)} style={field} />
-            </label>
-            <Result {...emailState} />
-            <button type="submit" disabled={busy !== null} style={button}>
-              {busy === 'email' ? 'Guardando…' : 'Cambiar correo'}
-            </button>
-          </form>
-        )}
-      </div>
-
       <div style={{ ...card, marginBottom: 20 }}>
         <div style={title}>Cambiar contraseña</div>
         <form onSubmit={savePassword}>
@@ -115,8 +70,8 @@ export function AccountAccess() {
             <input type="password" required minLength={8} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} style={field} />
           </label>
           <Result {...passState} />
-          <button type="submit" disabled={busy !== null} style={button}>
-            {busy === 'password' ? 'Guardando…' : 'Cambiar contraseña'}
+          <button type="submit" disabled={busy} style={button}>
+            {busy ? 'Guardando…' : 'Cambiar contraseña'}
           </button>
         </form>
       </div>
