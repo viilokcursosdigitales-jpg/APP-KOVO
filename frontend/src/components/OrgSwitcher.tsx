@@ -323,8 +323,8 @@ export function OrganizationsPanel() {
   const others = sorted.filter((o) => o.role !== 'owner');
   const inScope = scope === 'propias' ? own : scope === 'compartidas' ? others : sorted;
   const shown = inScope.filter((o) => norm(o.name).includes(norm(query)));
-  // Con un filtro o una búsqueda solo se ve una parte: no se reordena.
-  const canDrag = scope === 'todas' && !query.trim() && sorted.length > 1;
+  // Se reordena en cualquier filtro; con una búsqueda activa, no.
+  const canDrag = !query.trim() && shown.length > 1;
 
   const moveOver = (targetId: number) => {
     if (dragId == null || dragId === targetId) return;
