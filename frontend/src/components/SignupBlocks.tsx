@@ -221,9 +221,9 @@ export function ExplainSimple() {
 /* ---------- Cómo pagas ---------- */
 
 const PAY = [
-  { when: 'Hoy', amount: '0 USD', text: 'Creas tu cuenta y pones tu tarjeta. No se cobra nada.', color: '#12a150' },
-  { when: 'Días 1 a 3', amount: 'Gratis', text: 'Usas Kovo completo. Si no te sirve, cancelas y no pagas.', color: '#1d5bd8' },
-  { when: 'Día 4', amount: '20 USD', text: 'Empieza tu plan mensual por empresa. Se renueva cada mes.', color: '#7c3aed' },
+  { when: 'Hoy', amount: '20 USD', text: 'Creas tu cuenta y activas tu empresa con tu tarjeta.', color: '#12a150' },
+  { when: 'Cada mes', amount: '20 USD', text: 'Se renueva solo. Cancelas cuando quieras.', color: '#1d5bd8' },
+  { when: 'Con código', amount: 'Descuento', text: 'Si tienes un código, escríbelo en la página de pago.', color: '#7c3aed' },
   { when: 'Cuando quieras', amount: 'Desde 15 USD/mes', text: 'Pasa a 3, 6 o 12 meses y ahorra hasta 3 meses.', color: '#f59e0b' },
 ];
 

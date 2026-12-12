@@ -1298,7 +1298,7 @@ async function requireAccess(req, res, next) {
     if (!access.canAccess) {
       return res.status(403).json({
         error: access.trialAvailable
-          ? 'Activa tus 3 días gratis para usar Kovo.'
+          ? 'Activa tu plan para usar Kovo.'
           : 'Tu periodo de prueba finalizo y tu suscripcion no esta activa. Activa o renueva tu plan para continuar.',
         code: 'subscription_required',
       });

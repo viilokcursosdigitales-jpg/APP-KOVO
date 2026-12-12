@@ -277,9 +277,9 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
           {issue && !neverStarted && !paidStart
             ? `No pudimos cobrar tu plan (${paymentReasonEs(issue.reason).replace(/\.$/, '')}). Para volver a entrar a KOVO necesitas pagar tu plan.`
             : neverStarted
-            ? `Activa tu prueba gratis de ${PLAN_COPY.trialDays} días para empezar. Se pide tarjeta; no se cobra nada hasta el día ${PLAN_COPY.trialDays + 1} (luego ${PLAN_COPY.price}, cancela cuando quieras).`
+            ? `Activa tu empresa para empezar: ${PLAN_COPY.price}. Cancela cuando quieras.`
             : paidStart
-              ? `La prueba gratis de ${PLAN_COPY.trialDays} días es solo para tu primera empresa. Activa esta empresa pagando su plan: ${PLAN_COPY.price}, o 3, 6 o 12 meses con descuento.`
+              ? `Activa esta empresa pagando su plan: ${PLAN_COPY.price}, o 3, 6 o 12 meses con descuento.`
               : 'Tu acceso a Kovo no está activo. Elige tu plan para continuar.'}
         </div>
         <button
@@ -299,7 +299,7 @@ export default function SubscriptionBanner({ subscription, userEmail }: Subscrip
           {issue && !neverStarted && !paidStart
             ? 'Pagar ahora'
             : neverStarted
-              ? `Ver planes · ${PLAN_COPY.trialDays} días gratis`
+              ? 'Ver planes'
               : paidStart
                 ? 'Pagar y activar'
                 : 'Ver planes'}

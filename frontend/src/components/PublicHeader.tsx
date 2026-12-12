@@ -110,7 +110,7 @@ export function PublicHeader({ active }: { active?: 'inicio' | 'precios' }) {
               whiteSpace: 'nowrap',
             }}
           >
-            Prueba 3 días gratis
+            Crear cuenta
           </Link>
           </>
           )}

@@ -130,7 +130,7 @@ const FAQ = [
   },
   {
     q: '¿Cuándo me cobran?',
-    a: 'Hoy no. Pones tu tarjeta para activar los 3 días gratis. Si no cancelas, el día 4 se cobran 20 USD y se renueva cada mes. Si prefieres, pagas 3, 6 o 12 meses por adelantado y ahorras.',
+    a: 'Al activar tu empresa se cobran 20 USD y se renueva cada mes. Si tienes un código de descuento, escríbelo en la página de pago. También puedes pagar 3, 6 o 12 meses por adelantado y ahorrar.',
   },
   {
     q: '¿Puedo cancelar?',
@@ -438,7 +438,7 @@ export default function AuthLandingPage() {
                 <>
                   <h2 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 800, textAlign: 'center' }}>Crea tu cuenta de Kovo</h2>
                   <p style={{ margin: '0 0 16px', fontSize: 14, color: K.muted, lineHeight: 1.5, textAlign: 'center' }}>
-                    Empieza 3 días gratis, sigue por 20 USD al mes.
+                    20 USD al mes por empresa. Cancela cuando quieras.
                   </p>
 
                   {regSuccess && <div style={alertBox(K.greenBg, '#0f6e3a')}>¡Cuenta creada!</div>}
@@ -504,7 +504,7 @@ export default function AuthLandingPage() {
                   </h2>
                   {registered && (
                     <div style={alertBox('#e8f0fe', K.blueDark)}>
-                      Cuenta creada. Entra con tu correo y contraseña y activa tus 3 días gratis (se pide tarjeta; no se cobra hasta el día 4).
+                      Cuenta creada. Entra con tu correo y contraseña y activa tu plan.
                     </div>
                   )}
                   {loginError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{loginError}</div>}
@@ -655,7 +655,7 @@ export default function AuthLandingPage() {
                   <p style={{ margin: '16px 0 0', fontSize: 14, color: K.muted, textAlign: 'center' }}>
                     ¿Aún no tienes cuenta?{' '}
                     <Link to="/register" style={{ color: K.blue, fontWeight: 700 }}>
-                      Pruébalo 3 días gratis
+                      Crear cuenta
                     </Link>
                   </p>
                 </>
@@ -708,7 +708,7 @@ export default function AuthLandingPage() {
             <div style={{ maxWidth: 1100, margin: '0 auto' }}>
               <div style={eyebrow}>Sin letra pequeña</div>
               <h2 style={sectionTitle}>¿Cómo pagas?</h2>
-              <p style={sectionLead}>Primero pruebas gratis y solo pagas si te sirve.</p>
+              <p style={sectionLead}>Pagas por empresa, mes a mes o por adelantado con descuento.</p>
               <HowToPay />
             </div>
           </section>
@@ -766,7 +766,7 @@ export default function AuthLandingPage() {
               className="ra-cta"
               style={{ ...primaryCta, width: 'auto', display: 'inline-flex', padding: '16px 30px', marginTop: 0 }}
             >
-              Empezar mis 3 días gratis <IconArrowRight size={18} stroke={2.6} />
+              Crear mi cuenta <IconArrowRight size={18} stroke={2.6} />
             </button>
             <div style={{ maxWidth: 900, margin: '34px auto 0' }}>
               <LogoMarquee dark />

@@ -4,7 +4,7 @@
  * Suscripción a Kovo con Whop.
  * - Cada empresa paga con un enlace de pago propio (checkout configuration) que lleva
  *   metadata.kovo_org_id. Whop copia esa metadata a la membresía.
- * - El plan de Whop define el precio (20 USD/mes) y la prueba gratis (3 días, con tarjeta).
+ * - El plan de Whop define el precio (20 USD/mes). No hay prueba gratis: los descuentos son cupones de Whop.
  * - Webhook (Standard Webhooks): eventos que hay que marcar en Whop:
  *   membership.activated / membership.updated → activa hasta current_period_end (o la corta);
  *   payment.succeeded (cobro > 0) → alarga el acceso al menos 32 días (renovaciones);
@@ -34,7 +34,7 @@ const PAST_DUE_GRACE_DAYS = 7;
 
 /** Oferta Kovo por empresa. Los precios son los que se muestran; el cobro real lo define cada plan en Whop. */
 const PLAN_CATALOG = [
-  { key: 'monthly', months: 1, price: 20, listPrice: null, trialDays: 3, env: 'WHOP_PLAN_ID', label: 'Mensual' },
+  { key: 'monthly', months: 1, price: 20, listPrice: null, trialDays: 0, env: 'WHOP_PLAN_ID', label: 'Mensual' },
   { key: 'quarterly', months: 3, price: 54, listPrice: 60, trialDays: 0, env: 'WHOP_PLAN_ID_3M', label: '3 meses' },
   { key: 'semiannual', months: 6, price: 102, listPrice: 120, trialDays: 0, env: 'WHOP_PLAN_ID_6M', label: '6 meses', popular: true },
   { key: 'annual', months: 12, price: 180, listPrice: 240, trialDays: 0, env: 'WHOP_PLAN_ID_12M', label: '12 meses' },
@@ -121,14 +121,10 @@ async function whopRequest(method, path, body) {
  */
 async function createCheckoutUrl({ organizationId, userId, email, planKey, payNow = false }) {
   const entry = PLAN_CATALOG.find((p) => p.key === planKey) || PLAN_CATALOG[0];
-  // Quien ya está en prueba paga el mensual sin otra prueba gratis
-  const planId = payNow && entry.trialDays ? payNowMonthlyPlanId() : planIdFor(entry);
+  // El mensual usa el plan de Whop sin prueba (WHOP_PLAN_ID_NOW). El plan antiguo con prueba solo se reconoce.
+  const planId = (entry.key === 'monthly' && payNowMonthlyPlanId()) || planIdFor(entry);
   if (!planId) {
-    const err = new Error(
-      payNow && entry.trialDays
-        ? 'El pago inmediato del plan mensual todavía no está disponible. Elige un plan de 3, 6 o 12 meses, o espera a que termine tu prueba: se cobra solo.'
-        : `El plan «${entry.label}» todavía no está disponible.`,
-    );
+    const err = new Error(`El plan «${entry.label}» todavía no está disponible.`);
     err.code = 'plan_not_available';
     throw err;
   }

@@ -43,8 +43,7 @@ export function PublicPricing({ title = true }: { title?: boolean }) {
             Un precio por empresa. <span style={{ color: '#1d5bd8' }}>Sin sorpresas.</span>
           </h2>
           <p style={{ textAlign: 'center', margin: '0 auto 40px', fontSize: 16, color: '#5b6270', maxWidth: 600 }}>
-            Elige cuánto tiempo quieres pagar por adelantado: entre más largo, más ahorras. El plan mensual empieza con 3
-            días gratis.
+            Elige cuánto tiempo quieres pagar por adelantado: entre más largo, más ahorras.
           </p>
         </>
       ) : null}
@@ -69,7 +68,7 @@ export function PublicPricing({ title = true }: { title?: boolean }) {
             <b style={{ color: accent }}>
               {plan.price} USD {plan.months === 1 ? 'al mes' : `cada ${plan.months} meses`}
             </b>{' '}
-            por empresa{plan.trialDays ? ', con 3 días gratis para empezar' : ''}.
+            por empresa.
           </div>
           <button
             type="button"
@@ -86,7 +85,7 @@ export function PublicPricing({ title = true }: { title?: boolean }) {
               whiteSpace: 'nowrap',
             }}
           >
-            {plan.trialDays ? 'Empezar 3 días gratis →' : `Empezar con ${plan.label} →`}
+            {`Empezar con ${plan.label} →`}
           </button>
         </div>
       </div>

@@ -204,8 +204,8 @@ const FAQ = [
     a: 'Es una tienda o marca. Cada empresa incluye 1 tienda de Shopify, 1 conexión de Pancake con tus redes sociales y POS, 1 plataforma logística, 1 BM de Facebook con cuentas publicitarias ilimitadas y usuarios ilimitados. Si tienes otra marca, creas otra empresa.',
   },
   {
-    q: '¿Cómo funciona la prueba de 3 días?',
-    a: 'Creas tu cuenta y activas la prueba con tu tarjeta. No se cobra nada durante los 3 días. Si no cancelas, el día 4 empieza el plan mensual de 20 USD. También puedes pagar antes cualquier plan desde Kovo.',
+    q: '¿Cómo empiezo?',
+    a: 'Creas tu cuenta, configuras tu empresa y la activas con el plan mensual de 20 USD. Si tienes un código de descuento, lo escribes en la página de pago.',
   },
   {
     q: '¿Puedo cambiar de plan o cancelar?',
@@ -341,7 +341,7 @@ export default function HomePage() {
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
               <Link to="/register" style={ctaPrimary}>
-                Prueba 3 días gratis
+                Crear mi cuenta
                 <span style={ctaArrow}>
                   <IconArrowRight size={18} stroke={2.4} />
                 </span>
@@ -467,10 +467,10 @@ export default function HomePage() {
           Sabe hoy qué anuncio te deja ganancia
         </h2>
         <p style={{ margin: '0 auto 30px', fontSize: 17, opacity: 0.9, maxWidth: 560 }}>
-          Conecta tu tienda en 5 minutos y prueba Kovo 3 días gratis.
+          Conecta tu tienda en 5 minutos y empieza a ver tus números.
         </p>
         <Link to="/register" style={{ ...ctaPrimary, background: '#fff', color: BLUE, boxShadow: 'none' }}>
-          Empezar gratis
+          Empezar ahora
           <span style={{ ...ctaArrow, background: BLUE, color: '#fff' }}>
             <IconArrowRight size={18} stroke={2.4} />
           </span>

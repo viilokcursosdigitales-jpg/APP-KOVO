@@ -22,7 +22,7 @@ export type BillingPlan = {
 
 /** Oferta por empresa (se usa si el servidor no responde; el servidor manda la verdad). */
 export const DEFAULT_PLANS: BillingPlan[] = [
-  { key: 'monthly', label: 'Mensual', months: 1, price: 20, listPrice: null, monthlyEquivalent: 20, savingsPct: 0, trialDays: 3, popular: false, available: true, payNowAvailable: false },
+  { key: 'monthly', label: 'Mensual', months: 1, price: 20, listPrice: null, monthlyEquivalent: 20, savingsPct: 0, trialDays: 0, popular: false, available: true, payNowAvailable: false },
   { key: 'quarterly', label: '3 meses', months: 3, price: 54, listPrice: 60, monthlyEquivalent: 18, savingsPct: 10, trialDays: 0, popular: false, available: false },
   { key: 'semiannual', label: '6 meses', months: 6, price: 102, listPrice: 120, monthlyEquivalent: 17, savingsPct: 15, trialDays: 0, popular: true, available: false },
   { key: 'annual', label: '12 meses', months: 12, price: 180, listPrice: 240, monthlyEquivalent: 15, savingsPct: 25, trialDays: 0, popular: false, available: false },
@@ -109,5 +109,4 @@ export async function startCheckout(plan: PlanKey = 'monthly'): Promise<string |
 
 export const PLAN_COPY = {
   price: '20 USD/mes',
-  trialDays: 3,
 } as const;

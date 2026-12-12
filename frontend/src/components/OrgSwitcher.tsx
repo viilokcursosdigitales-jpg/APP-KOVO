@@ -1330,7 +1330,7 @@ export function CreateOrganizationModal({
               lineHeight: 1.45,
             }}
           >
-            La prueba gratis de {PLAN_COPY.trialDays} días es solo para tu primera empresa. Esta empresa se activa al pagar su
+            Esta empresa se activa al pagar su
             plan: <strong>{PLAN_COPY.price}</strong>, o 3, 6 o 12 meses con descuento.
           </div>
         ) : null}
