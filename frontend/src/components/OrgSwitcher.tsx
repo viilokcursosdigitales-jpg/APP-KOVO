@@ -162,10 +162,43 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
 
 /** Cabecera del menú en el Panel: la cuenta, con lápiz para editarla y menú de tres puntos. */
 export function AccountHeader() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const name = user?.name || 'Mi cuenta';
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+
+  // El lápiz abre el selector de imagen y guarda la foto al elegirla.
+  const changePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      setPhotoError('Usa una imagen PNG, JPG o WebP.');
+      return;
+    }
+    setSaving(true);
+    setPhotoError('');
+    try {
+      const res = await apiFetch('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ name: user?.name, photo_data_url: await resizeLogoFile(file) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) setPhotoError(data.error || 'No se pudo guardar la foto.');
+      else await refreshUser();
+    } catch {
+      setPhotoError('No se pudo guardar la foto.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const signOut = () => {
+    logout();
+    // Recarga completa: vuelve al inicio de sesión sin datos de la sesión anterior.
+    window.location.assign('/login');
+  };
 
   // El menú se cierra al hacer clic fuera o con Escape.
   useEffect(() => {
@@ -221,7 +254,7 @@ export function AccountHeader() {
             <Link role="menuitem" to="/profile" style={item}>
               <IconSettings size={16} /> Configurar cuenta
             </Link>
-            <button role="menuitem" type="button" onClick={logout} style={{ ...item, color: ds.dangerText, borderTop: `1px solid ${ds.borderCard}` }}>
+            <button role="menuitem" type="button" onClick={signOut} style={{ ...item, color: ds.dangerText, borderTop: `1px solid ${ds.borderCard}` }}>
               <IconLogout size={16} /> Cerrar sesión
             </button>
           </div>
@@ -229,15 +262,28 @@ export function AccountHeader() {
       </div>
       <span style={{ position: 'relative', display: 'inline-flex' }}>
         <UserPhoto photo={user?.photo_data_url} name={name} size={64} />
-        <Link
-          to="/profile"
-          title="Editar mi cuenta"
-          aria-label="Editar mi cuenta"
-          style={{ position: 'absolute', right: -8, bottom: -4, width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: ds.brand, color: ds.textOnBrand, border: `2px solid ${ds.bgApp}` }}
+        <button
+          type="button"
+          title="Cambiar foto"
+          aria-label="Cambiar foto"
+          disabled={saving}
+          onClick={() => fileRef.current?.click()}
+          style={{ position: 'absolute', right: -8, bottom: -4, width: 26, height: 26, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: ds.brand, color: ds.textOnBrand, border: `2px solid ${ds.bgApp}`, cursor: saving ? 'default' : 'pointer', opacity: saving ? 0.6 : 1 }}
         >
           <IconPencil size={14} />
-        </Link>
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            void changePhoto(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
       </span>
+      {photoError ? <span role="alert" style={{ fontSize: 11, color: ds.dangerText, textAlign: 'center' }}>{photoError}</span> : null}
       <span style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, textAlign: 'center', wordBreak: 'break-word' }}>{name}</span>
       <span style={{ fontSize: 11, color: ds.textMuted, textAlign: 'center', wordBreak: 'break-all' }}>{user?.email}</span>
     </div>
@@ -254,7 +300,41 @@ export function OrganizationsPanel() {
   const navigate = useNavigate();
 
   const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const shown = (orgs || []).filter((o) => norm(o.name).includes(norm(query)));
+  const { user } = useAuth();
+  // El orden de las tarjetas es de cada usuario y se guarda en este navegador.
+  const orderKey = `kovo_orden_empresas_${user?.id ?? ''}`;
+  const [order, setOrder] = useState<number[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(orderKey) || '[]');
+      return Array.isArray(saved) ? saved.map(Number) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [dragId, setDragId] = useState<number | null>(null);
+  const position = (id: number) => {
+    const i = order.indexOf(id);
+    return i < 0 ? order.length : i;
+  };
+  const sorted = [...(orgs || [])].sort((a, b) => position(a.id) - position(b.id));
+  const shown = sorted.filter((o) => norm(o.name).includes(norm(query)));
+  // Con una búsqueda activa solo se ve una parte: no se reordena.
+  const canDrag = !query.trim() && sorted.length > 1;
+
+  const moveOver = (targetId: number) => {
+    if (dragId == null || dragId === targetId) return;
+    const ids = sorted.map((o) => o.id);
+    const from = ids.indexOf(dragId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    setOrder(ids);
+    try {
+      localStorage.setItem(orderKey, JSON.stringify(ids));
+    } catch {
+      /* ignore */
+    }
+  };
 
   const enter = async (orgId: number) => {
     // La empresa abierta no necesita cambiar de sesión.
@@ -324,7 +404,22 @@ export function OrganizationsPanel() {
           return (
             <div
               key={o.id}
+              draggable={canDrag}
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(o.id));
+                setDragId(o.id);
+              }}
+              onDragEnter={() => moveOver(o.id)}
+              onDragOver={(e) => {
+                if (dragId != null) e.preventDefault();
+              }}
+              onDrop={(e) => e.preventDefault()}
+              onDragEnd={() => setDragId(null)}
               style={{
+                cursor: canDrag ? 'grab' : 'default',
+                opacity: dragId === o.id ? 0.45 : 1,
+                userSelect: 'none',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',

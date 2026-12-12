@@ -118,6 +118,30 @@ function readCollapseState(): CollapseState {
   }
 }
 
+const SIDEBAR_MINI_KEY = 'kovo_menu_contraido';
+
+/** Encabezado del Panel, de lado a lado. */
+function PanelHeader() {
+  return (
+    <header
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 14,
+        padding: '14px 24px',
+        background: ds.bgCard,
+        borderBottom: `1px solid ${ds.borderSide}`,
+      }}
+    >
+      <img src="/brand/kovo-icon-512.png" alt="" width={42} height={42} />
+      <div>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, lineHeight: 1.1, color: ds.textPrimary }}>Kovo</h1>
+        <p style={{ margin: '3px 0 0', fontSize: 14, color: ds.textSecondary }}>Controla tus empresas en un solo lugar.</p>
+      </div>
+    </header>
+  );
+}
+
 function SidebarNav({ mobile }: { mobile: boolean }) {
   const { canManageOrg, canAccessModule, user, organization } = useAuth();
   const branding = useOrgBranding(organization?.id);
@@ -125,6 +149,9 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const canViewRegisteredUsers = String(user?.email || '').trim().toLowerCase() === 'cavimo25@gmail.com';
   const isKovoOrg = canViewRegisteredUsers && Number(organization?.id) === KOVO_ORG_ID;
   const isRaizkoOrg = canViewRegisteredUsers && Number(organization?.id) === 13;
+  const [collapsed, setCollapsed] = useState(
+    () => typeof localStorage !== 'undefined' && localStorage.getItem(SIDEBAR_MINI_KEY) === '1',
+  );
   const [expanded, setExpanded] = useState<CollapseState>(() =>
     typeof localStorage !== 'undefined' ? readCollapseState() : { ...defaultExpandedState },
   );
@@ -443,6 +470,131 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
 
   const onPanel = location.pathname === '/panel';
 
+  const groups = (
+    [
+      ['ventas', 'Ventas', <IconCart />, ventasVisible],
+      ['marketing', 'Marketing', <IconMegaphone />, marketingVisible],
+      ['logistica', 'Logística', <IconTruck />, logisticaVisible],
+      ['inventario', isDropshipping ? 'Productos' : 'Inventario', <IconPackage />, inventarioVisible],
+      ['operacion', OPERACION_LABEL[businessModel], <IconUsers />, operacionVisible],
+      ['finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible],
+      ['herramientas', 'Herramientas', <IconCalculadora />, herramientasVisible],
+    ]
+  ) as [CollapsibleGroupId, string, React.ReactNode, NavItem[]][];
+
+  const toggleCollapsed = () => {
+    setCollapsed((v) => {
+      try {
+        localStorage.setItem(SIDEBAR_MINI_KEY, v ? '0' : '1');
+      } catch {
+        /* ignore */
+      }
+      return !v;
+    });
+  };
+  const toggleBtn: React.CSSProperties = {
+    width: 32,
+    height: 32,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    border: `1px solid ${ds.borderCard}`,
+    background: ds.bgCard,
+    color: ds.textPrimary,
+    fontSize: 16,
+    cursor: 'pointer',
+  };
+
+  // Menú contraído: solo iconos. Un grupo se abre al tocar su icono.
+  if (collapsed && !onPanel) {
+    const miniStyle = (active: boolean): React.CSSProperties => ({
+      width: 44,
+      height: 40,
+      padding: 0,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 10,
+      border: 'none',
+      background: active ? ds.brandBg : 'transparent',
+      color: active ? ds.brand : ds.textSecondary,
+      textDecoration: 'none',
+      cursor: 'pointer',
+    });
+    const isAt = (to: string) => location.pathname === to.split('?')[0];
+    const mini = (item: NavItem, active = isAt(item.to)) => (
+      <NavLink key={item.to} to={item.to} title={item.label} aria-label={item.label} style={miniStyle(active)}>
+        {item.icon}
+      </NavLink>
+    );
+    return (
+      <aside
+        style={{
+          width: 72,
+          flexShrink: 0,
+          background: ds.bgApp,
+          borderRight: `1px solid ${ds.borderSide}`,
+          padding: '14px 0 32px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 4,
+          minHeight: '100vh',
+        }}
+      >
+        <button type="button" onClick={toggleCollapsed} title="Abrir menú" aria-label="Abrir menú" style={toggleBtn}>
+          »
+        </button>
+        <NavLink to="/inicio" title={organization?.name || 'Inicio'} style={{ margin: '10px 0 12px', textDecoration: 'none' }}>
+          <OrgAvatar logo={branding?.logo_data_url} name={organization?.name} size={44} />
+        </NavLink>
+        {mini({ to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null })}
+        {group1Visible.map((it) => mini(it))}
+        {groups
+          .filter(([, , , items]) => items.length > 0)
+          .map(([id, label, icon, items]) => (
+            <button
+              key={id}
+              type="button"
+              title={label}
+              aria-label={label}
+              style={miniStyle(items.some((it) => isAt(it.to)))}
+              onClick={() => {
+                setExpanded((prev) => ({ ...prev, [id]: true }));
+                toggleCollapsed();
+              }}
+            >
+              {icon}
+            </button>
+          ))}
+        {integracionesVisible.length
+          ? mini({ to: '/integraciones', label: 'Integraciones', icon: <IconShare />, moduleId: null }, INTEGRATION_PATHS.includes(location.pathname))
+          : null}
+        {configuracionVisible.length ? (
+          <button
+            type="button"
+            title="Configuración"
+            aria-label="Configuración"
+            style={miniStyle(configuracionVisible.some((it) => isAt(it.to)))}
+            onClick={() => {
+              setExpanded((prev) => ({ ...prev, configuracion: true }));
+              toggleCollapsed();
+            }}
+          >
+            <IconSettings />
+          </button>
+        ) : null}
+      </aside>
+    );
+  }
+
+  const panelLink = (
+    <div style={{ display: 'flex', flexDirection: 'column', marginBottom: 4 }}>
+      {renderItem({ to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null })}
+    </div>
+  );
+
   return (
     <aside
       style={{
@@ -453,13 +605,25 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         padding: '20px 0 32px',
         display: 'flex',
         flexDirection: 'column',
-        minHeight: '100vh',
+        // En el Panel el encabezado va encima: la barra solo ocupa el alto que queda.
+        minHeight: onPanel ? undefined : '100vh',
       }}
     >
-      {/* En el Panel manda la cuenta; dentro de una empresa, la empresa. */}
+      {/* En el Panel la cuenta va debajo de «Panel»; dentro de una empresa manda la empresa. */}
       {onPanel ? (
-        <AccountHeader />
+        <>
+          {panelLink}
+          <div style={{ marginTop: 16, paddingTop: 20, borderTop: `1px solid ${ds.borderSide}` }}>
+            <AccountHeader />
+          </div>
+        </>
       ) : (
+      <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 10px', marginTop: -8 }}>
+        <button type="button" onClick={toggleCollapsed} title="Contraer menú" aria-label="Contraer menú" style={toggleBtn}>
+          «
+        </button>
+      </div>
       <NavLink
         to="/inicio"
         title={organization?.name || 'Inicio'}
@@ -486,25 +650,14 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
           {organization?.name || 'Mi empresa'}
         </span>
       </NavLink>
+      {panelLink}
+      </>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', marginBottom: 4 }}>
-        {renderItem({ to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null })}
-      </div>
       {/* Los módulos son de una empresa: en el Panel no se muestran. */}
       {onPanel ? null : (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {group1Visible.map(renderItem)}
-        {(
-          [
-            ['ventas', 'Ventas', <IconCart />, ventasVisible],
-            ['marketing', 'Marketing', <IconMegaphone />, marketingVisible],
-            ['logistica', 'Logística', <IconTruck />, logisticaVisible],
-            ['inventario', isDropshipping ? 'Productos' : 'Inventario', <IconPackage />, inventarioVisible],
-            ['operacion', OPERACION_LABEL[businessModel], <IconUsers />, operacionVisible],
-            ['finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible],
-            ['herramientas', 'Herramientas', <IconCalculadora />, herramientasVisible],
-          ] as [CollapsibleGroupId, string, React.ReactNode, NavItem[]][]
-        )
+        {groups
           .filter(([, , , items]) => items.length > 0)
           .map(([id, label, icon, items]) => (
             <div key={id}>
@@ -636,8 +789,12 @@ export function AppShell() {
   if (needsSetup && subscription == null) return <FullScreen />;
   if (needsSetup && subscription?.canAccess) return <BusinessSetup paid={!isBypassUser} />;
 
+  const onPanel = location.pathname === '/panel';
+
   return (
-    <div className="kovo-app" style={{ display: 'flex', minHeight: '100vh', width: '100%' }}>
+    <div className="kovo-app" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
+      {onPanel ? <PanelHeader /> : null}
+      <div style={{ display: 'flex', flex: 1 }}>
       {!mobile ? <SidebarNav mobile={false} /> : null}
       <div
         style={{
@@ -694,6 +851,7 @@ export function AppShell() {
             )}
           </div>
         </main>
+      </div>
       </div>
       {mobile ? <SidebarNav mobile /> : null}
     </div>
