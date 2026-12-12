@@ -1,15 +1,6 @@
 import type { ReactNode } from 'react';
 import { ds } from './ds';
 
-function formatHeaderDate() {
-  return new Intl.DateTimeFormat('es-ES', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date());
-}
-
 const TITLE_FIT_LONGEST_PAD_X = 10;
 
 export function PageHeader({
@@ -17,15 +8,12 @@ export function PageHeader({
   subtitle,
   right,
   titleFitLongestWord,
-  hideDate,
 }: {
   title: string;
   subtitle?: string;
   right?: ReactNode;
   /** Ancho del título = palabra más ancha + padding horizontal (p. ej. tres palabras en columna). */
   titleFitLongestWord?: boolean;
-  /** Sin la fecha de hoy sobre el título. */
-  hideDate?: boolean;
 }) {
   const titleWords = title.trim().split(/\s+/).filter(Boolean);
 
@@ -41,19 +29,6 @@ export function PageHeader({
       }}
     >
       <div>
-        {hideDate ? null : (
-          <div
-            style={{
-              fontSize: 11,
-              textTransform: 'uppercase',
-              letterSpacing: '0.3px',
-              color: ds.textMuted,
-              marginBottom: 6,
-            }}
-          >
-            {formatHeaderDate()}
-          </div>
-        )}
         <h1
           style={{
             margin: 0,

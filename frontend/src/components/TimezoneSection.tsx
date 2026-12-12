@@ -18,9 +18,6 @@ function nowInZone(tz: string): string {
   try {
     return new Intl.DateTimeFormat('es-ES', {
       timeZone: tz,
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date());
