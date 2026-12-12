@@ -5,7 +5,7 @@ import { apiFetch, getStoredToken } from '../auth/api';
 import SystemBell from '../components/SystemBell';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
 import { OrgAvatar } from '../components/OrgLogo';
-import { MyOrganizationsSection, OrgSwitcherStrip } from '../components/OrgSwitcher';
+import { MyOrganizationsSection } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
 import { applyTheme, getStoredTheme } from '../theme/themeMode';
@@ -391,6 +391,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
       ventasVisible.find((it) => !it.soon),
       marketingVisible[0],
       finanzasVisible[0],
+      { to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null },
       { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
     ].filter((it): it is NavItem => Boolean(it));
     return (
@@ -442,7 +443,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         flexShrink: 0,
         background: ds.bgApp,
         borderRight: `1px solid ${ds.borderSide}`,
-        padding: '20px 0 32px',
+        padding: '20px 0 0',
         display: 'flex',
         flexDirection: 'column',
         minHeight: '100vh',
@@ -474,8 +475,6 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
           {organization?.name || 'Mi empresa'}
         </span>
       </NavLink>
-      <OrgSwitcherStrip />
-
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {group1Visible.map(renderItem)}
         {(
@@ -511,6 +510,21 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         ) : null}
         {divider}
         {renderCollapsibleGroup('configuracion', 'Configuración', <IconSettings />, configuracionVisible)}
+      </div>
+      {/* Panel: fijo al fondo del menú, siempre a la vista. */}
+      <div
+        style={{
+          position: 'sticky',
+          bottom: 0,
+          marginTop: 'auto',
+          padding: '10px 0 12px',
+          background: ds.bgApp,
+          borderTop: `0.5px solid ${ds.borderSide}`,
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {renderItem({ to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null })}
       </div>
     </aside>
   );
@@ -612,7 +626,7 @@ export function AppShell() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: '100%' }}>
             {showSystemBell ? <SystemBell /> : null}
             <SubscriptionBanner subscription={subscription} userEmail={user?.email} />
-            {isExpired ? (
+            {isExpired && location.pathname !== '/panel' ? (
               <div
                 style={{
                   flex: 1,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { IconCheck, IconKey, IconPhoto, IconPlus, IconX } from '@tabler/icons-react';
+import { IconCheck, IconKey, IconLogin2, IconPhoto, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch, clearApiGetCache, TOKEN_KEY } from '../auth/api';
 import { firstAllowedPath } from '../appModules';
 import { ds } from '../design-system/ds';
@@ -155,40 +156,24 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
   );
 }
 
-const MAX_VISIBLE_ORGS = 3;
-
-/** Fila de empresas bajo el logo del menú lateral (como Whop): pulsar una cambia de empresa; «+» crea otra. */
-export function OrgSwitcherStrip() {
+/** Módulo «Panel»: todas las empresas a las que tienes acceso, en tarjetas. */
+export function OrganizationsPanel() {
   const { orgs, currentId } = useMyOrganizations();
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const navigate = useNavigate();
 
-  const [open, setOpen] = useState(false);
-  const stripRef = useRef<HTMLDivElement>(null);
+  const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const shown = (orgs || []).filter((o) => norm(o.name).includes(norm(query)));
 
-  // Se muestran hasta 3 empresas; el resto, en el cuadro desplegable (como Whop)
-  const others = (orgs || []).filter((o) => o.id !== currentId);
-  const visible = others.slice(0, MAX_VISIBLE_ORGS);
-  const hidden = others.slice(MAX_VISIBLE_ORGS);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e: MouseEvent) => {
-      if (stripRef.current && !stripRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const pick = async (orgId: number) => {
+  const enter = async (orgId: number) => {
+    // La empresa abierta no necesita cambiar de sesión.
+    if (orgId === currentId) {
+      navigate('/inicio');
+      return;
+    }
     setBusyId(orgId);
     setError(null);
     const err = await switchTo(orgId);
@@ -198,222 +183,94 @@ export function OrgSwitcherStrip() {
     }
   };
 
-  const tileBtn: CSSProperties = {
-    padding: 0,
-    border: 'none',
-    background: 'transparent',
-    cursor: 'pointer',
+  const toolbarBtn: CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '9px 14px',
     borderRadius: 8,
+    border: `1px solid ${ds.borderCard}`,
+    background: ds.bgCard,
+    color: ds.textPrimary,
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: 'pointer',
+    textDecoration: 'none',
   };
 
   return (
-    <div style={{ padding: '0 14px 16px' }}>
-      <style>{`
-        .kovo-org-tile { transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease; }
-        .kovo-org-tile:hover, .kovo-org-tile:focus-visible, .kovo-org-tile[data-busy="true"] {
-          transform: translateY(-2px) scale(1.08);
-          box-shadow: 0 0 0 2px ${ds.bgApp}, 0 0 0 4px ${ds.brand};
-          outline: none;
-        }
-        .kovo-org-tile:active { transform: scale(0.94); }
-        .kovo-org-add { transition: transform 0.16s ease, border-color 0.16s ease, color 0.16s ease; }
-        .kovo-org-add:hover, .kovo-org-add:focus-visible { transform: translateY(-2px) scale(1.08); border-color: ${ds.brand} !important; color: ${ds.brand} !important; outline: none; }
-        .kovo-org-add:active { transform: scale(0.94); }
-        .kovo-org-pop-item:hover .kovo-org-tile, .kovo-org-pop-item:focus-visible .kovo-org-tile {
-          transform: translateY(-2px) scale(1.06);
-          box-shadow: 0 0 0 2px ${ds.bgCard}, 0 0 0 4px ${ds.brand};
-        }
-        .kovo-org-pop-item:focus-visible { outline: none; }
-        @media (prefers-reduced-motion: reduce) {
-          .kovo-org-tile, .kovo-org-add { transition: none; }
-          .kovo-org-tile:hover, .kovo-org-tile:focus-visible, .kovo-org-tile[data-busy="true"], .kovo-org-add:hover { transform: none; }
-        }
-      `}</style>
-      <div
-        ref={stripRef}
-        style={{
-          position: 'relative',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 6,
-          justifyContent: 'center',
-        }}
-        aria-label="Tus empresas"
-      >
-        {visible.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            title={o.can_access ? `Cambiar a ${o.name}` : `${o.name} (sin plan activo)`}
-            aria-label={`Cambiar a ${o.name}`}
-            className="kovo-org-tile"
-            data-busy={busyId === o.id ? 'true' : undefined}
-            disabled={busyId != null}
-            onClick={() => void pick(o.id)}
-            style={{ ...tileBtn, opacity: busyId != null && busyId !== o.id ? 0.5 : o.can_access ? 1 : 0.6 }}
-          >
-            <OrgTile org={o} size={32} />
-          </button>
-        ))}
-        {hidden.length > 0 ? (
-          <button
-            type="button"
-            title="Ver todas tus empresas"
-            aria-label={`Ver todas tus empresas (${hidden.length} más)`}
-            aria-expanded={open}
-            className="kovo-org-tile"
-            data-busy={open ? 'true' : undefined}
-            onClick={() => setOpen((v) => !v)}
-            style={{
-              ...tileBtn,
-              width: 32,
-              height: 32,
-              background: ds.bgSubtle,
-              border: `1px solid ${ds.borderCard}`,
-              color: ds.textSecondary,
-              fontSize: 12,
-              fontWeight: 700,
-            }}
-          >
-            +{hidden.length}
-          </button>
-        ) : null}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <button type="button" onClick={() => window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT))} style={toolbarBtn}>
+          <IconRefresh size={16} /> Recargar
+        </button>
         <button
           type="button"
-          title="Crear otra empresa"
-          aria-label="Crear otra empresa"
-          className="kovo-org-add"
           onClick={() => setCreating(true)}
-          style={{
-            ...tileBtn,
-            width: 32,
-            height: 32,
-            border: `1px dashed ${ds.textMuted}`,
-            color: ds.textSecondary,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          style={{ ...toolbarBtn, border: 'none', background: ds.brand, color: ds.textOnBrand }}
         >
-          <IconPlus size={16} />
+          <IconPlus size={16} /> Agregar empresa
         </button>
-
-        {open ? (
-          <div
-            role="dialog"
-            aria-label="Todas tus empresas"
-            style={{
-              position: 'absolute',
-              top: 'calc(100% + 10px)',
-              left: -4,
-              zIndex: 60,
-              width: 300,
-              maxHeight: 380,
-              overflowY: 'auto',
-              background: ds.bgCard,
-              border: `1px solid ${ds.borderCard}`,
-              borderRadius: 16,
-              boxShadow: '0 16px 40px rgba(15, 23, 42, 0.18)',
-              padding: 14,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-              {(orgs || []).map((o) => {
-                const isCurrent = o.id === currentId;
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    aria-label={isCurrent ? `${o.name} (abierta)` : `Cambiar a ${o.name}`}
-                    aria-current={isCurrent ? 'true' : undefined}
-                    disabled={busyId != null}
-                    onClick={() => {
-                      if (isCurrent) setOpen(false);
-                      else void pick(o.id);
-                    }}
-                    className="kovo-org-pop-item"
-                    style={{
-                      padding: '6px 2px',
-                      border: 'none',
-                      background: 'transparent',
-                      borderRadius: 10,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 6,
-                      opacity: o.can_access ? 1 : 0.6,
-                      minWidth: 0,
-                    }}
-                  >
-                    <span className="kovo-org-tile" data-busy={isCurrent || busyId === o.id ? 'true' : undefined} style={{ borderRadius: 13, display: 'flex' }}>
-                      <OrgTile org={o} size={52} />
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        fontWeight: isCurrent ? 700 : 500,
-                        color: ds.textPrimary,
-                        maxWidth: '100%',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {o.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                setCreating(true);
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                padding: '10px 12px',
-                borderRadius: 10,
-                border: 'none',
-                background: ds.bgSubtle,
-                color: ds.textPrimary,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <IconPlus size={16} /> Crear empresa
-            </button>
-            <a
-              href="/unirse"
-              onClick={() => setOpen(false)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                padding: '8px 12px',
-                borderRadius: 10,
-                color: ds.brand,
-                fontSize: 13,
-                fontWeight: 600,
-                textDecoration: 'none',
-              }}
-            >
-              <IconKey size={16} /> Unirme con código
-            </a>
-          </div>
-        ) : null}
+        <Link to="/unirse" style={toolbarBtn}>
+          <IconKey size={16} /> Unirme con código
+        </Link>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar empresas"
+          aria-label="Buscar empresas"
+          style={{ ...textField, width: 'auto', flex: '1 1 220px', maxWidth: 420, marginLeft: 'auto' }}
+        />
       </div>
-      {error ? <p style={{ margin: '8px 0 0', fontSize: 12, color: ds.dangerText, textAlign: 'center' }}>{error}</p> : null}
+
+      {error ? <p role="alert" style={{ margin: 0, fontSize: 13, color: ds.dangerText }}>{error}</p> : null}
+      {orgs === null ? <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Cargando tus empresas…</p> : null}
+      {orgs !== null && shown.length === 0 ? (
+        <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Ninguna empresa coincide con «{query}».</p>
+      ) : null}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+        {shown.map((o) => {
+          const isCurrent = o.id === currentId;
+          return (
+            <div
+              key={o.id}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 10,
+                padding: '22px 16px 18px',
+                borderRadius: 14,
+                border: `1px solid ${isCurrent ? ds.brand : ds.borderCard}`,
+                background: ds.bgCard,
+                textAlign: 'center',
+                minWidth: 0,
+              }}
+            >
+              <OrgTile org={o} size={64} />
+              <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary, wordBreak: 'break-word' }}>{o.name}</div>
+              <div style={{ fontSize: 12, color: ds.textMuted }}>
+                {o.role === 'owner' ? 'Propietario' : o.role === 'admin' ? 'Administrador' : 'Miembro'}
+                {isCurrent ? ' · Abierta' : ''}
+              </div>
+              <div style={{ fontSize: 12, color: o.can_access ? ds.textSecondary : ds.warningText }}>
+                {o.can_access ? (o.status === 'trial' ? 'En prueba' : 'Plan activo') : 'Sin plan activo'}
+              </div>
+              <button
+                type="button"
+                aria-label={`Entrar a ${o.name}`}
+                disabled={busyId != null}
+                onClick={() => void enter(o.id)}
+                style={{ ...toolbarBtn, marginTop: 'auto' }}
+              >
+                <IconLogin2 size={16} /> {busyId === o.id ? 'Abriendo…' : 'Entrar'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
       {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
     </div>
   );

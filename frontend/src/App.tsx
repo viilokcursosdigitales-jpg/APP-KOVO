@@ -84,6 +84,7 @@ const ProximamentePage = lazy(() => import('./pages/ProximamentePage'));
 const Settings = lazy(() => import('./pages/Settings'));
 const PermisosPage = lazy(() => import('./pages/PermisosPage'));
 const UnirsePage = lazy(() => import('./pages/UnirsePage'));
+const PanelPage = lazy(() => import('./pages/PanelPage'));
 const AdminMetaConnectPage = lazy(() => import('./pages/AdminMetaConnectPage'));
 
 function RootLandingRoute() {
@@ -215,6 +216,7 @@ export default function App() {
               <Route path="/finanzas/tablero" element={<RouteErrorBoundary><FinanzasTableroPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/comparativo" element={<RouteErrorBoundary><FinanzasComparativoPage /></RouteErrorBoundary>} />
             </Route>
+            <Route path="/panel" element={<PanelPage />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/unirse" element={<UnirsePage />} />
             <Route path="/unirse/:codigo" element={<UnirsePage />} />
