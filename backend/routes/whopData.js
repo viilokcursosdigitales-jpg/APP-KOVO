@@ -14,6 +14,7 @@
 
 const express = require('express');
 const { encryptShopifyToken, decryptShopifyToken } = require('../shopifyTokenCrypto');
+const { offerLabel, discountFor } = require('../billing/whopDiscounts');
 
 const WHOP_API = 'https://api.whop.com/api/v1';
 const CACHE_MS = 2 * 60 * 1000;
@@ -107,6 +108,7 @@ function mapMembership(m, payer) {
     created_at: iso(m.created_at),
     current_period_end: iso(m.current_period_end ?? m.renewal_period_end ?? m.expires_at),
     canceled_at: iso(m.canceled_at),
+    promo_code_id: m.promo_code_id || (m.promo_code && m.promo_code.id) || null,
     cancel_at_period_end: Boolean(m.cancel_at_period_end),
     cancellation_reason: m.cancellation_reason || null,
     customer_name: user.name || user.username || payer?.name || null,
@@ -159,6 +161,15 @@ async function loadSubscriptions(apiKey) {
     if (p.membership_id && !payerByMembership.has(p.membership_id)) payerByMembership.set(p.membership_id, p);
   }
   const memberships = rawMemberships.map((m) => mapMembership(m, payerByMembership.get(String(m.id))));
+  // Oferta vigente y cupón de cada una (los cupones se consultan una sola vez y se guardan un rato).
+  for (const m of memberships) {
+    m.offer = offerLabel(m.period_days);
+    m.discount = await discountFor((path) => whopGet(apiKey, path), {
+      promoId: m.promo_code_id,
+      startedAt: m.created_at,
+      periodDays: m.period_days,
+    });
+  }
 
   const now = Date.now();
   const since30 = now - 30 * 86400000;

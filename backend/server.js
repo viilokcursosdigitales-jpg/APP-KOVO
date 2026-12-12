@@ -3990,6 +3990,9 @@ app.get('/api/admin/users', verifyToken, async (req, res) => {
          o.business_model,
          o.physical_variant,
          o.model_chosen,
+         o.whop_membership_id,
+         o.whop_plan_id,
+         o.whop_transferred_to,
          u.marketing_consent_at,
          -- Dueño que nunca ha pagado ni activado ninguna de sus empresas.
          (u.role = 'owner' AND NOT EXISTS (
@@ -4047,6 +4050,8 @@ app.get('/api/admin/users', verifyToken, async (req, res) => {
           trialStartedAt instanceof Date && !Number.isNaN(trialStartedAt.getTime()) ? trialStartedAt.toISOString() : null,
         days_left: daysLeft,
         plan: r.plan === 'pro' ? 'pro' : 'free',
+        whop_membership_id: r.whop_transferred_to ? null : r.whop_membership_id,
+        whop_plan_id: r.whop_plan_id,
         business_model: r.model_chosen ? r.business_model : null,
         physical_variant: r.model_chosen ? r.physical_variant : null,
         marketing_consent_at: r.marketing_consent_at,
@@ -4066,9 +4071,55 @@ app.get('/api/admin/users', verifyToken, async (req, res) => {
       { total_users: 0, total_trial: 0, total_active: 0, total_expired: 0, total_pro: 0 },
     );
 
-    // A las que salen en «sin pagar» se les indica si se pueden borrar y, si no, por qué.
+    // Equipo: personas invitadas a la empresa de otro que no pagan una empresa propia.
+    const team = await pool.query(
+      `SELECT m.user_id, o.name AS organization, m.role,
+              (SELECT string_agg(COALESCE(NULLIF(ou.name, ''), ou.email), ', ')
+                 FROM organization_members om JOIN users ou ON ou.id = om.user_id
+                WHERE om.organization_id = o.id AND om.role = 'owner' AND om.is_active) AS owners
+         FROM organization_members m
+         JOIN organizations o ON o.id = m.organization_id
+        WHERE m.is_active AND m.role <> 'owner' AND o.deleted_at IS NULL
+        ORDER BY o.name`,
+    );
+    const paying = await pool.query(
+      `SELECT DISTINCT m.user_id FROM organization_members m
+         JOIN organizations o ON o.id = m.organization_id
+        WHERE m.role = 'owner'
+          AND ((o.whop_membership_id IS NOT NULL AND o.whop_transferred_to IS NULL)
+               OR (o.plan = 'pro' AND o.subscription_expires_at > now()))`,
+    );
+    const payingIds = new Set(paying.rows.map((r) => r.user_id));
     for (const u of users) {
-      if (u.never_paid || (u.subscription_status === 'active' && u.plan === 'free')) {
+      const memberships = team.rows.filter((r) => r.user_id === u.id);
+      u.team =
+        memberships.length && !payingIds.has(u.id) && normalizeEmail(u.email) !== SUBSCRIPTION_BYPASS_EMAIL
+          ? memberships.map((r) => ({ organization: r.organization, role: r.role, owners: r.owners }))
+          : null;
+    }
+
+    // Oferta y cupón de quienes tienen acceso.
+    await Promise.all(
+      users
+        .filter((u) => !u.team && u.subscription_status === 'active' && u.plan === 'pro')
+        .map(async (u) => {
+          const entry = whopBilling.PLAN_CATALOG.find((p) => p.key === whopBilling.planKeyForPlanId(u.whop_plan_id));
+          u.offer = u.whop_membership_id
+            ? entry
+              ? `${entry.label} · US$ ${entry.price}`
+              : 'Suscripción en Whop'
+            : 'Cortesía (sin pago)';
+          u.discount = await whopBilling.membershipDiscount(u.whop_membership_id);
+        }),
+    );
+    for (const u of users) {
+      delete u.whop_membership_id;
+      delete u.whop_plan_id;
+    }
+
+    // A las de «sin pagar» y «equipo» se les indica si se pueden borrar y, si no, por qué.
+    for (const u of users) {
+      if (u.team || u.never_paid || (u.subscription_status === 'active' && u.plan === 'free')) {
         u.delete_block = await deleteBlockReason(pool, u, deleteOptions(req));
         u.delete_warning = u.delete_block ? null : await deleteWarning(pool, u.id);
       }

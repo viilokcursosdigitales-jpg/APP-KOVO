@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../../auth/api';
 import { useAuth } from '../../auth/AuthContext';
 import { UsuariosActivosPanel } from './UsuariosActivosPanel';
+import { DiscountPill, discountEnds, type Discount } from './discount';
 import { ComparePicker } from '../../components/ComparePicker';
 import { CurrencyPicker } from '../../components/CurrencyPicker';
 import { DateRangePicker } from '../../components/DateRangePicker';
@@ -55,6 +56,8 @@ type Membership = {
   cancellation_reason: string | null;
   customer_name: string | null;
   customer_email: string | null;
+  offer?: string;
+  discount?: Discount;
 };
 
 type Payment = {
@@ -787,6 +790,9 @@ export default function SuscripcionesPage() {
                 <th style={th}>Cliente</th>
                 <th style={th}>Producto</th>
                 <th style={th}>Precio</th>
+                <th style={th}>Oferta</th>
+                <th style={th}>Descuento</th>
+                <th style={th}>Descuento vence</th>
                 <th style={th}>Estado</th>
                 <th style={th}>Desde</th>
                 <th style={th}>Próximo cobro / fin</th>
@@ -806,6 +812,11 @@ export default function SuscripcionesPage() {
                     <td style={{ ...td, whiteSpace: 'nowrap' }}>
                       {m.price != null ? `${cashFrom(m.price, m.currency)}${periodLabel(m.period_days)}` : '—'}
                     </td>
+                    <td style={{ ...td, whiteSpace: 'nowrap' }}>{m.offer || '—'}</td>
+                    <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                      <DiscountPill discount={m.discount} />
+                    </td>
+                    <td style={{ ...td, whiteSpace: 'nowrap' }}>{discountEnds(m.discount)}</td>
                     <td style={td}>
                       <Pill tone={st.tone}>{st.label}</Pill>
                     </td>
@@ -818,7 +829,7 @@ export default function SuscripcionesPage() {
               })}
               {!rows.length ? (
                 <tr>
-                  <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={6}>
+                  <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={9}>
                     {loading ? 'Cargando…' : 'Sin suscripciones en este rango.'}
                   </td>
                 </tr>

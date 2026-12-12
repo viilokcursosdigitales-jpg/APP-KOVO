@@ -4,6 +4,7 @@ import { ds } from '../../design-system/ds';
 import { inputSt, td, th } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { getOrgLocale } from '../../utils/orgCurrency';
+import { DiscountPill, discountEnds, type Discount } from './discount';
 
 type RegisteredUser = {
   id: number;
@@ -21,7 +22,14 @@ type RegisteredUser = {
   delete_block?: string | null;
   /** Se puede borrar, pero conviene saber algo antes. */
   delete_warning?: string | null;
+  offer?: string;
+  discount?: Discount;
+  subscription_expires_at?: string | null;
+  /** Invitado a la empresa de otra persona (no paga una propia). */
+  team?: { organization: string; role: string; owners: string | null }[] | null;
 };
+
+const ROLE_LABELS: Record<string, string> = { admin: 'Administrador', member: 'Miembro', viewer: 'Solo lectura' };
 
 const businessLabel = (u: RegisteredUser) => {
   if (!u.business_model) return '—';
@@ -80,20 +88,21 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (users || [])
-      .filter((u) => u.subscription_status === 'active' && u.plan === 'pro')
+      .filter((u) => !u.team && u.subscription_status === 'active' && u.plan === 'pro')
       .filter((u) => !q || [u.name, u.email, u.organization_name].some((v) => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   }, [users, query]);
 
   // Sin pagar: quien nunca ha activado una empresa y quien tiene acceso con plan Gratis.
   const unpaid = (users || []).filter(
-    (u) => u.never_paid || (u.subscription_status === 'active' && u.plan === 'free'),
+    (u) => !u.team && (u.never_paid || (u.subscription_status === 'active' && u.plan === 'free')),
   );
+  const team = (users || []).filter((u) => u.team);
   const consented = unpaid.filter((u) => u.marketing_consent_at);
-  const deletable = unpaid.filter((u) => u.delete_block === null);
+  const deletable = [...team, ...unpaid].filter((u) => u.delete_block === null);
   const chosen = deletable.filter((u) => selected.includes(u.id));
   // «Marcar todas» deja fuera las que tienen aviso: esas se marcan una a una.
-  const bulk = deletable.filter((u) => !u.delete_warning);
+  const bulk = unpaid.filter((u) => u.delete_block === null && !u.delete_warning);
   const allChosen = bulk.length > 0 && bulk.every((u) => selected.includes(u.id));
 
   async function deleteChosen() {
@@ -118,6 +127,41 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
     }
   }
 
+  const toggle = (id: number) => setSelected((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  const checkbox = (u: RegisteredUser) => (
+    <input
+      type="checkbox"
+      aria-label={`Seleccionar ${u.email}`}
+      title={u.delete_block || undefined}
+      checked={u.delete_block === null && selected.includes(u.id)}
+      disabled={u.delete_block !== null}
+      onChange={() => toggle(u.id)}
+    />
+  );
+  const nameCell = (u: RegisteredUser) => (
+    <td style={{ ...td, fontWeight: 600, color: ds.textPrimary }}>
+      {u.name || '—'}
+      {u.delete_block ? (
+        <div style={{ fontSize: 11, fontWeight: 400, color: ds.textMuted }}>No se puede eliminar: {u.delete_block}</div>
+      ) : null}
+      {u.delete_warning ? (
+        <div style={{ fontSize: 11, fontWeight: 400, color: ds.dangerText }}>{u.delete_warning}</div>
+      ) : null}
+    </td>
+  );
+  const deleteButton = (list: RegisteredUser[], style: React.CSSProperties) => {
+    const n = list.filter((u) => chosen.includes(u)).length;
+    return n ? (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        style={{ ...inputSt, width: 'auto', cursor: 'pointer', background: '#b91c1c', borderColor: '#b91c1c', color: '#fff', fontWeight: 600, ...style }}
+      >
+        Eliminar seleccionadas ({chosen.length})
+      </button>
+    ) : null;
+  };
+
   return (
     <>
     <div style={panel}>
@@ -140,8 +184,10 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
               <th style={th}>Nombre</th>
               <th style={th}>Email</th>
               <th style={th}>Empresa</th>
-              <th style={th}>Fecha de registro</th>
-              <th style={th}>Tipo de plan</th>
+              <th style={th}>Oferta vigente</th>
+              <th style={th}>Descuento</th>
+              <th style={th}>Descuento vence</th>
+              <th style={th}>Acceso hasta</th>
             </tr>
           </thead>
           <tbody>
@@ -150,16 +196,60 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
                 <td style={{ ...td, fontWeight: 600, color: ds.textPrimary }}>{u.name || '—'}</td>
                 <td style={td}>{u.email}</td>
                 <td style={td}>{u.organization_name || '—'}</td>
-                <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(u.created_at)}</td>
-                <td style={td}>
-                  <Pill tone={u.plan === 'pro' ? 'good' : 'neutral'}>{u.plan === 'pro' ? 'Pro' : 'Gratis'}</Pill>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{u.offer || '—'}</td>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                  <DiscountPill discount={u.discount} />
                 </td>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{discountEnds(u.discount)}</td>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(u.subscription_expires_at || null)}</td>
               </tr>
             ))}
             {!rows.length ? (
               <tr>
-                <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={5}>
+                <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={7}>
                   {users == null && !error ? 'Cargando…' : 'No hay usuarios activos.'}
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div style={panel}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Equipo</span>
+        <span style={{ fontSize: 13, color: ds.textMuted }}>{team.length}</span>
+        {deleteButton(team, { marginLeft: 'auto' })}
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr>
+              <th style={{ ...th, width: 34 }} />
+              <th style={th}>Nombre</th>
+              <th style={th}>Email</th>
+              <th style={th}>Empresa</th>
+              <th style={th}>Rol</th>
+              <th style={th}>Usuario dueño</th>
+              <th style={th}>Fecha de registro</th>
+            </tr>
+          </thead>
+          <tbody>
+            {team.map((u) => (
+              <tr key={u.id}>
+                <td style={td}>{checkbox(u)}</td>
+                {nameCell(u)}
+                <td style={td}>{u.email}</td>
+                <td style={td}>{(u.team || []).map((t) => <div key={t.organization}>{t.organization}</div>)}</td>
+                <td style={td}>{(u.team || []).map((t) => <div key={t.organization}>{ROLE_LABELS[t.role] || t.role}</div>)}</td>
+                <td style={td}>{(u.team || []).map((t) => <div key={t.organization}>{t.owners || '—'}</div>)}</td>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(u.created_at)}</td>
+              </tr>
+            ))}
+            {!team.length ? (
+              <tr>
+                <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={7}>
+                  {users == null && !error ? 'Cargando…' : 'No hay usuarios de equipo.'}
                 </td>
               </tr>
             ) : null}
@@ -171,18 +261,10 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Registrados sin pagar</span>
         <span style={{ fontSize: 13, color: ds.textMuted }}>{unpaid.length}</span>
-        {chosen.length ? (
-          <button
-            type="button"
-            onClick={() => setConfirming(true)}
-            style={{ ...inputSt, width: 'auto', marginLeft: 'auto', cursor: 'pointer', background: '#b91c1c', borderColor: '#b91c1c', color: '#fff', fontWeight: 600 }}
-          >
-            Eliminar seleccionadas ({chosen.length})
-          </button>
-        ) : null}
+        {deleteButton(unpaid, { marginLeft: 'auto' })}
         <button
           type="button"
-          style={{ ...inputSt, width: 'auto', marginLeft: chosen.length ? 0 : 'auto', cursor: consented.length ? 'pointer' : 'default', opacity: consented.length ? 1 : 0.5 }}
+          style={{ ...inputSt, width: 'auto', marginLeft: unpaid.some((u) => chosen.includes(u)) ? 0 : 'auto', cursor: consented.length ? 'pointer' : 'default', opacity: consented.length ? 1 : 0.5 }}
           disabled={!consented.length}
           onClick={() => downloadConsented(consented)}
         >
@@ -213,25 +295,8 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
           <tbody>
             {unpaid.map((u) => (
               <tr key={u.id}>
-                <td style={td}>
-                  <input
-                    type="checkbox"
-                    aria-label={`Seleccionar ${u.email}`}
-                    title={u.delete_block || undefined}
-                    checked={u.delete_block === null && selected.includes(u.id)}
-                    disabled={u.delete_block !== null}
-                    onChange={() => setSelected((ids) => (ids.includes(u.id) ? ids.filter((x) => x !== u.id) : [...ids, u.id]))}
-                  />
-                </td>
-                <td style={{ ...td, fontWeight: 600, color: ds.textPrimary }}>
-                  {u.name || '—'}
-                  {u.delete_block ? (
-                    <div style={{ fontSize: 11, fontWeight: 400, color: ds.textMuted }}>No se puede eliminar: {u.delete_block}</div>
-                  ) : null}
-                  {u.delete_warning ? (
-                    <div style={{ fontSize: 11, fontWeight: 400, color: ds.dangerText }}>{u.delete_warning}</div>
-                  ) : null}
-                </td>
+                <td style={td}>{checkbox(u)}</td>
+                {nameCell(u)}
                 <td style={td}>{u.email}</td>
                 <td style={td}>{businessLabel(u)}</td>
                 <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(u.created_at)}</td>

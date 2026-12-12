@@ -26,6 +26,7 @@
  */
 
 const crypto = require('crypto');
+const { discountFor } = require('./whopDiscounts');
 
 const WHOP_API = 'https://api.whop.com/api/v1';
 const TIMESTAMP_TOLERANCE_SEC = 5 * 60;
@@ -480,7 +481,33 @@ async function applyWhopEvent(pool, event) {
   return { orgId, status };
 }
 
+const membershipCache = new Map();
+
+/** Descuento con el que entró una membresía de Kovo; null si no usó cupón. */
+async function membershipDiscount(membershipId) {
+  if (!membershipId || !String(process.env.WHOP_API_KEY || '').trim()) return null;
+  const get = (path) => whopRequest('GET', path);
+  let hit = membershipCache.get(membershipId);
+  if (!hit || Date.now() - hit.at > 10 * 60 * 1000) {
+    try {
+      const r = await get(`/memberships/${encodeURIComponent(membershipId)}`);
+      if (!r.ok || !r.json) return { error: r.status === 401 || r.status === 403 ? 'permiso' : 'whop' };
+      hit = { at: Date.now(), m: r.json.data || r.json };
+      membershipCache.set(membershipId, hit);
+    } catch {
+      return { error: 'whop' };
+    }
+  }
+  const { m } = hit;
+  return discountFor(get, {
+    promoId: m.promo_code_id || (m.promo_code && m.promo_code.id),
+    startedAt: m.created_at,
+    periodDays: m.billing_period_days,
+  });
+}
+
 module.exports = {
+  membershipDiscount,
   PAST_DUE_GRACE_DAYS,
   PLAN_CATALOG,
   listPlans,
