@@ -5,7 +5,7 @@ import { apiFetch, getStoredToken } from '../auth/api';
 import SystemBell from '../components/SystemBell';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
 import { OrgAvatar } from '../components/OrgLogo';
-import { MyOrganizationsSection } from '../components/OrgSwitcher';
+import { AccountHeader, MyOrganizationsSection } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
 import { applyTheme, getStoredTheme } from '../theme/themeMode';
@@ -436,6 +436,8 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     );
   }
 
+  const onPanel = location.pathname === '/panel';
+
   return (
     <aside
       style={{
@@ -443,12 +445,16 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         flexShrink: 0,
         background: ds.bgApp,
         borderRight: `1px solid ${ds.borderSide}`,
-        padding: '20px 0 0',
+        padding: '20px 0 32px',
         display: 'flex',
         flexDirection: 'column',
         minHeight: '100vh',
       }}
     >
+      {/* En el Panel manda la cuenta; dentro de una empresa, la empresa. */}
+      {onPanel ? (
+        <AccountHeader />
+      ) : (
       <NavLink
         to="/inicio"
         title={organization?.name || 'Inicio'}
@@ -475,6 +481,12 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
           {organization?.name || 'Mi empresa'}
         </span>
       </NavLink>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', marginBottom: 4 }}>
+        {renderItem({ to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null })}
+      </div>
+      {/* Los módulos son de una empresa: en el Panel no se muestran. */}
+      {onPanel ? null : (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {group1Visible.map(renderItem)}
         {(
@@ -511,21 +523,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         {divider}
         {renderCollapsibleGroup('configuracion', 'Configuración', <IconSettings />, configuracionVisible)}
       </div>
-      {/* Panel: fijo al fondo del menú, siempre a la vista. */}
-      <div
-        style={{
-          position: 'sticky',
-          bottom: 0,
-          marginTop: 'auto',
-          padding: '10px 0 12px',
-          background: ds.bgApp,
-          borderTop: `0.5px solid ${ds.borderSide}`,
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        {renderItem({ to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null })}
-      </div>
+      )}
     </aside>
   );
 }

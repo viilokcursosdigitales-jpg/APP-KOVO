@@ -7,6 +7,8 @@ import { ds } from '../design-system/ds';
 import { BRANDING_UPDATED_EVENT, orgInitials, resizeLogoFile } from '../utils/orgBranding';
 import { CountryCurrencyFields } from './OrgCountryFields';
 import { BusinessModelPicker } from './BusinessModelPicker';
+import { OrgAvatar } from './OrgLogo';
+import { useAuth } from '../auth/AuthContext';
 import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 import { PLAN_COPY } from '../utils/billing';
 
@@ -153,6 +155,22 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
         <span style={{ fontSize: Math.round(size * 0.36), fontWeight: 700, color: ds.brand }}>{orgInitials(org.name)}</span>
       )}
     </span>
+  );
+}
+
+/** Cabecera del menú en el Panel: quién es el dueño de la cuenta (con el logo de su primera empresa). */
+export function AccountHeader() {
+  const { user } = useAuth();
+  const { orgs } = useMyOrganizations();
+  const own = (orgs || []).find((o) => o.role === 'owner' && o.logo_data_url);
+  const name = user?.name || 'Mi cuenta';
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '4px 14px 20px' }}>
+      <OrgAvatar logo={own?.logo_data_url} name={name} size={64} />
+      <span style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, textAlign: 'center', lineHeight: 1.3, wordBreak: 'break-word' }}>
+        {name}
+      </span>
+    </div>
   );
 }
 
