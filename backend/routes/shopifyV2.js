@@ -252,9 +252,24 @@ function createShopifyV2Router({ pool, verifyToken, scopeToOrganization, require
     }
   });
 
+  /** Desconectar: borra la conexión con sus claves. */
+  router.delete('/conexion', ...manageAuth, async (req, res) => {
+    try {
+      await pool.query(`DELETE FROM shopify_connections_v2 WHERE organization_id = $1`, [Number(req.organizationId)]);
+      return res.json({ ok: true });
+    } catch (e) {
+      console.error('[shopify-v2 desconectar]', e);
+      return res.status(500).json({ error: 'No se pudo desconectar Shopify' });
+    }
+  });
+
   router.get('/estado', ...manageAuth, async (req, res) => {
     const organizationId = Number(req.organizationId);
     try {
+      // Las empresas excluidas de esta conexión siguen usando la anterior.
+      if (Number.isFinite(organizationId) && organizationId > 0 && (await isProtectedOrganization(pool, organizationId))) {
+        return res.json({ conectado: false, shopDomain: null, status: null, connectedAt: null, permitida: false });
+      }
       if (!Number.isFinite(organizationId) || organizationId <= 0) {
         return res.json({
           conectado: false,

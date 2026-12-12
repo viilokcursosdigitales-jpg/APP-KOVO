@@ -34,7 +34,7 @@ export default function ShopifyConectarV2() {
   const [domainError, setDomainError] = useState('');
   const [connectLoading, setConnectLoading] = useState(false);
   const [toast, setToast] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
-  const [visualDisconnected, setVisualDisconnected] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const skipLoadAfterOAuthCleanupRef = useRef(false);
 
   const loadEstado = useCallback(async () => {
@@ -80,7 +80,6 @@ export default function ShopifyConectarV2() {
       };
 
       setEstado(data);
-      setVisualDisconnected(false);
       if (data.shopDomain) {
         setShopDomainInput(data.shopDomain);
       }
@@ -130,7 +129,23 @@ export default function ShopifyConectarV2() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const conectado = Boolean(estado?.conectado) && !visualDisconnected;
+  const conectado = Boolean(estado?.conectado);
+
+  const handleDisconnect = async () => {
+    setDisconnecting(true);
+    setToast(null);
+    try {
+      const res = await apiFetch('/api/shopify-v2/conexion', { method: 'DELETE' });
+      if (!res.ok) throw new Error();
+      setApiKeyInput('');
+      setApiSecretInput('');
+      await loadEstado();
+    } catch {
+      setToast({ type: 'error', message: 'No se pudo desconectar Shopify. Inténtalo de nuevo.' });
+    } finally {
+      setDisconnecting(false);
+    }
+  };
 
   const handleConnect = async () => {
     setDomainError('');
@@ -179,12 +194,11 @@ export default function ShopifyConectarV2() {
   return (
     <div
       style={{
-        marginTop: 24,
         background: ds.bgCard,
         border: `1px solid ${ds.borderCard}`,
         borderRadius: 14,
-        padding: '18px 20px',
-        maxWidth: 640,
+        padding: '22px 24px',
+        maxWidth: 520,
       }}
     >
       {toast ? (
@@ -204,8 +218,8 @@ export default function ShopifyConectarV2() {
         </div>
       ) : null}
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Shopify — conexión con tu app</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary }}>Shopify</div>
         {loadingEstado ? (
           <span style={{ fontSize: 12, color: ds.textMuted }}>…</span>
         ) : conectado ? (
@@ -227,7 +241,8 @@ export default function ShopifyConectarV2() {
           ) : null}
           <button
             type="button"
-            onClick={() => setVisualDisconnected(true)}
+            disabled={disconnecting}
+            onClick={() => void handleDisconnect()}
             style={{
               marginTop: 14,
               padding: '8px 14px',
@@ -240,15 +255,11 @@ export default function ShopifyConectarV2() {
               cursor: 'pointer',
             }}
           >
-            Desconectar
+            {disconnecting ? 'Desconectando…' : 'Desconectar'}
           </button>
         </div>
       ) : (
         <div>
-          <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600, color: ds.textPrimary }}>
-            Conectar tu tienda Shopify
-          </h3>
-
           {!canManageOrg ? (
             <p style={{ margin: 0, fontSize: 12, color: ds.textMuted, lineHeight: 1.5 }}>
               Solo un administrador u owner de la organización puede conectar Shopify.
@@ -266,6 +277,9 @@ export default function ShopifyConectarV2() {
                   setDomainError('');
                 }}
                 placeholder="mitienda.myshopify.com"
+                name="shopify-tienda"
+                autoComplete="off"
+                spellCheck={false}
                 style={{
                   width: '100%',
                   boxSizing: 'border-box',
@@ -283,13 +297,17 @@ export default function ShopifyConectarV2() {
               ) : null}
 
               <label style={{ display: 'block', fontSize: 12, fontWeight: 500, color: ds.textSecondary, marginBottom: 6 }}>
-                Client ID (de tu app en Shopify Partners)
+                Client ID
               </label>
               <input
                 type="text"
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
                 placeholder="Client ID"
+                name="shopify-client-id"
+                autoComplete="off"
+                spellCheck={false}
+                data-lpignore="true"
                 style={{
                   width: '100%',
                   boxSizing: 'border-box',
@@ -312,6 +330,9 @@ export default function ShopifyConectarV2() {
                 value={apiSecretInput}
                 onChange={(e) => setApiSecretInput(e.target.value)}
                 placeholder="Client Secret"
+                name="shopify-client-secret"
+                autoComplete="new-password"
+                data-lpignore="true"
                 style={{
                   width: '100%',
                   boxSizing: 'border-box',
@@ -326,27 +347,33 @@ export default function ShopifyConectarV2() {
                 }}
               />
 
-              <button
-                type="button"
-                disabled={connectLoading}
-                onClick={() => void handleConnect()}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: ds.brand,
-                  color: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: connectLoading ? 'wait' : 'pointer',
-                }}
-              >
-                {connectLoading ? 'Conectando…' : 'Conectar con Shopify'}
-              </button>
-
-              <p style={{ margin: '12px 0 0', fontSize: 11, color: ds.textHint, lineHeight: 1.45 }}>
-                ¿No tienes una app? Sigue la guía de conexión que te enviamos.
-              </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginTop: 4 }}>
+                <button
+                  type="button"
+                  disabled={connectLoading}
+                  onClick={() => void handleConnect()}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: ds.brand,
+                    color: '#ffffff',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: connectLoading ? 'wait' : 'pointer',
+                  }}
+                >
+                  {connectLoading ? 'Conectando…' : 'Conectar con Shopify'}
+                </button>
+                <a
+                  href="/guia-shopify"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ fontSize: 13, fontWeight: 600, color: ds.brand, textDecoration: 'underline' }}
+                >
+                  Ver instructivo ↗
+                </a>
+              </div>
             </>
           )}
         </div>

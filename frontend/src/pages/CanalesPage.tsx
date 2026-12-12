@@ -51,6 +51,22 @@ export default function CanalesPage() {
   const [shopifyOAuthError, setShopifyOAuthError] = useState('');
 
   const urlShopifyFlag = searchParams.get('shopify');
+  /** null mientras se averigua; false = esta empresa solo puede usar la conexión anterior. */
+  const [appPropia, setAppPropia] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setAppPropia(null);
+    apiFetch(`/api/shopify-v2/estado?_=${Date.now()}`)
+      .then(async (r) => {
+        const j = (await r.json().catch(() => ({}))) as { permitida?: boolean };
+        if (alive) setAppPropia(j.permitida !== false);
+      })
+      .catch(() => alive && setAppPropia(true));
+    return () => {
+      alive = false;
+    };
+  }, [organization?.id]);
 
   const loadShopifyConnection = useCallback(async () => {
     setShopifyLoading(true);
@@ -198,7 +214,7 @@ export default function CanalesPage() {
 
   return (
     <>
-      <PageHeader title="Conexión Shopify" subtitle="OAuth recomendado o token de la API de Admin (shpat_…)." />
+      <PageHeader title="Conexión Shopify" />
 
       {urlShopifyFlag === 'error' && (
         <div
@@ -273,6 +289,9 @@ export default function CanalesPage() {
         </div>
       )}
 
+      {shopifyLoading || appPropia === null ? (
+        <span style={{ fontSize: 13, color: ds.textMuted }}>Cargando…</span>
+      ) : shopifyConnected || !appPropia ? (
       <div>
         <div
           style={{
@@ -306,10 +325,12 @@ export default function CanalesPage() {
             )}
           </div>
           <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>Shopify</div>
-          <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 6, lineHeight: 1.45 }}>
-            Conecta con OAuth (recomendado) o usa la conexión manual con token de la API de Admin (shpat_…). KOVO valida la
-            conexión automáticamente.
-          </div>
+          {!shopifyConnected ? (
+            <div style={{ fontSize: 11, color: ds.textMuted, marginTop: 6, lineHeight: 1.45 }}>
+              Conecta con OAuth (recomendado) o usa la conexión manual con token de la API de Admin (shpat_…). KOVO valida
+              la conexión automáticamente.
+            </div>
+          ) : null}
 
           {!shopifyLoading && shopifyConnected && shopifyConn ? (
             <div style={{ marginTop: 14 }}>
@@ -568,7 +589,9 @@ export default function CanalesPage() {
         </div>
       </div>
 
-      <ShopifyConectarV2 />
+      ) : (
+        <ShopifyConectarV2 />
+      )}
     </>
   );
 }
