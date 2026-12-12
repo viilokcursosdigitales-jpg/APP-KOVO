@@ -1587,7 +1587,7 @@ async function buildSessionPayload(userId, organizationId) {
   if (!membership || !membership.is_active) return null;
   u.role = membership.role;
   const oq = await pool.query(
-    'SELECT id, name, slug, plan, country_code, currency_code, business_model, physical_variant FROM organizations WHERE id = $1',
+    'SELECT id, name, slug, plan, country_code, currency_code, business_model, physical_variant, needs_setup FROM organizations WHERE id = $1',
     [orgId],
   );
   const org = oq.rows[0];
@@ -1615,6 +1615,7 @@ async function buildSessionPayload(userId, organizationId) {
       currency_code: org.currency_code || 'COP',
       business_model: BUSINESS_MODELS.includes(org.business_model) ? org.business_model : 'fisico',
       physical_variant: PHYSICAL_VARIANTS.includes(org.physical_variant) ? org.physical_variant : null,
+      needs_setup: org.needs_setup === true,
     },
     role: u.role,
     role_tier,
@@ -2677,14 +2678,21 @@ app.get('/orders', verifyToken, scopeToOrganization, async (req, res) => {
 
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const organizationName = String(req.body?.organizationName || '').trim();
+    // El registro solo pide datos de la persona; la empresa se configura al entrar.
+    const sentOrgName = String(req.body?.organizationName || '').trim();
+    const needsSetup = !sentOrgName;
+    const organizationName = sentOrgName || 'Mi tienda';
+    const phone = String(req.body?.phone || '').replace(/[\s()-]/g, '');
     const { name, email, password } = req.body;
     const n = String(name || '').trim();
     const em = normalizeEmail(email);
     const pw = String(password || '');
 
-    if (!organizationName || organizationName.length < 2) {
+    if (organizationName.length < 2) {
       return res.status(400).json({ error: 'El nombre de la empresa debe tener al menos 2 caracteres' });
+    }
+    if ((needsSetup || phone) && !/^\+\d{8,15}$/.test(phone)) {
+      return res.status(400).json({ error: 'Teléfono no válido' });
     }
     if (!n || n.length < 2) {
       return res.status(400).json({ error: 'El nombre debe tener al menos 2 caracteres' });
@@ -2712,23 +2720,23 @@ app.post('/api/auth/register', async (req, res) => {
     // la empresa nace sin acceso hasta que Whop confirma la membresía.
     const orgIns = whopBilling.whopConfigured()
       ? await pool.query(
-          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant)
-           VALUES ($1, $2, 'free', NULL, 'expired', $3, $4)
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant, needs_setup)
+           VALUES ($1, $2, 'free', NULL, 'expired', $3, $4, $5)
            RETURNING id`,
-          [organizationName, slug, bm.model, bm.variant],
+          [organizationName, slug, bm.model, bm.variant, needsSetup],
         )
       : await pool.query(
-          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant)
-           VALUES ($1, $2, 'free', now(), 'trial', $3, $4)
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant, needs_setup)
+           VALUES ($1, $2, 'free', now(), 'trial', $3, $4, $5)
            RETURNING id`,
-          [organizationName, slug, bm.model, bm.variant],
+          [organizationName, slug, bm.model, bm.variant, needsSetup],
         );
     const orgId = orgIns.rows[0].id;
 
     const userIns = await pool.query(
-      `INSERT INTO users (name, email, password_hash, organization_id, role, is_active, photo_data_url)
-       VALUES ($1, $2, $3, $4, 'owner', true, $5) RETURNING id`,
-      [n, em, password_hash, orgId, pic.photo],
+      `INSERT INTO users (name, email, password_hash, organization_id, role, is_active, photo_data_url, phone)
+       VALUES ($1, $2, $3, $4, 'owner', true, $5, $6) RETURNING id`,
+      [n, em, password_hash, orgId, pic.photo, phone || null],
     );
     await pool.query(
       `INSERT INTO organization_members (user_id, organization_id, role, is_active)
@@ -4075,6 +4083,28 @@ app.get('/api/organization', verifyToken, scopeToOrganization, async (req, res) 
 });
 
 /** Marca de la empresa para el menú lateral: nombre + logo (propio o, si no hay, el de Motico). */
+/** Primer paso tras registrarse: nombre de la empresa y qué vende. Solo se puede una vez. */
+app.put('/api/organization/setup', verifyToken, scopeToOrganization, requireRole('owner'), async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    if (name.length < 2 || name.length > 80) {
+      return res.status(400).json({ error: 'El nombre de la empresa debe tener entre 2 y 80 caracteres' });
+    }
+    const bm = parseBusinessModel(req.body);
+    if (bm.error) return res.status(400).json({ error: bm.error });
+    const r = await pool.query(
+      `UPDATE organizations SET name = $2, business_model = $3, physical_variant = $4, needs_setup = false
+       WHERE id = $1 AND needs_setup = true`,
+      [req.organizationId, name, bm.model, bm.variant],
+    );
+    if (r.rowCount === 0) return res.status(409).json({ error: 'Esta empresa ya está configurada' });
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[organization setup]', e);
+    return res.status(500).json({ error: 'No se pudo guardar tu empresa' });
+  }
+});
+
 app.get('/api/organization/branding', verifyToken, async (req, res) => {
   try {
     const orgId = req.user && req.user.organizationId;

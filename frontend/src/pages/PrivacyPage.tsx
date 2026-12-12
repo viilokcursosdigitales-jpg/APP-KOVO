@@ -37,8 +37,8 @@ export default function PrivacyPage() {
         <section style={{ marginBottom: 18 }}>
           <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Qué datos recopila KOVO</h2>
           <p style={{ margin: 0 }}>
-            KOVO recopila los datos necesarios para operar la plataforma: nombre y correo del usuario,
-            datos de la tienda Shopify conectada, y datos operativos de comercio como pedidos, productos e
+            KOVO recopila los datos necesarios para operar la plataforma: nombre, correo, teléfono y, si la subes,
+            foto del usuario, datos de la tienda Shopify conectada, y datos operativos de comercio como pedidos, productos e
             inventario.
           </p>
         </section>
@@ -84,7 +84,7 @@ export default function PrivacyPage() {
         </section>
 
         <footer style={{ borderTop: '1px solid #e2e8f0', paddingTop: 14, fontSize: 13, color: '#475569' }}>
-          Fecha de última actualización: 29 de abril de 2026
+          Fecha de última actualización: 12 de diciembre de 2026
         </footer>
       </article>
     </main>

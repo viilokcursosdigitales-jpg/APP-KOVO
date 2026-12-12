@@ -524,6 +524,10 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone VARCHAR(64);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone_auto BOOLEAN NOT NULL DEFAULT true;
 -- Foto del usuario (data URL pequeña, la reduce el navegador)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_data_url TEXT;
+-- Teléfono con indicativo (+573001234567)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(24);
+-- Empresa recién registrada: falta poner su nombre y qué vende
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS needs_setup BOOLEAN NOT NULL DEFAULT false;
 
 -- Dropi (MCP oficial, OAuth por empresa, solo lectura): pedidos para el Reporte Dropi sin subir el Excel
 CREATE TABLE IF NOT EXISTS dropi_oauth_clients (

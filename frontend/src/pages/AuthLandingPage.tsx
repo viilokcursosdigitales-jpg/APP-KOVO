@@ -1,15 +1,12 @@
-import { UserPhotoPicker } from '../components/UserPhotoPicker';
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { IconArrowRight, IconCheck, IconChevronDown, IconQuote, IconShieldCheck } from '@tabler/icons-react';
+import { IconArrowRight, IconCheck, IconChevronDown, IconQuote } from '@tabler/icons-react';
 import { postLoginPath } from '../appModules';
 import { useAuth, type SessionPayload } from '../auth/AuthContext';
 import { apiUrl } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicPricing } from '../components/PublicPricing';
-import { BusinessModelPicker } from '../components/BusinessModelPicker';
-import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } from '../components/SignupBlocks';
 
 /** Marca Kovo en la web pública (igual que la página de inicio). */
@@ -178,6 +175,32 @@ function FaqItem({ q, a }: { q: string; a: string }) {
   );
 }
 
+/** Indicativos para el teléfono del registro. */
+const DIAL_CODES: [string, string][] = [
+  ['Colombia', '+57'],
+  ['México', '+52'],
+  ['Estados Unidos', '+1'],
+  ['España', '+34'],
+  ['Perú', '+51'],
+  ['Ecuador', '+593'],
+  ['Chile', '+56'],
+  ['Argentina', '+54'],
+  ['Guatemala', '+502'],
+  ['República Dominicana', '+1'],
+  ['Venezuela', '+58'],
+  ['Bolivia', '+591'],
+  ['Paraguay', '+595'],
+  ['Uruguay', '+598'],
+  ['Costa Rica', '+506'],
+  ['Panamá', '+507'],
+  ['El Salvador', '+503'],
+  ['Honduras', '+504'],
+  ['Nicaragua', '+505'],
+  ['Puerto Rico', '+1'],
+  ['Brasil', '+55'],
+  ['Canadá', '+1'],
+];
+
 type TabMode = 'register' | 'login';
 
 export default function AuthLandingPage() {
@@ -201,11 +224,11 @@ export default function AuthLandingPage() {
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
 
-  const [organizationName, setOrganizationName] = useState('');
-  const [businessChoice, setBusinessChoice] = useState<BusinessModelChoice | null>(null);
   const [name, setName] = useState('');
-  const [regPhoto, setRegPhoto] = useState<string | null>(null);
   const [regEmail, setRegEmail] = useState('');
+  // Se guarda el país (no el indicativo): varios comparten +1.
+  const [dialCountry, setDialCountry] = useState('Colombia');
+  const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regError, setRegError] = useState('');
   const [regSuccess, setRegSuccess] = useState(false);
@@ -315,20 +338,13 @@ export default function AuthLandingPage() {
       setRegError('La contraseña debe tener al menos 8 caracteres');
       return;
     }
-    if (!organizationName.trim() || organizationName.trim().length < 2) {
-      setRegError('Indica el nombre de tu tienda');
-      return;
-    }
     if (!name.trim() || name.trim().length < 2) {
       setRegError('Indica tu nombre completo');
       return;
     }
-    if (!isBusinessModelChoiceComplete(businessChoice)) {
-      setRegError(
-        businessChoice?.model === 'fisico'
-          ? 'Elige si trabajas con dropshipping o con producto propio'
-          : 'Elige el modelo de negocio de tu empresa',
-      );
+    const phoneDigits = regPhone.replace(/\D/g, '');
+    if (phoneDigits.length < 7 || phoneDigits.length > 12) {
+      setRegError('Escribe un número de teléfono válido');
       return;
     }
     setRegLoading(true);
@@ -337,13 +353,10 @@ export default function AuthLandingPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          organizationName: organizationName.trim(),
           name: name.trim(),
-          photo_data_url: regPhoto,
           email: regEmail.trim(),
+          phone: `${DIAL_CODES.find(([c]) => c === dialCountry)?.[1] ?? '+57'}${phoneDigits}`,
           password: regPassword,
-          business_model: businessChoice?.model,
-          physical_variant: businessChoice?.variant ?? null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -367,19 +380,6 @@ export default function AuthLandingPage() {
   }
 
   const isRegister = mode === 'register';
-
-  const tabStyle = (active: boolean): CSSProperties => ({
-    flex: 1,
-    textAlign: 'center',
-    padding: '11px 14px',
-    borderRadius: 10,
-    fontWeight: 700,
-    fontSize: 14,
-    textDecoration: 'none',
-    color: active ? K.ink : K.muted,
-    background: active ? '#fff' : 'transparent',
-    boxShadow: active ? '0 1px 4px rgba(17,24,39,0.08)' : 'none',
-  });
 
   return (
     <div style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", color: K.ink, background: '#fff' }}>
@@ -461,102 +461,62 @@ export default function AuthLandingPage() {
                 border: '1px solid #eef0f3',
               }}
             >
-              <div style={{ display: 'flex', marginBottom: 20, borderRadius: 12, padding: 4, background: '#f1f4f9' }}>
-                <Link to="/register" style={tabStyle(isRegister)}>
-                  Crear cuenta
-                </Link>
-                <Link to="/login" style={tabStyle(!isRegister)}>
-                  Iniciar sesión
-                </Link>
-              </div>
-
               {isRegister ? (
                 <>
-                  <h2 style={{ margin: '0 0 4px', fontSize: 24, fontWeight: 800 }}>Prueba Kovo 3 días gratis</h2>
-                  <p style={{ margin: '0 0 6px', fontSize: 14, color: K.muted, lineHeight: 1.5 }}>
-                    <b style={{ color: K.green }}>Hoy no pagas nada.</b> Después, 20 USD/mes por empresa (o desde 15 USD/mes pagando por adelantado).
+                  <h2 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 800, textAlign: 'center' }}>Crea tu cuenta de Kovo</h2>
+                  <p style={{ margin: '0 0 16px', fontSize: 14, color: K.muted, lineHeight: 1.5, textAlign: 'center' }}>
+                    3 días gratis. Después, 20 USD/mes por empresa.
                   </p>
 
                   {regSuccess && <div style={alertBox(K.greenBg, '#0f6e3a')}>¡Cuenta creada! Te llevamos a iniciar sesión…</div>}
                   {regError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{regError}</div>}
 
                   <form onSubmit={handleRegister}>
-                    <div style={{ ...labelSt, display: 'block' }}>
-                      <div style={{ marginBottom: 8 }}>Tu foto (opcional)</div>
-                      <UserPhotoPicker photo={regPhoto} name={name} disabled={regLoading || regSuccess} onChange={setRegPhoto} />
-                    </div>
                     <label style={labelSt}>
-                      Tu nombre
-                      <input
-                        className="ra-input"
-                        type="text"
-                        autoComplete="name"
-                        required
-                        minLength={2}
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Ej. Laura Gómez"
-                        style={inputBase}
-                      />
+                      Nombre
+                      <input className="ra-input" type="text" autoComplete="name" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} style={inputBase} />
                     </label>
                     <label style={labelSt}>
                       Correo electrónico
-                      <input
-                        className="ra-input"
-                        type="email"
-                        autoComplete="email"
-                        required
-                        value={regEmail}
-                        onChange={(e) => setRegEmail(e.target.value)}
-                        placeholder="tu@correo.com"
-                        style={inputBase}
-                      />
+                      <input className="ra-input" type="email" autoComplete="email" required value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={inputBase} />
                     </label>
                     <label style={labelSt}>
-                      Nombre de tu tienda
-                      <input
-                        className="ra-input"
-                        type="text"
-                        autoComplete="organization"
-                        required
-                        minLength={2}
-                        value={organizationName}
-                        onChange={(e) => setOrganizationName(e.target.value)}
-                        placeholder="Ej. Mi tienda online"
-                        style={inputBase}
-                      />
+                      Teléfono
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <select
+                          className="ra-input"
+                          aria-label="País del teléfono"
+                          value={dialCountry}
+                          onChange={(e) => setDialCountry(e.target.value)}
+                          style={{ ...inputBase, width: 170, flexShrink: 0 }}
+                        >
+                          {DIAL_CODES.map(([country, dial]) => (
+                            <option key={country} value={country}>
+                              {country} {dial}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          className="ra-input"
+                          type="tel"
+                          autoComplete="tel-national"
+                          inputMode="numeric"
+                          required
+                          value={regPhone}
+                          onChange={(e) => setRegPhone(e.target.value.replace(/[^\d\s]/g, ''))}
+                          style={{ ...inputBase, flex: 1, minWidth: 0 }}
+                        />
+                      </div>
                     </label>
-                    <div style={{ ...labelSt, display: 'block' }}>
-                      <div style={{ marginBottom: 8 }}>¿Qué vende tu empresa?</div>
-                      <BusinessModelPicker
-                        value={businessChoice}
-                        onChange={(c) => {
-                          setBusinessChoice(c);
-                          setRegError('');
-                        }}
-                        disabled={regLoading || regSuccess}
-                        minColumnWidth={160}
-                      />
-                    </div>
                     <label style={labelSt}>
                       Contraseña
-                      <input
-                        className="ra-input"
-                        type="password"
-                        autoComplete="new-password"
-                        required
-                        minLength={8}
-                        value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="Mínimo 8 caracteres"
-                        style={inputBase}
-                      />
+                      <input className="ra-input" type="password" autoComplete="new-password" required minLength={8} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder="Mínimo 8 caracteres" style={inputBase} />
                     </label>
                     <button
                       type="submit"
                       className="ra-cta"
                       disabled={regLoading || regSuccess}
-                      style={{ ...primaryCta, opacity: regLoading || regSuccess ? 0.88 : 1, cursor: regLoading || regSuccess ? 'wait' : 'pointer' }}
+                      style={{ ...primaryCta, marginTop: 16, opacity: regLoading || regSuccess ? 0.88 : 1, cursor: regLoading || regSuccess ? 'wait' : 'pointer' }}
                     >
                       {regLoading ? (
                         <>
@@ -564,20 +524,23 @@ export default function AuthLandingPage() {
                           Creando cuenta…
                         </>
                       ) : (
-                        <>
-                          Empezar mis 3 días gratis <IconArrowRight size={18} stroke={2.6} />
-                        </>
+                        'Regístrate'
                       )}
                     </button>
                   </form>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', justifyContent: 'center', marginTop: 12, fontSize: 13, color: K.muted }}>
-                    {['Sin permanencia', 'Cancelas con un clic', 'Soporte en español'].map((t) => (
-                      <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <IconCheck size={14} stroke={3} color={K.green} />
-                        {t}
-                      </span>
-                    ))}
-                  </div>
+                  <p style={{ margin: '14px 0 0', fontSize: 12, lineHeight: 1.55, color: K.muted, textAlign: 'center' }}>
+                    Al registrarte, aceptas nuestra{' '}
+                    <Link to="/privacy" target="_blank" style={{ color: K.muted, textDecoration: 'underline' }}>
+                      política de privacidad
+                    </Link>
+                    .
+                  </p>
+                  <p style={{ margin: '18px 0 0', fontSize: 14, textAlign: 'center' }}>
+                    ¿Ya tienes una cuenta?{' '}
+                    <Link to="/login" style={{ color: K.blue, fontWeight: 700, textDecoration: 'none' }}>
+                      Iniciar sesión
+                    </Link>
+                  </p>
                 </>
               ) : (
                 <>
@@ -743,38 +706,8 @@ export default function AuthLandingPage() {
                 </>
               )}
 
-              <p style={{ margin: '18px 0 0', fontSize: 12, lineHeight: 1.55, color: K.muted, textAlign: 'center' }}>
-                Al continuar aceptas nuestros{' '}
-                <Link to="/privacy" style={{ color: K.blue, fontWeight: 600 }}>
-                  términos de uso
-                </Link>{' '}
-                y la{' '}
-                <Link to="/privacy" style={{ color: K.blue, fontWeight: 600 }}>
-                  política de privacidad
-                </Link>
-                .
-              </p>
             </div>
 
-            {isRegister ? (
-              <div
-                style={{
-                  marginTop: 16,
-                  display: 'flex',
-                  gap: 12,
-                  alignItems: 'flex-start',
-                  padding: '14px 16px',
-                  borderRadius: 16,
-                  background: 'rgba(255,255,255,0.75)',
-                  border: '1px solid #e3f1e8',
-                }}
-              >
-                <IconShieldCheck size={26} color={K.green} style={{ flexShrink: 0 }} />
-                <div style={{ fontSize: 14, lineHeight: 1.5, color: K.ink }}>
-                  <b>Garantía total:</b> si Kovo no te ahorra tiempo en la primera semana, te ayudamos a configurarlo sin costo adicional.
-                </div>
-              </div>
-            ) : null}
           </div>
 
           {/* Animación + logos */}

@@ -53,6 +53,8 @@ export type Organization = {
   business_model?: string | null;
   /** Solo en productos físicos: dropshipping o propio. */
   physical_variant?: string | null;
+  /** Recién registrada: falta poner su nombre y qué vende. */
+  needs_setup?: boolean;
 };
 
 export type PlanLimits = {

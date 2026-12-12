@@ -5,6 +5,7 @@ import { apiFetch, getStoredToken } from '../auth/api';
 import SystemBell from '../components/SystemBell';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
 import { OrgAvatar } from '../components/OrgLogo';
+import { BusinessSetup } from '../components/BusinessSetup';
 import { AccountHeader, MyOrganizationsSection } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
@@ -598,6 +599,9 @@ export function AppShell() {
   // Avisos de capacidad y fallos: solo el dueño de la herramienta, dentro de su empresa Kovo.
   const showSystemBell = isBypassUser && Number(organization?.id) === KOVO_ORG_ID;
 
+  // Empresa recién registrada: primero se configura (no en el Panel ni en la cuenta).
+  const needsSetup = Boolean(organization?.needs_setup) && !['/panel', '/profile'].includes(location.pathname);
+
   const isExpired =
     !isBypassUser && subscription != null && (!subscription.canAccess || subscription.status === 'expired');
 
@@ -623,8 +627,10 @@ export function AppShell() {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: '100%' }}>
             {showSystemBell ? <SystemBell /> : null}
-            <SubscriptionBanner subscription={subscription} userEmail={user?.email} />
-            {isExpired && location.pathname !== '/panel' ? (
+            {needsSetup ? null : <SubscriptionBanner subscription={subscription} userEmail={user?.email} />}
+            {needsSetup ? (
+              <BusinessSetup />
+            ) : isExpired && location.pathname !== '/panel' ? (
               <div
                 style={{
                   flex: 1,
