@@ -8,6 +8,8 @@ import { OrgAvatar } from '../components/OrgLogo';
 import { BusinessSetup, NEW_COMPANY_KEY } from '../components/BusinessSetup';
 import { CompanyCreated } from '../components/CompanyCreated';
 import { ActivateCompany } from '../components/ActivateCompany';
+import { CHOOSE_COMPANY_KEY, CompanyChooser } from '../components/CompanyChooser';
+import { FullScreen } from '../components/FullScreen';
 import { AccountHeader, MyOrganizationsSection } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
@@ -534,6 +536,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
 export function AppShell() {
   const [mobile, setMobile] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionStatusPayload | null>(null);
+  const [choosing, setChoosing] = useState(() => sessionStorage.getItem(CHOOSE_COMPANY_KEY) === '1');
   const location = useLocation();
   const { user, organization, canManageOrg } = useAuth();
   const [subscriptionTick, setSubscriptionTick] = useState(0);
@@ -607,15 +610,13 @@ export function AppShell() {
   const needsSetup = Boolean(organization?.needs_setup) && !['/panel', '/profile'].includes(location.pathname);
 
   const inCompany = !['/panel', '/profile'].includes(location.pathname);
-  // Paso 3: primera empresa que nunca activó la prueba. No se sigue sin el método de pago.
+  // Paso 2: empresa que nunca se ha pagado. No se sigue sin el método de pago.
   const needsActivation =
-    !needsSetup &&
     inCompany &&
     canManageOrg &&
     !isBypassUser &&
     subscription != null &&
     !subscription.canAccess &&
-    subscription.trialAvailable !== false &&
     !subscription.trialEndsAt &&
     !subscription.subscriptionExpiresAt;
   // Paso 4: al confirmar Whop, felicitación y conexiones.
@@ -629,6 +630,13 @@ export function AppShell() {
 
   const isExpired =
     !isBypassUser && subscription != null && (!subscription.canAccess || subscription.status === 'expired');
+
+  // Tras iniciar sesión, primero el panel de empresas.
+  if (choosing) return <CompanyChooser onClose={() => setChoosing(false)} />;
+  if (needsActivation) return <ActivateCompany onRefresh={() => setSubscriptionTick((n) => n + 1)} />;
+  // Paso 3, ya pagado. Mientras llega el estado del plan, pantalla en negro para no parpadear.
+  if (needsSetup && subscription == null) return <FullScreen />;
+  if (needsSetup && subscription?.canAccess) return <BusinessSetup paid={!isBypassUser} />;
 
   return (
     <div className="kovo-app" style={{ display: 'flex', minHeight: '100vh', width: '100%' }}>
@@ -652,12 +660,8 @@ export function AppShell() {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: '100%' }}>
             {showSystemBell ? <SystemBell /> : null}
-            {needsSetup || needsActivation || showCreated ? null : <SubscriptionBanner subscription={subscription} userEmail={user?.email} />}
-            {needsSetup ? (
-              <BusinessSetup />
-            ) : needsActivation ? (
-              <ActivateCompany onRefresh={() => setSubscriptionTick((n) => n + 1)} />
-            ) : showCreated ? (
+            {showCreated ? null : <SubscriptionBanner subscription={subscription} userEmail={user?.email} />}
+            {showCreated ? (
               <CompanyCreated
                 onDone={() => {
                   localStorage.removeItem(NEW_COMPANY_KEY);

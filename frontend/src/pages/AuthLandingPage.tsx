@@ -7,6 +7,7 @@ import { apiUrl } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { PublicHeader } from '../components/PublicHeader';
 import { BusinessModelPicker } from '../components/BusinessModelPicker';
+import { CHOOSE_COMPANY_KEY } from '../components/CompanyChooser';
 import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 import { PublicPricing } from '../components/PublicPricing';
 import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } from '../components/SignupBlocks';
@@ -287,6 +288,7 @@ export default function AuthLandingPage() {
 
   // Misma forma que la respuesta JSON del servidor (sesión + token).
   function finishLogin(data: Awaited<ReturnType<Response['json']>>) {
+    sessionStorage.setItem(CHOOSE_COMPANY_KEY, '1');
     const r = data.role as string;
     const rt = data.role_tier as string | undefined;
     const role_tier: SessionPayload['role_tier'] =

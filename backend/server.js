@@ -3266,7 +3266,7 @@ const MAX_ORGANIZATIONS_PER_USER = 25;
 app.get('/api/organizations', verifyToken, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT o.id, o.name, o.logo_data_url, o.country_code, o.currency_code, m.role
+      `SELECT o.id, o.name, o.logo_data_url, o.country_code, o.currency_code, o.needs_setup, m.role
        FROM organization_members m
        JOIN organizations o ON o.id = m.organization_id
        WHERE m.user_id = $1 AND m.is_active = true AND o.deleted_at IS NULL
@@ -3283,6 +3283,7 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
         country_code: r.country_code || null,
         currency_code: r.currency_code || 'COP',
         role: r.role,
+        needs_setup: r.needs_setup === true,
         can_access: !!access.canAccess,
         status: access.status || null,
       });
@@ -3425,6 +3426,10 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
             [name, slug, logo, place.country, place.currency, bm.model, bm.variant],
           );
       orgId = orgIns.rows[0].id;
+      // Desde el panel de empresas: primero se paga y después se escriben nombre y modelo.
+      if (req.body?.pending === true && !replaceId) {
+        await client.query('UPDATE organizations SET needs_setup = true WHERE id = $1', [orgId]);
+      }
       // La moneda de la empresa también es la de sus plantillas y pedidos manuales.
       await client.query(
         `INSERT INTO motico_org_settings (organization_id, default_currency, updated_at)

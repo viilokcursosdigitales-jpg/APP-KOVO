@@ -4,36 +4,50 @@ import { apiFetch, clearApiGetCache } from '../auth/api';
 import { isBusinessModelChoiceComplete, normalizeBusinessModel, normalizePhysicalVariant, type BusinessModelChoice } from '../businessModels';
 import { ds } from '../design-system/ds';
 import { inputStyle, labelStyle, primaryButton } from '../pages/authStyles';
+import { resizeLogoFile } from '../utils/orgBranding';
 import { BusinessModelPicker } from './BusinessModelPicker';
+import { FullScreen, fullCard } from './FullScreen';
 
 /** Id de la empresa que se está creando: al volver del pago se muestra la felicitación. */
 export const NEW_COMPANY_KEY = 'kovo_empresa_nueva';
 
 /**
- * Paso 2 del registro, una sola vez: qué vende la empresa y su nombre.
- * El pago es el paso siguiente (ActivateCompany).
+ * Paso 3 del registro, después de pagar: logo (opcional), nombre y modelo de negocio.
  */
-export function BusinessSetup() {
+export function BusinessSetup({ paid }: { paid: boolean }) {
   const { organization, refreshUser } = useAuth();
-  // Quien eligió el tipo de negocio al registrarse solo escribe el nombre.
-  const chosen = Boolean(organization?.model_chosen);
+  // Lo elegido en el registro sale marcado y se puede cambiar.
   const [choice, setChoice] = useState<BusinessModelChoice | null>(() =>
-    chosen
+    organization?.model_chosen
       ? {
-          model: normalizeBusinessModel(organization?.business_model),
-          variant: organization?.business_model === 'fisico' ? normalizePhysicalVariant(organization?.physical_variant) : null,
+          model: normalizeBusinessModel(organization.business_model),
+          variant: organization.business_model === 'fisico' ? normalizePhysicalVariant(organization.physical_variant) : null,
         }
       : null,
   );
-  const [step, setStep] = useState<'model' | 'data'>(chosen ? 'data' : 'model');
   const [name, setName] = useState('');
+  const [logo, setLogo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  async function pickLogo(file: File | undefined) {
+    if (!file) return;
+    try {
+      setLogo(await resizeLogoFile(file));
+      setError('');
+    } catch {
+      setError('No se pudo leer la imagen. Prueba con un PNG o JPG.');
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (name.trim().length < 2) {
       setError('Escribe el nombre de la empresa.');
+      return;
+    }
+    if (!isBusinessModelChoiceComplete(choice)) {
+      setError(choice?.model === 'fisico' ? 'Elige dropshipping o producto propio.' : 'Elige el modelo de negocio.');
       return;
     }
     setBusy(true);
@@ -45,6 +59,7 @@ export function BusinessSetup() {
           name: name.trim(),
           business_model: choice?.model,
           physical_variant: choice?.variant ?? null,
+          logo_data_url: logo,
         }),
       });
       // 409: ya se guardó en un intento anterior; solo falta el pago.
@@ -61,52 +76,40 @@ export function BusinessSetup() {
     }
   }
 
-  const card = { background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: '20px 22px' } as const;
-  const title = { margin: '0 0 14px', fontSize: 20, color: ds.textPrimary } as const;
-  const linkButton = { border: 'none', background: 'none', padding: 0, color: ds.brand, cursor: 'pointer', font: 'inherit', fontSize: 13 } as const;
-  const alert = error ? (
-    <p role="alert" style={{ margin: '12px 0 0', fontSize: 13, color: ds.dangerText }}>
-      {error}
-    </p>
-  ) : null;
-
-  if (step === 'model') {
-    return (
-      <div style={{ maxWidth: 640, width: '100%', margin: '0 auto' }}>
-        <div style={card}>
-          <h1 style={title}>¿Qué vende tu empresa?</h1>
-          <BusinessModelPicker
-            value={choice}
-            onChange={(c) => {
-              setChoice(c);
-              setError('');
-              if (isBusinessModelChoiceComplete(c)) setStep('data');
-            }}
-            minColumnWidth={180}
-          />
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div style={{ maxWidth: 440, width: '100%', margin: '0 auto' }}>
-      <form onSubmit={submit} style={card}>
-        {chosen ? null : (
-          <button type="button" style={{ ...linkButton, marginBottom: 14 }} disabled={busy} onClick={() => setStep('model')}>
-            ← Volver
-          </button>
-        )}
+    <FullScreen title={paid ? 'Pago confirmado' : 'Crea tu empresa'} subtitle={paid ? 'Ahora crea tu empresa' : undefined}>
+      <form onSubmit={submit} style={fullCard}>
+        <label
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 56, marginBottom: 14, border: `1px dashed ${ds.borderCard}`, borderRadius: 12, fontSize: 14, color: ds.textMuted, cursor: 'pointer' }}
+        >
+          {logo ? <img src={logo} alt="" style={{ width: 40, height: 40, objectFit: 'contain' }} /> : null}
+          {logo ? 'Cambiar logo' : '+ Subir logo (opcional)'}
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void pickLogo(e.target.files?.[0])} />
+        </label>
         <label style={labelStyle}>
           Nombre de la empresa
           <input type="text" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} style={{ ...inputStyle, marginTop: 8 }} />
         </label>
-
-        {alert}
-        <button type="submit" disabled={busy} style={{ ...primaryButton, marginTop: 14, cursor: busy ? 'wait' : 'pointer' }}>
-          {busy ? 'Guardando…' : 'Continuar'}
+        <div style={{ margin: '14px 0 8px', fontSize: 13, fontWeight: 600 }}>Modelo de negocio</div>
+        <BusinessModelPicker
+          value={choice}
+          onChange={(c) => {
+            setChoice(c);
+            setError('');
+          }}
+          disabled={busy}
+          minColumnWidth={180}
+          compact
+        />
+        {error ? (
+          <p role="alert" style={{ margin: '12px 0 0', fontSize: 13, color: ds.dangerText }}>
+            {error}
+          </p>
+        ) : null}
+        <button type="submit" disabled={busy} style={{ ...primaryButton, width: '100%', marginTop: 16, borderRadius: 999, cursor: busy ? 'wait' : 'pointer' }}>
+          {busy ? 'Guardando…' : 'Crear empresa'}
         </button>
       </form>
-    </div>
+    </FullScreen>
   );
 }

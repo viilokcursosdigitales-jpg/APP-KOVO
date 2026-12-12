@@ -4,18 +4,19 @@ import { ds } from '../design-system/ds';
 import { primaryButton } from '../pages/authStyles';
 import { startCheckout } from '../utils/billing';
 import { NEW_COMPANY_KEY } from './BusinessSetup';
-
-const PANEL_TEXT = '#b8c3e0';
+import { CHOOSE_COMPANY_KEY } from './CompanyChooser';
+import { FullScreen, fullCard, fullLink } from './FullScreen';
 
 /**
- * Paso 3: pago obligatorio para activar la empresa. La tarjeta se escribe en el pago de Whop.
+ * Paso 2: pago obligatorio, a pantalla completa. La tarjeta se escribe en el pago de Whop.
  * Mientras está abierta revisa si Whop ya confirmó (por si el cliente volvió sin recargar).
  */
 export function ActivateCompany({ onRefresh }: { onRefresh: () => void }) {
-  const { organization } = useAuth();
+  const { organization, logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [tries, setTries] = useState(0);
+  const [returned] = useState(() => new URLSearchParams(window.location.search).get('pago') === 'whop');
 
   useEffect(() => {
     if (organization) localStorage.setItem(NEW_COMPANY_KEY, String(organization.id));
@@ -41,50 +42,66 @@ export function ActivateCompany({ onRefresh }: { onRefresh: () => void }) {
     }
   }
 
-  const row = (label: string, value: string, last = false) => (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '12px 0', borderBottom: last ? 'none' : '1px solid #2c3a66', fontSize: 14 }}>
-      <span style={{ color: PANEL_TEXT }}>{label}</span>
-      <span style={{ textAlign: 'right' }}>{value}</span>
-    </div>
-  );
+  const row = { display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', fontSize: 14 } as const;
 
   return (
-    <div style={{ maxWidth: 720, width: '100%', margin: '0 auto' }}>
-      <h1 style={{ margin: '0 0 14px', fontSize: 20, textAlign: 'center', color: ds.textPrimary }}>
-        Tu empresa «{organization?.name}» está lista
-      </h1>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8, background: '#0b1430', borderRadius: 18, padding: 8 }}>
-        <div style={{ padding: '18px 16px', color: '#ffffff' }}>
-          <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.3, marginBottom: 18 }}>Activa tu empresa por 20 USD al mes</div>
-          {row('Hoy', '20 USD')}
-          {row('Cada mes', '20 USD')}
-          {row('Siempre', 'Cancela cuando quieras', true)}
-        </div>
-        <div style={{ background: '#ffffff', color: '#1f2329', borderRadius: 12, padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 12 }}>
-          <div style={{ fontSize: 14, textAlign: 'center' }}>Agrega tu tarjeta en el pago seguro de Whop.</div>
-          <button type="button" disabled={busy} onClick={() => void pay()} style={{ ...primaryButton, borderRadius: 999, cursor: busy ? 'wait' : 'pointer' }}>
-            {busy ? 'Abriendo el pago…' : 'Activar mi empresa'}
-          </button>
-          {error ? (
-            <div role="alert" style={{ fontSize: 13, color: '#b42318', textAlign: 'center' }}>
-              {error}
-            </div>
-          ) : null}
-          <div style={{ fontSize: 12, color: '#5b6270', textAlign: 'center', lineHeight: 1.5 }}>
-            ¿Tienes un código de descuento? Escríbelo en la página de pago.
+    <FullScreen title="Activa tu cuenta" subtitle="20 USD al mes. Cancela cuando quieras.">
+      <div style={fullCard}>
+        {returned ? (
+          <div role="status" style={{ fontSize: 13, textAlign: 'center', marginBottom: 10 }}>
+            Estamos confirmando tu pago. Puede tardar un momento.
           </div>
+        ) : null}
+        <div style={{ ...row, borderBottom: `1px solid ${ds.borderCard}` }}>
+          <span>Plan mensual por empresa</span>
+          <span>20 USD</span>
+        </div>
+        <div style={{ ...row, fontWeight: 700, marginBottom: 12 }}>
+          <span>Hoy pagas</span>
+          <span>20 USD</span>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void pay()}
+          style={{ ...primaryButton, width: '100%', background: '#0b0b0c', borderRadius: 999, cursor: busy ? 'wait' : 'pointer' }}
+        >
+          {busy ? 'Abriendo el pago…' : 'Ir al pago seguro'}
+        </button>
+        {error ? (
+          <div role="alert" style={{ marginTop: 10, fontSize: 13, color: ds.dangerText, textAlign: 'center' }}>
+            {error}
+          </div>
+        ) : null}
+        <div style={{ marginTop: 12, fontSize: 13, color: ds.textMuted, textAlign: 'center', lineHeight: 1.5 }}>
+          ¿Tienes un código de descuento? Escríbelo en la página de pago.
+        </div>
+        <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 16, justifyContent: 'center' }}>
           <button
             type="button"
+            style={fullLink}
             onClick={() => {
               setTries(0);
               onRefresh();
             }}
-            style={{ border: 'none', background: 'none', color: '#1d5bd8', cursor: 'pointer', font: 'inherit', fontSize: 13 }}
           >
             Ya pagué, revisar
           </button>
+          <button
+            type="button"
+            style={fullLink}
+            onClick={() => {
+              sessionStorage.setItem(CHOOSE_COMPANY_KEY, '1');
+              window.location.reload();
+            }}
+          >
+            Mis empresas
+          </button>
+          <button type="button" style={fullLink} onClick={logout}>
+            Cerrar sesión
+          </button>
         </div>
       </div>
-    </div>
+    </FullScreen>
   );
 }
