@@ -987,7 +987,7 @@ function hasSubscriptionBypass(email) {
 /** Cuentas que nunca se pueden borrar desde «Registrados sin pagar». */
 function deleteOptions(req) {
   return {
-    protectedEmails: [SUBSCRIPTION_BYPASS_EMAIL, ADMIN_USERS_EMAIL],
+    protectedEmails: [SUBSCRIPTION_BYPASS_EMAIL, ADMIN_USERS_EMAIL, 'carlitos.viilok@gmail.com'],
     selfId: req.user.userId,
   };
 }
