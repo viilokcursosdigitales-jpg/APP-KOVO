@@ -106,7 +106,7 @@ const createPancakeRouter = require('./routes/pancake');
 const createDropiRouter = require('./routes/dropi');
 const createEmbudosRouter = require('./routes/embudos');
 const whopBilling = require('./billing/whop');
-const { deleteBlockReason, deleteUnpaidUser } = require('./adminDeleteUsers');
+const { deleteBlockReason, deleteWarning, deleteUnpaidUser } = require('./adminDeleteUsers');
 const { syncAllOrganizations: syncAllPancakeOrganizations, quickSyncAllOrganizations: quickSyncPancake } = require('./pancake/pancakeSync');
 const { syncAllOrganizations: syncAllDropiOrganizations } = require('./dropi/dropiSync');
 const { getActiveShopifyConnection } = require('./shopifyActiveConnection');
@@ -987,7 +987,7 @@ function hasSubscriptionBypass(email) {
 /** Cuentas que nunca se pueden borrar desde «Registrados sin pagar». */
 function deleteOptions(req) {
   return {
-    protectedEmails: [SUBSCRIPTION_BYPASS_EMAIL, ADMIN_USERS_EMAIL, 'carlitos.viilok@gmail.com'],
+    protectedEmails: [SUBSCRIPTION_BYPASS_EMAIL, ADMIN_USERS_EMAIL],
     selfId: req.user.userId,
   };
 }
@@ -4070,6 +4070,7 @@ app.get('/api/admin/users', verifyToken, async (req, res) => {
     for (const u of users) {
       if (u.never_paid || (u.subscription_status === 'active' && u.plan === 'free')) {
         u.delete_block = await deleteBlockReason(pool, u, deleteOptions(req));
+        u.delete_warning = u.delete_block ? null : await deleteWarning(pool, u.id);
       }
     }
 

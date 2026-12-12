@@ -19,6 +19,8 @@ type RegisteredUser = {
   never_paid?: boolean;
   /** Motivo por el que no se puede borrar; vacío si se puede. */
   delete_block?: string | null;
+  /** Se puede borrar, pero conviene saber algo antes. */
+  delete_warning?: string | null;
 };
 
 const businessLabel = (u: RegisteredUser) => {
@@ -90,7 +92,9 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
   const consented = unpaid.filter((u) => u.marketing_consent_at);
   const deletable = unpaid.filter((u) => u.delete_block === null);
   const chosen = deletable.filter((u) => selected.includes(u.id));
-  const allChosen = deletable.length > 0 && chosen.length === deletable.length;
+  // «Marcar todas» deja fuera las que tienen aviso: esas se marcan una a una.
+  const bulk = deletable.filter((u) => !u.delete_warning);
+  const allChosen = bulk.length > 0 && bulk.every((u) => selected.includes(u.id));
 
   async function deleteChosen() {
     setDeleting(true);
@@ -195,8 +199,8 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
                   type="checkbox"
                   aria-label="Seleccionar todas las que se pueden eliminar"
                   checked={allChosen}
-                  disabled={!deletable.length}
-                  onChange={() => setSelected(allChosen ? [] : deletable.map((u) => u.id))}
+                  disabled={!bulk.length}
+                  onChange={() => setSelected(allChosen ? [] : bulk.map((u) => u.id))}
                 />
               </th>
               <th style={th}>Nombre</th>
@@ -223,6 +227,9 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
                   {u.name || '—'}
                   {u.delete_block ? (
                     <div style={{ fontSize: 11, fontWeight: 400, color: ds.textMuted }}>No se puede eliminar: {u.delete_block}</div>
+                  ) : null}
+                  {u.delete_warning ? (
+                    <div style={{ fontSize: 11, fontWeight: 400, color: ds.dangerText }}>{u.delete_warning}</div>
                   ) : null}
                 </td>
                 <td style={td}>{u.email}</td>
@@ -252,11 +259,16 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
           </div>
           <ul style={{ margin: '12px 0', paddingLeft: 18, fontSize: 14, fontWeight: 600, color: ds.textPrimary }}>
             {chosen.map((u) => (
-              <li key={u.id}>{u.email}</li>
+              <li key={u.id}>
+                {u.email}
+                {u.delete_warning ? (
+                  <div style={{ fontSize: 12, fontWeight: 400, color: ds.dangerText }}>{u.delete_warning}</div>
+                ) : null}
+              </li>
             ))}
           </ul>
           <p style={{ fontSize: 13, color: ds.textSecondary, margin: '0 0 18px' }}>
-            Se borran con sus empresas y todos sus datos. No se puede deshacer. Los correos quedan libres para registrarse otra vez.
+            Se borran con las empresas que sean solo suyas y todos sus datos. No se puede deshacer. Los correos quedan libres para registrarse otra vez.
           </p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" disabled={deleting} onClick={() => setConfirming(false)} style={{ ...inputSt, width: 'auto', cursor: 'pointer' }}>

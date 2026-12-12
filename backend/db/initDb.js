@@ -564,6 +564,8 @@ async function initDb(pool) {
      FROM users u
      WHERE u.organization_id = o.id
        AND lower(trim(u.email)) = $1
+       -- Solo la cuenta original: si se borra, registrar otra vez el correo no da acceso gratis.
+       AND u.created_at < '2026-12-01'
        AND (
          o.subscription_expires_at IS NULL
          OR o.subscription_expires_at <= now()
