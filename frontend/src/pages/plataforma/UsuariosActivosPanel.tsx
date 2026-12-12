@@ -17,6 +17,8 @@ type RegisteredUser = {
   physical_variant?: string | null;
   marketing_consent_at?: string | null;
   never_paid?: boolean;
+  /** Motivo por el que no se puede borrar; vacío si se puede. */
+  delete_block?: string | null;
 };
 
 const businessLabel = (u: RegisteredUser) => {
@@ -53,9 +55,15 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
+  const [selected, setSelected] = useState<number[]>([]);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [result, setResult] = useState<{ tone: 'info' | 'bad'; text: string } | null>(null);
+  const [reload, setReload] = useState(0);
+
   useEffect(() => {
     let alive = true;
-    apiFetch('/api/admin/users')
+    apiFetch(`/api/admin/users?_=${Date.now()}`)
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j?.error || 'No se pudieron leer los usuarios.');
@@ -65,7 +73,7 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reload]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -80,6 +88,31 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
     (u) => u.never_paid || (u.subscription_status === 'active' && u.plan === 'free'),
   );
   const consented = unpaid.filter((u) => u.marketing_consent_at);
+  const deletable = unpaid.filter((u) => u.delete_block === null);
+  const chosen = deletable.filter((u) => selected.includes(u.id));
+  const allChosen = deletable.length > 0 && chosen.length === deletable.length;
+
+  async function deleteChosen() {
+    setDeleting(true);
+    setResult(null);
+    try {
+      const r = await apiFetch('/api/admin/users/delete', { method: 'POST', body: JSON.stringify({ ids: chosen.map((u) => u.id) }) });
+      const j = (await r.json().catch(() => ({}))) as { deleted?: number; skipped?: { email: string | null; reason: string }[]; error?: string };
+      if (!r.ok) throw new Error(j.error || 'No se pudieron borrar las cuentas.');
+      const skipped = (j.skipped || []).map((x) => `${x.email || 'Una cuenta'}: ${x.reason}`);
+      setResult({
+        tone: skipped.length ? 'bad' : 'info',
+        text: [`Cuentas eliminadas: ${j.deleted || 0}.`, ...skipped].join(' '),
+      });
+      setSelected([]);
+    } catch (e) {
+      setResult({ tone: 'bad', text: e instanceof Error ? e.message : 'No se pudieron borrar las cuentas.' });
+    } finally {
+      setDeleting(false);
+      setConfirming(false);
+      setReload((n) => n + 1);
+    }
+  }
 
   return (
     <>
@@ -134,19 +167,38 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Registrados sin pagar</span>
         <span style={{ fontSize: 13, color: ds.textMuted }}>{unpaid.length}</span>
+        {chosen.length ? (
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            style={{ ...inputSt, width: 'auto', marginLeft: 'auto', cursor: 'pointer', background: '#b91c1c', borderColor: '#b91c1c', color: '#fff', fontWeight: 600 }}
+          >
+            Eliminar seleccionadas ({chosen.length})
+          </button>
+        ) : null}
         <button
           type="button"
-          style={{ ...inputSt, width: 'auto', marginLeft: 'auto', cursor: consented.length ? 'pointer' : 'default', opacity: consented.length ? 1 : 0.5 }}
+          style={{ ...inputSt, width: 'auto', marginLeft: chosen.length ? 0 : 'auto', cursor: consented.length ? 'pointer' : 'default', opacity: consented.length ? 1 : 0.5 }}
           disabled={!consented.length}
           onClick={() => downloadConsented(consented)}
         >
           Descargar los que aceptan correos ({consented.length})
         </button>
       </div>
+      {result ? <Notice tone={result.tone}>{result.text}</Notice> : null}
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr>
+              <th style={{ ...th, width: 34 }}>
+                <input
+                  type="checkbox"
+                  aria-label="Seleccionar todas las que se pueden eliminar"
+                  checked={allChosen}
+                  disabled={!deletable.length}
+                  onChange={() => setSelected(allChosen ? [] : deletable.map((u) => u.id))}
+                />
+              </th>
               <th style={th}>Nombre</th>
               <th style={th}>Email</th>
               <th style={th}>Negocio</th>
@@ -157,7 +209,22 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
           <tbody>
             {unpaid.map((u) => (
               <tr key={u.id}>
-                <td style={{ ...td, fontWeight: 600, color: ds.textPrimary }}>{u.name || '—'}</td>
+                <td style={td}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Seleccionar ${u.email}`}
+                    title={u.delete_block || undefined}
+                    checked={u.delete_block === null && selected.includes(u.id)}
+                    disabled={u.delete_block !== null}
+                    onChange={() => setSelected((ids) => (ids.includes(u.id) ? ids.filter((x) => x !== u.id) : [...ids, u.id]))}
+                  />
+                </td>
+                <td style={{ ...td, fontWeight: 600, color: ds.textPrimary }}>
+                  {u.name || '—'}
+                  {u.delete_block ? (
+                    <div style={{ fontSize: 11, fontWeight: 400, color: ds.textMuted }}>No se puede eliminar: {u.delete_block}</div>
+                  ) : null}
+                </td>
                 <td style={td}>{u.email}</td>
                 <td style={td}>{businessLabel(u)}</td>
                 <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(u.created_at)}</td>
@@ -168,7 +235,7 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
             ))}
             {!unpaid.length ? (
               <tr>
-                <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={5}>
+                <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={6}>
                   {users == null && !error ? 'Cargando…' : 'No hay registros sin pagar.'}
                 </td>
               </tr>
@@ -177,6 +244,36 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
         </table>
       </div>
     </div>
+    {confirming ? (
+      <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div role="dialog" aria-modal="true" aria-label="Confirmar eliminación" style={{ background: ds.bgCard, borderRadius: 16, padding: 24, width: 440, maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div style={{ fontSize: 17, fontWeight: 700, color: ds.textPrimary }}>
+            {chosen.length === 1 ? '¿Eliminar esta cuenta?' : `¿Eliminar ${chosen.length} cuentas?`}
+          </div>
+          <ul style={{ margin: '12px 0', paddingLeft: 18, fontSize: 14, fontWeight: 600, color: ds.textPrimary }}>
+            {chosen.map((u) => (
+              <li key={u.id}>{u.email}</li>
+            ))}
+          </ul>
+          <p style={{ fontSize: 13, color: ds.textSecondary, margin: '0 0 18px' }}>
+            Se borran con sus empresas y todos sus datos. No se puede deshacer. Los correos quedan libres para registrarse otra vez.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <button type="button" disabled={deleting} onClick={() => setConfirming(false)} style={{ ...inputSt, width: 'auto', cursor: 'pointer' }}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void deleteChosen()}
+              style={{ ...inputSt, width: 'auto', cursor: 'pointer', background: '#b91c1c', borderColor: '#b91c1c', color: '#fff', fontWeight: 600 }}
+            >
+              {deleting ? 'Eliminando…' : 'Eliminar'}
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null}
     </>
   );
 }

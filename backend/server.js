@@ -106,6 +106,7 @@ const createPancakeRouter = require('./routes/pancake');
 const createDropiRouter = require('./routes/dropi');
 const createEmbudosRouter = require('./routes/embudos');
 const whopBilling = require('./billing/whop');
+const { deleteBlockReason, deleteUnpaidUser } = require('./adminDeleteUsers');
 const { syncAllOrganizations: syncAllPancakeOrganizations, quickSyncAllOrganizations: quickSyncPancake } = require('./pancake/pancakeSync');
 const { syncAllOrganizations: syncAllDropiOrganizations } = require('./dropi/dropiSync');
 const { getActiveShopifyConnection } = require('./shopifyActiveConnection');
@@ -981,6 +982,14 @@ function normalizeEmailAddress(email) {
 
 function hasSubscriptionBypass(email) {
   return normalizeEmailAddress(email) === SUBSCRIPTION_BYPASS_EMAIL;
+}
+
+/** Cuentas que nunca se pueden borrar desde «Registrados sin pagar». */
+function deleteOptions(req) {
+  return {
+    protectedEmails: [SUBSCRIPTION_BYPASS_EMAIL, ADMIN_USERS_EMAIL, 'carlitos.viilok@gmail.com'],
+    selfId: req.user.userId,
+  };
 }
 
 function canAccessRegisteredUsersModule(email) {
@@ -4057,10 +4066,37 @@ app.get('/api/admin/users', verifyToken, async (req, res) => {
       { total_users: 0, total_trial: 0, total_active: 0, total_expired: 0, total_pro: 0 },
     );
 
+    // A las que salen en «sin pagar» se les indica si se pueden borrar y, si no, por qué.
+    for (const u of users) {
+      if (u.never_paid || (u.subscription_status === 'active' && u.plan === 'free')) {
+        u.delete_block = await deleteBlockReason(pool, u, deleteOptions(req));
+      }
+    }
+
     return res.json({ users, kpis });
   } catch (e) {
     console.error('[admin/users]', e);
     return res.status(500).json({ error: 'No se pudieron consultar los usuarios registrados' });
+  }
+});
+
+app.post('/api/admin/users/delete', verifyToken, async (req, res) => {
+  try {
+    if (!canAccessRegisteredUsersModule(req.user?.email)) {
+      return res.status(403).json({ error: 'No tienes permisos para borrar cuentas' });
+    }
+    const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number))].filter(
+      (id) => Number.isInteger(id) && id > 0,
+    );
+    if (!ids.length || ids.length > 50) return res.status(400).json({ error: 'Elige entre 1 y 50 cuentas' });
+    const results = [];
+    for (const id of ids) results.push(await deleteUnpaidUser(pool, id, deleteOptions(req)));
+    const deleted = results.filter((r) => r.deleted);
+    console.log(`[admin/users delete] ${req.user.email} borró las cuentas: ${deleted.map((r) => r.id).join(', ') || 'ninguna'}`);
+    return res.json({ deleted: deleted.length, skipped: results.filter((r) => !r.deleted) });
+  } catch (e) {
+    console.error('[admin/users delete]', e);
+    return res.status(500).json({ error: 'No se pudieron borrar las cuentas' });
   }
 });
 
