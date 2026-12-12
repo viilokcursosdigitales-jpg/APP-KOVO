@@ -9,6 +9,7 @@ import { PrivateRoute } from './auth/PrivateRoute';
 import { AppShell } from './layout/AppShell';
 import PedidosOrderEditPage from './pages/PedidosOrderEditPage';
 
+import { CHOOSE_COMPANY_KEY } from './components/EntryGate';
 const CanalesPage = lazy(() => import('./pages/CanalesPage'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const InicioPage = lazy(() => import('./pages/InicioEditorialPage'));
@@ -90,7 +91,11 @@ const AdminMetaConnectPage = lazy(() => import('./pages/AdminMetaConnectPage'));
 function RootLandingRoute() {
   const { isAuthenticated, isLoading } = useAuth();
   if (isLoading) return <div style={{ padding: 20 }}>Cargando…</div>;
-  if (isAuthenticated) return <Navigate to="/inicio" replace />;
+  if (isAuthenticated) {
+    // Abrir Kovo: con dos o más empresas, lo primero es el Panel.
+    sessionStorage.setItem(CHOOSE_COMPANY_KEY, '1');
+    return <Navigate to="/inicio" replace />;
+  }
   return <HomePage />;
 }
 

@@ -19,6 +19,8 @@ type OrgItem = {
   role: string;
   can_access: boolean;
   status: string | null;
+  /** Creada desde el Panel y aún sin nombre ni modelo (se completa después de pagar). */
+  needs_setup?: boolean;
 };
 
 type SessionWithToken = { token: string; module_access?: string[] | null; error?: string };
@@ -293,7 +295,6 @@ export function AccountHeader() {
 /** Módulo «Panel»: todas las empresas a las que tienes acceso, en tarjetas. */
 export function OrganizationsPanel() {
   const { orgs, currentId } = useMyOrganizations();
-  const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -356,6 +357,23 @@ export function OrganizationsPanel() {
     }
   };
 
+  // Primero se paga y después se escriben los datos. Si quedó una sin terminar, se sigue con ella.
+  const addCompany = async () => {
+    const pending = (orgs || []).find((o) => o.needs_setup && o.role === 'owner');
+    if (pending) return enter(pending.id);
+    setBusyId(0);
+    setError(null);
+    try {
+      const r = await apiFetch('/api/organizations', { method: 'POST', body: JSON.stringify({ name: 'Nueva empresa', pending: true }) });
+      const j = (await r.json().catch(() => ({}))) as SessionWithToken;
+      if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo crear la empresa');
+      enterOrganization(j, '/inicio');
+    } catch (e) {
+      setError((e as Error).message);
+      setBusyId(null);
+    }
+  };
+
   const toolbarBtn: CSSProperties = {
     display: 'inline-flex',
     alignItems: 'center',
@@ -379,7 +397,8 @@ export function OrganizationsPanel() {
         </button>
         <button
           type="button"
-          onClick={() => setCreating(true)}
+          disabled={busyId != null || orgs === null}
+          onClick={() => void addCompany()}
           style={{ ...toolbarBtn, border: 'none', background: ds.brand, color: ds.textOnBrand }}
         >
           <IconPlus size={16} /> Agregar empresa
@@ -459,13 +478,15 @@ export function OrganizationsPanel() {
               }}
             >
               <OrgTile org={o} size={64} />
-              <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary, wordBreak: 'break-word' }}>{o.name}</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: ds.textPrimary, wordBreak: 'break-word' }}>
+                {o.needs_setup ? 'Empresa sin terminar' : o.name}
+              </div>
               <div style={{ fontSize: 12, color: ds.textMuted }}>
                 {o.role === 'owner' ? 'Propietario' : o.role === 'admin' ? 'Administrador' : 'Miembro'}
                 {isCurrent ? ' · Abierta' : ''}
               </div>
               <div style={{ fontSize: 12, color: o.can_access ? ds.textSecondary : ds.warningText }}>
-                {o.can_access ? (o.status === 'trial' ? 'En prueba' : 'Plan activo') : 'Sin plan activo'}
+                {o.needs_setup ? 'Falta terminar' : o.can_access ? (o.status === 'trial' ? 'En prueba' : 'Plan activo') : 'Sin plan activo'}
               </div>
               <button
                 type="button"
@@ -480,7 +501,6 @@ export function OrganizationsPanel() {
           );
         })}
       </div>
-      {creating ? <CreateOrganizationModal onClose={() => setCreating(false)} /> : null}
     </div>
   );
 }

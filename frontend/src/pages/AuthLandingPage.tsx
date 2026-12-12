@@ -7,7 +7,7 @@ import { apiUrl } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { PublicHeader } from '../components/PublicHeader';
 import { BusinessModelPicker } from '../components/BusinessModelPicker';
-import { CHOOSE_COMPANY_KEY } from '../components/CompanyChooser';
+import { CHOOSE_COMPANY_KEY } from '../components/EntryGate';
 import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 import { PublicPricing } from '../components/PublicPricing';
 import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } from '../components/SignupBlocks';

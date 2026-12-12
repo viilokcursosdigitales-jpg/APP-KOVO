@@ -4,7 +4,6 @@ import { ds } from '../design-system/ds';
 import { primaryButton } from '../pages/authStyles';
 import { startCheckout } from '../utils/billing';
 import { NEW_COMPANY_KEY } from './BusinessSetup';
-import { CHOOSE_COMPANY_KEY } from './CompanyChooser';
 import { FullScreen, fullCard, fullLink } from './FullScreen';
 
 /**
@@ -91,8 +90,7 @@ export function ActivateCompany({ onRefresh }: { onRefresh: () => void }) {
             type="button"
             style={fullLink}
             onClick={() => {
-              sessionStorage.setItem(CHOOSE_COMPANY_KEY, '1');
-              window.location.reload();
+              window.location.assign('/panel');
             }}
           >
             Mis empresas

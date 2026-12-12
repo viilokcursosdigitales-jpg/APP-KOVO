@@ -8,7 +8,7 @@ import { OrgAvatar } from '../components/OrgLogo';
 import { BusinessSetup, NEW_COMPANY_KEY } from '../components/BusinessSetup';
 import { CompanyCreated } from '../components/CompanyCreated';
 import { ActivateCompany } from '../components/ActivateCompany';
-import { CHOOSE_COMPANY_KEY, CompanyChooser } from '../components/CompanyChooser';
+import { CHOOSE_COMPANY_KEY, EntryGate } from '../components/EntryGate';
 import { FullScreen } from '../components/FullScreen';
 import { AccountHeader, MyOrganizationsSection } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
@@ -783,7 +783,7 @@ export function AppShell() {
     !isBypassUser && subscription != null && (!subscription.canAccess || subscription.status === 'expired');
 
   // Tras iniciar sesión, primero el panel de empresas.
-  if (choosing) return <CompanyChooser onClose={() => setChoosing(false)} />;
+  if (choosing) return <EntryGate onDone={() => setChoosing(false)} />;
   if (needsActivation) return <ActivateCompany onRefresh={() => setSubscriptionTick((n) => n + 1)} />;
   // Paso 3, ya pagado. Mientras llega el estado del plan, pantalla en negro para no parpadear.
   if (needsSetup && subscription == null) return <FullScreen />;
