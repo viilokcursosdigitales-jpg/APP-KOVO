@@ -47,7 +47,7 @@ function downloadConsented(list: RegisteredUser[]) {
 const fmtDate = (s: string | null) =>
   s ? new Date(s).toLocaleDateString(getOrgLocale(), { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
-/** Usuarios registrados en KOVO con suscripción activa (solo empresa Kovo, fundador). */
+/** Usuarios registrados en KOVO: los que pagan y los que no (solo empresa Kovo, fundador). */
 export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) {
   const [users, setUsers] = useState<RegisteredUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,12 +70,15 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (users || [])
-      .filter((u) => u.subscription_status === 'active')
+      .filter((u) => u.subscription_status === 'active' && u.plan === 'pro')
       .filter((u) => !q || [u.name, u.email, u.organization_name].some((v) => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   }, [users, query]);
 
-  const unpaid = (users || []).filter((u) => u.never_paid);
+  // Sin pagar: quien nunca ha activado una empresa y quien tiene acceso con plan Gratis.
+  const unpaid = (users || []).filter(
+    (u) => u.never_paid || (u.subscription_status === 'active' && u.plan === 'free'),
+  );
   const consented = unpaid.filter((u) => u.marketing_consent_at);
 
   return (
