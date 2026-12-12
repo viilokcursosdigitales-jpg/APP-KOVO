@@ -528,6 +528,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_data_url TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(24);
 -- Empresa recién registrada: falta poner su nombre y qué vende
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS needs_setup BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS model_chosen BOOLEAN NOT NULL DEFAULT false;
+-- Permiso para email marketing: fecha en que marcó la casilla (NULL = no aceptó).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS marketing_consent_at TIMESTAMPTZ;
 
 -- Dropi (MCP oficial, OAuth por empresa, solo lectura): pedidos para el Reporte Dropi sin subir el Excel
 CREATE TABLE IF NOT EXISTS dropi_oauth_clients (

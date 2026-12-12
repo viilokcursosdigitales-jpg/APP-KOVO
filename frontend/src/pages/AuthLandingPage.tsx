@@ -6,6 +6,8 @@ import { useAuth, type SessionPayload } from '../auth/AuthContext';
 import { apiUrl } from '../auth/api';
 import { ds } from '../design-system/ds';
 import { PublicHeader } from '../components/PublicHeader';
+import { BusinessModelPicker } from '../components/BusinessModelPicker';
+import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 import { PublicPricing } from '../components/PublicPricing';
 import { ExplainSimple, HowToPay, LogoMarquee, SaleFlow, SignupBlocksStyles } from '../components/SignupBlocks';
 
@@ -204,6 +206,8 @@ export default function AuthLandingPage() {
   const [regPassword, setRegPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [regError, setRegError] = useState('');
+  const [bizChoice, setBizChoice] = useState<BusinessModelChoice | null>(null);
+  const [regMarketing, setRegMarketing] = useState(false);
   const [regSuccess, setRegSuccess] = useState(false);
   const [regLoading, setRegLoading] = useState(false);
 
@@ -315,6 +319,10 @@ export default function AuthLandingPage() {
       setRegError('Indica tu nombre completo');
       return;
     }
+    if (!isBusinessModelChoiceComplete(bizChoice)) {
+      setRegError(bizChoice?.model === 'fisico' ? 'Elige si trabajas con dropshipping o con producto propio' : 'Elige qué tipo de negocio tienes');
+      return;
+    }
     setRegLoading(true);
     try {
       const res = await fetch(apiUrl('/api/auth/register'), {
@@ -324,6 +332,9 @@ export default function AuthLandingPage() {
           name: name.trim(),
           email: regEmail.trim(),
           password: regPassword,
+          business_model: bizChoice?.model,
+          physical_variant: bizChoice?.variant ?? null,
+          marketing_consent: regMarketing,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -442,7 +453,6 @@ export default function AuthLandingPage() {
                   </p>
 
                   {regSuccess && <div style={alertBox(K.greenBg, '#0f6e3a')}>¡Cuenta creada!</div>}
-                  {regError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{regError}</div>}
 
                   <form onSubmit={handleRegister}>
                     <label style={labelSt}>
@@ -467,6 +477,28 @@ export default function AuthLandingPage() {
                         </button>
                       </div>
                     </label>
+                    <div style={{ ...labelSt, marginBottom: 8 }}>¿Qué tipo de negocio tienes? (obligatorio)</div>
+                    <BusinessModelPicker
+                      value={bizChoice}
+                      onChange={(c) => {
+                        setBizChoice(c);
+                        setRegError('');
+                      }}
+                      disabled={regLoading || regSuccess}
+                      minColumnWidth={180}
+                      compact
+                    />
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 14, fontSize: 13, lineHeight: 1.5, color: K.muted, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={regMarketing}
+                        onChange={(e) => setRegMarketing(e.target.checked)}
+                        disabled={regLoading || regSuccess}
+                        style={{ marginTop: 3, flexShrink: 0 }}
+                      />
+                      Acepto recibir correos con novedades, consejos y ofertas de Kovo. Puedo darme de baja cuando quiera.
+                    </label>
+                    {regError && <div role="alert" style={{ ...alertBox(ds.dangerBg, ds.dangerText), margin: '14px 0 0' }}>{regError}</div>}
                     <button
                       type="submit"
                       className="ra-cta"

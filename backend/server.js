@@ -97,6 +97,7 @@ const {
   sendInvitationEmail,
   isMailConfigured,
   sendPasswordResetEmail,
+  sendWelcomeEmail,
   getMailTransportInfo,
 } = require('./mailService');
 const shopifyComplianceRoutes = require('./routes/shopify-compliance');
@@ -1614,7 +1615,7 @@ async function buildSessionPayload(userId, organizationId) {
   if (!membership || !membership.is_active) return null;
   u.role = membership.role;
   const oq = await pool.query(
-    'SELECT id, name, slug, plan, country_code, currency_code, business_model, physical_variant, needs_setup FROM organizations WHERE id = $1',
+    'SELECT id, name, slug, plan, country_code, currency_code, business_model, physical_variant, needs_setup, model_chosen FROM organizations WHERE id = $1',
     [orgId],
   );
   const org = oq.rows[0];
@@ -1643,6 +1644,7 @@ async function buildSessionPayload(userId, organizationId) {
       business_model: BUSINESS_MODELS.includes(org.business_model) ? org.business_model : 'fisico',
       physical_variant: PHYSICAL_VARIANTS.includes(org.physical_variant) ? org.physical_variant : null,
       needs_setup: org.needs_setup === true,
+      model_chosen: org.model_chosen === true,
     },
     role: u.role,
     role_tier,
@@ -2730,6 +2732,10 @@ app.post('/api/auth/register', async (req, res) => {
     if (pw.length < 8) {
       return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
     }
+    // En el registro el tipo de negocio es obligatorio (y en físicos, dropshipping o producto propio).
+    if (needsSetup && (!req.body?.business_model || (req.body.business_model === 'fisico' && !req.body?.physical_variant))) {
+      return res.status(400).json({ error: 'Elige qué tipo de negocio tienes' });
+    }
     const bm = parseBusinessModel(req.body);
     if (bm.error) return res.status(400).json({ error: bm.error });
     const pic = parseUserPhoto(req.body?.photo_data_url);
@@ -2747,29 +2753,36 @@ app.post('/api/auth/register', async (req, res) => {
     // la empresa nace sin acceso hasta que Whop confirma la membresía.
     const orgIns = whopBilling.whopConfigured()
       ? await pool.query(
-          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant, needs_setup)
-           VALUES ($1, $2, 'free', NULL, 'expired', $3, $4, $5)
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant, needs_setup, model_chosen)
+           VALUES ($1, $2, 'free', NULL, 'expired', $3, $4, $5, $5)
            RETURNING id`,
           [organizationName, slug, bm.model, bm.variant, needsSetup],
         )
       : await pool.query(
-          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant, needs_setup)
-           VALUES ($1, $2, 'free', now(), 'trial', $3, $4, $5)
+          `INSERT INTO organizations (name, slug, plan, trial_started_at, subscription_status, business_model, physical_variant, needs_setup, model_chosen)
+           VALUES ($1, $2, 'free', now(), 'trial', $3, $4, $5, $5)
            RETURNING id`,
           [organizationName, slug, bm.model, bm.variant, needsSetup],
         );
     const orgId = orgIns.rows[0].id;
 
     const userIns = await pool.query(
-      `INSERT INTO users (name, email, password_hash, organization_id, role, is_active, photo_data_url, phone)
-       VALUES ($1, $2, $3, $4, 'owner', true, $5, $6) RETURNING id`,
-      [n, em, password_hash, orgId, pic.photo, phone || null],
+      `INSERT INTO users (name, email, password_hash, organization_id, role, is_active, photo_data_url, phone, marketing_consent_at)
+       VALUES ($1, $2, $3, $4, 'owner', true, $5, $6, CASE WHEN $7::boolean THEN now() END) RETURNING id`,
+      [n, em, password_hash, orgId, pic.photo, phone || null, req.body?.marketing_consent === true],
     );
     await pool.query(
       `INSERT INTO organization_members (user_id, organization_id, role, is_active)
        VALUES ($1, $2, 'owner', true) ON CONFLICT (user_id, organization_id) DO NOTHING`,
       [userIns.rows[0].id, orgId],
     );
+
+    // Sin esperar: si el correo falla, la cuenta queda creada igual.
+    sendWelcomeEmail({ to: em, name: n })
+      .then((r) => {
+        if (!r.ok) console.warn('[mail] bienvenida no enviada:', r.error || 'correo sin configurar');
+      })
+      .catch((e) => console.warn('[mail] bienvenida:', e.message));
 
     const session = await buildSessionPayload(userIns.rows[0].id);
     return res.status(201).json(session);
@@ -3896,7 +3909,18 @@ app.get('/api/admin/users', verifyToken, async (req, res) => {
          o.plan,
          o.trial_started_at,
          o.subscription_status,
-         o.subscription_expires_at
+         o.subscription_expires_at,
+         o.business_model,
+         o.physical_variant,
+         o.model_chosen,
+         u.marketing_consent_at,
+         -- Dueño que nunca ha pagado ni activado ninguna de sus empresas.
+         (u.role = 'owner' AND NOT EXISTS (
+            SELECT 1 FROM organization_members m
+              JOIN organizations x ON x.id = m.organization_id
+             WHERE m.user_id = u.id AND m.role = 'owner'
+               AND (x.whop_membership_id IS NOT NULL OR x.subscription_expires_at IS NOT NULL)
+         )) AS never_paid
        FROM users u
        LEFT JOIN organizations o ON o.id = u.organization_id
        ORDER BY u.created_at DESC, u.id DESC`,
@@ -3946,6 +3970,10 @@ app.get('/api/admin/users', verifyToken, async (req, res) => {
           trialStartedAt instanceof Date && !Number.isNaN(trialStartedAt.getTime()) ? trialStartedAt.toISOString() : null,
         days_left: daysLeft,
         plan: r.plan === 'pro' ? 'pro' : 'free',
+        business_model: r.model_chosen ? r.business_model : null,
+        physical_variant: r.model_chosen ? r.physical_variant : null,
+        marketing_consent_at: r.marketing_consent_at,
+        never_paid: r.never_paid === true && status === 'expired' && normalizeEmail(r.email) !== SUBSCRIPTION_BYPASS_EMAIL,
       };
     });
 

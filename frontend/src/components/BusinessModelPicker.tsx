@@ -17,11 +17,14 @@ export function BusinessModelPicker({
   onChange,
   disabled,
   minColumnWidth = 200,
+  compact,
 }: {
   value: BusinessModelChoice | null;
   onChange: (next: BusinessModelChoice) => void;
   disabled?: boolean;
   minColumnWidth?: number;
+  /** Solo los nombres, sin descripción. */
+  compact?: boolean;
 }) {
   const grid: CSSProperties = {
     display: 'grid',
@@ -71,7 +74,7 @@ export function BusinessModelPicker({
               style={card(active)}
             >
               <span style={title(active)}>{BUSINESS_MODELS[id].label}</span>
-              <span style={desc}>{BUSINESS_MODELS[id].description}</span>
+              {compact ? null : <span style={desc}>{BUSINESS_MODELS[id].description}</span>}
             </button>
           );
         })}
@@ -96,7 +99,7 @@ export function BusinessModelPicker({
                   style={card(active)}
                 >
                   <span style={title(active)}>{PHYSICAL_VARIANTS[id].label}</span>
-                  <span style={desc}>{PHYSICAL_VARIANTS[id].description}</span>
+                  {compact ? null : <span style={desc}>{PHYSICAL_VARIANTS[id].description}</span>}
                 </button>
               );
             })}

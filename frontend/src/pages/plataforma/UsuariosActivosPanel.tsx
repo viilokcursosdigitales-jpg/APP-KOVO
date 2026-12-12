@@ -13,7 +13,36 @@ type RegisteredUser = {
   created_at: string | null;
   subscription_status: 'active' | 'trial' | 'expired';
   plan: 'pro' | 'free';
+  business_model?: string | null;
+  physical_variant?: string | null;
+  marketing_consent_at?: string | null;
+  never_paid?: boolean;
 };
+
+const businessLabel = (u: RegisteredUser) => {
+  if (!u.business_model) return '—';
+  if (u.business_model === 'fisico') return u.physical_variant === 'dropshipping' ? 'Dropshipping' : 'Producto propio';
+  return ({ servicio: 'Servicios', plataforma: 'Plataformas', coaching: 'Coaching y cursos' } as Record<string, string>)[u.business_model] || '—';
+};
+
+/** Lista para la herramienta de email marketing: solo quienes dieron permiso. */
+function downloadConsented(list: RegisteredUser[]) {
+  const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+  const lines = [['Nombre', 'Correo', 'Negocio', 'Registro', 'Aceptó correos'].join(',')];
+  for (const u of list) {
+    lines.push(
+      [u.name || '', u.email, businessLabel(u), (u.created_at || '').slice(0, 10), (u.marketing_consent_at || '').slice(0, 10)]
+        .map(cell)
+        .join(','),
+    );
+  }
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'kovo-registrados-sin-pagar.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const fmtDate = (s: string | null) =>
   s ? new Date(s).toLocaleDateString(getOrgLocale(), { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
@@ -46,7 +75,11 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   }, [users, query]);
 
+  const unpaid = (users || []).filter((u) => u.never_paid);
+  const consented = unpaid.filter((u) => u.marketing_consent_at);
+
   return (
+    <>
     <div style={panel}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Usuarios registrados activos</span>
@@ -94,5 +127,53 @@ export function UsuariosActivosPanel({ panel }: { panel: React.CSSProperties }) 
         </table>
       </div>
     </div>
+    <div style={panel}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Registrados sin pagar</span>
+        <span style={{ fontSize: 13, color: ds.textMuted }}>{unpaid.length}</span>
+        <button
+          type="button"
+          style={{ ...inputSt, width: 'auto', marginLeft: 'auto', cursor: consented.length ? 'pointer' : 'default', opacity: consented.length ? 1 : 0.5 }}
+          disabled={!consented.length}
+          onClick={() => downloadConsented(consented)}
+        >
+          Descargar los que aceptan correos ({consented.length})
+        </button>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr>
+              <th style={th}>Nombre</th>
+              <th style={th}>Email</th>
+              <th style={th}>Negocio</th>
+              <th style={th}>Fecha de registro</th>
+              <th style={th}>Acepta correos</th>
+            </tr>
+          </thead>
+          <tbody>
+            {unpaid.map((u) => (
+              <tr key={u.id}>
+                <td style={{ ...td, fontWeight: 600, color: ds.textPrimary }}>{u.name || '—'}</td>
+                <td style={td}>{u.email}</td>
+                <td style={td}>{businessLabel(u)}</td>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(u.created_at)}</td>
+                <td style={td}>
+                  <Pill tone={u.marketing_consent_at ? 'good' : 'neutral'}>{u.marketing_consent_at ? 'Sí' : 'No'}</Pill>
+                </td>
+              </tr>
+            ))}
+            {!unpaid.length ? (
+              <tr>
+                <td style={{ ...td, color: ds.textMuted, textAlign: 'center', padding: '28px 10px' }} colSpan={5}>
+                  {users == null && !error ? 'Cargando…' : 'No hay registros sin pagar.'}
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    </>
   );
 }

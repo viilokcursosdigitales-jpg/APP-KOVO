@@ -178,6 +178,32 @@ async function sendTransactionalEmail(opts) {
   return { ok: false, skipped: true };
 }
 
+/** Bienvenida tras registrarse. Solo informa cómo activar la cuenta: no lleva ofertas. */
+async function sendWelcomeEmail({ to, name }) {
+  const url = `${getPublicAppUrl()}/login`;
+  const first = String(name || '').trim().split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30);
+  const hello = first ? `Hola, ${first}:` : 'Hola:';
+  const text = [
+    hello,
+    ``,
+    `Tu cuenta de Kovo ya está creada.`,
+    `Para empezar, entra con tu correo y activa tu empresa:`,
+    url,
+    ``,
+    `Si no creaste esta cuenta, ignora este correo.`,
+    ``,
+    `— Kovo`,
+  ].join('\n');
+  const html = `
+    <p>${escapeHtml(hello)}</p>
+    <p>Tu cuenta de Kovo ya está creada. Para empezar, entra con tu correo y activa tu empresa.</p>
+    <p><a href="${escapeAttr(url)}" style="display:inline-block;padding:10px 18px;background:#1d5bd8;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">Entrar a Kovo</a></p>
+    <p style="font-size:13px;color:#666;">Si no creaste esta cuenta, ignora este correo.</p>
+    <p>— Kovo</p>
+  `;
+  return sendTransactionalEmail({ to, subject: 'Tu cuenta de Kovo está lista', text, html });
+}
+
 /**
  * @param {{ to: string, organizationName: string, inviterName: string, roleLabel: string, acceptUrl: string }} opts
  * @returns {Promise<{ ok: boolean, error?: string, skipped?: boolean }>}
@@ -259,4 +285,5 @@ module.exports = {
   isMailConfigured,
   sendInvitationEmail,
   sendPasswordResetEmail,
+  sendWelcomeEmail,
 };

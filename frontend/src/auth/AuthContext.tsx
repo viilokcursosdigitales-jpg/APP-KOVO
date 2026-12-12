@@ -55,6 +55,8 @@ export type Organization = {
   physical_variant?: string | null;
   /** Recién registrada: falta poner su nombre y qué vende. */
   needs_setup?: boolean;
+  /** Eligió el tipo de negocio al registrarse. */
+  model_chosen?: boolean;
 };
 
 export type PlanLimits = {

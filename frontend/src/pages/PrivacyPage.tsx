@@ -52,6 +52,15 @@ export default function PrivacyPage() {
         </section>
 
         <section style={{ marginBottom: 18 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Correos que envía KOVO</h2>
+          <p style={{ margin: 0 }}>
+            Al crear tu cuenta, KOVO te envía correos sobre ella, como la bienvenida o el cambio de contraseña. Solo te
+            envía novedades, consejos y ofertas si marcas la casilla de consentimiento. Puedes retirar ese permiso cuando
+            quieras desde el enlace de baja de esos correos o pidiéndolo a KOVO.
+          </p>
+        </section>
+
+        <section style={{ marginBottom: 18 }}>
           <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Integración con Shopify</h2>
           <p style={{ margin: 0 }}>
             KOVO se integra con Shopify mediante OAuth para acceder a datos autorizados de la tienda y

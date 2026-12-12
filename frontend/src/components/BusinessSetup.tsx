@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { apiFetch, clearApiGetCache } from '../auth/api';
-import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
+import { isBusinessModelChoiceComplete, normalizeBusinessModel, normalizePhysicalVariant, type BusinessModelChoice } from '../businessModels';
 import { ds } from '../design-system/ds';
 import { inputStyle, labelStyle, primaryButton } from '../pages/authStyles';
 import { BusinessModelPicker } from './BusinessModelPicker';
@@ -14,12 +14,21 @@ export const NEW_COMPANY_KEY = 'kovo_empresa_nueva';
  * El pago es el paso siguiente (ActivateCompany).
  */
 export function BusinessSetup() {
-  const [choice, setChoice] = useState<BusinessModelChoice | null>(null);
-  const [step, setStep] = useState<'model' | 'data'>('model');
+  const { organization, refreshUser } = useAuth();
+  // Quien eligió el tipo de negocio al registrarse solo escribe el nombre.
+  const chosen = Boolean(organization?.model_chosen);
+  const [choice, setChoice] = useState<BusinessModelChoice | null>(() =>
+    chosen
+      ? {
+          model: normalizeBusinessModel(organization?.business_model),
+          variant: organization?.business_model === 'fisico' ? normalizePhysicalVariant(organization?.physical_variant) : null,
+        }
+      : null,
+  );
+  const [step, setStep] = useState<'model' | 'data'>(chosen ? 'data' : 'model');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { organization, refreshUser } = useAuth();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -83,9 +92,11 @@ export function BusinessSetup() {
   return (
     <div style={{ maxWidth: 440, width: '100%', margin: '0 auto' }}>
       <form onSubmit={submit} style={card}>
-        <button type="button" style={{ ...linkButton, marginBottom: 14 }} disabled={busy} onClick={() => setStep('model')}>
-          ← Volver
-        </button>
+        {chosen ? null : (
+          <button type="button" style={{ ...linkButton, marginBottom: 14 }} disabled={busy} onClick={() => setStep('model')}>
+            ← Volver
+          </button>
+        )}
         <label style={labelStyle}>
           Nombre de la empresa
           <input type="text" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} style={{ ...inputStyle, marginTop: 8 }} />
