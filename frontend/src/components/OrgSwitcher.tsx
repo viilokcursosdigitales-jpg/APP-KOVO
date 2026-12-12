@@ -171,6 +171,9 @@ export function AccountHeader() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [photoError, setPhotoError] = useState('');
+  // «Configurar cuenta» aparece cuando ya hay alguna empresa con plan activo (propia o compartida).
+  const { orgs } = useMyOrganizations();
+  const hasPaid = Boolean(orgs?.some((o) => o.can_access));
 
   // El lápiz abre el selector de imagen y guarda la foto al elegirla.
   const changePhoto = async (file: File | undefined) => {
@@ -253,10 +256,12 @@ export function AccountHeader() {
             role="menu"
             style={{ position: 'absolute', top: 36, left: 0, width: 190, padding: 6, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 12, boxShadow: '0 12px 32px rgba(16, 24, 40, 0.16)' }}
           >
-            <Link role="menuitem" to="/profile" style={item}>
-              <IconSettings size={16} /> Configurar cuenta
-            </Link>
-            <button role="menuitem" type="button" onClick={signOut} style={{ ...item, color: ds.dangerText, borderTop: `1px solid ${ds.borderCard}` }}>
+            {hasPaid ? (
+              <Link role="menuitem" to="/profile" style={item}>
+                <IconSettings size={16} /> Configurar cuenta
+              </Link>
+            ) : null}
+            <button role="menuitem" type="button" onClick={signOut} style={{ ...item, color: ds.dangerText, borderTop: hasPaid ? `1px solid ${ds.borderCard}` : 'none' }}>
               <IconLogout size={16} /> Cerrar sesión
             </button>
           </div>
