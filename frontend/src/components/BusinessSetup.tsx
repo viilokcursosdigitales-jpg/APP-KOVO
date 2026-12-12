@@ -6,13 +6,14 @@ import { ds } from '../design-system/ds';
 import { inputStyle, labelStyle, primaryButton } from '../pages/authStyles';
 import { resizeLogoFile } from '../utils/orgBranding';
 import { BusinessModelPicker } from './BusinessModelPicker';
+import { CountryCurrencyFields } from './OrgCountryFields';
 import { FullScreen, fullCard } from './FullScreen';
 
 /** Id de la empresa que se está creando: al volver del pago se muestra la felicitación. */
 export const NEW_COMPANY_KEY = 'kovo_empresa_nueva';
 
 /**
- * Paso 3 del registro, después de pagar: logo (opcional), nombre y modelo de negocio.
+ * Paso 3 del registro, después de pagar: logo (opcional), nombre, país, moneda y modelo de negocio.
  */
 export function BusinessSetup({ paid }: { paid: boolean }) {
   const { organization, refreshUser } = useAuth();
@@ -26,6 +27,7 @@ export function BusinessSetup({ paid }: { paid: boolean }) {
       : null,
   );
   const [name, setName] = useState('');
+  const [place, setPlace] = useState({ country: '', currency: '' });
   const [logo, setLogo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,6 +48,10 @@ export function BusinessSetup({ paid }: { paid: boolean }) {
       setError('Escribe el nombre de la empresa.');
       return;
     }
+    if (!place.country) {
+      setError('Elige el país de la empresa.');
+      return;
+    }
     if (!isBusinessModelChoiceComplete(choice)) {
       setError(choice?.model === 'fisico' ? 'Elige dropshipping o producto propio.' : 'Elige el modelo de negocio.');
       return;
@@ -60,6 +66,8 @@ export function BusinessSetup({ paid }: { paid: boolean }) {
           business_model: choice?.model,
           physical_variant: choice?.variant ?? null,
           logo_data_url: logo,
+          country_code: place.country,
+          currency_code: place.currency,
         }),
       });
       // 409: ya se guardó en un intento anterior; solo falta el pago.
@@ -90,6 +98,16 @@ export function BusinessSetup({ paid }: { paid: boolean }) {
           Nombre de la empresa
           <input type="text" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} style={{ ...inputStyle, marginTop: 8 }} />
         </label>
+        <div style={{ margin: '14px 0 8px', fontSize: 13, fontWeight: 600 }}>País y moneda</div>
+        <CountryCurrencyFields
+          country={place.country}
+          currency={place.currency}
+          onChange={(country, currency) => {
+            setPlace({ country, currency });
+            setError('');
+          }}
+          disabled={busy}
+        />
         <div style={{ margin: '14px 0 8px', fontSize: 13, fontWeight: 600 }}>Modelo de negocio</div>
         <BusinessModelPicker
           value={choice}

@@ -107,7 +107,7 @@ export function CompanyChooser({ onClose }: { onClose: () => void }) {
             </span>
             <span style={{ flex: 1, minWidth: 0 }}>
               <b style={{ display: 'block' }}>{o.needs_setup ? 'Empresa sin terminar' : o.name}</b>
-              <span style={{ fontSize: 13, color: ds.textMuted }}>{o.can_access ? 'Activa' : 'Falta el pago'}</span>
+              <span style={{ fontSize: 13, color: ds.textMuted }}>{o.needs_setup ? 'Falta terminar' : o.can_access ? 'Activa' : 'Falta el pago'}</span>
             </span>
             <b style={{ color: ds.brand }}>Entrar →</b>
           </button>
@@ -116,7 +116,12 @@ export function CompanyChooser({ onClose }: { onClose: () => void }) {
           type="button"
           disabled={busy || Boolean(blocked)}
           style={{ ...tile, borderStyle: 'dashed', marginBottom: 0, cursor: blocked ? 'default' : 'pointer', opacity: blocked ? 0.6 : 1 }}
-          onClick={() => void send('/api/organizations', { name: 'Nueva empresa', pending: true }, 'No se pudo crear la empresa')}
+          onClick={() => {
+            // Si quedó una sin terminar, se sigue con ella en vez de crear otra.
+            const pending = orgs.find((o) => o.needs_setup);
+            if (pending) return enter(pending.id);
+            void send('/api/organizations', { name: 'Nueva empresa', pending: true }, 'No se pudo crear la empresa');
+          }}
         >
           <span style={icon}>+</span>
           <span>

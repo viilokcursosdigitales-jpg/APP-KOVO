@@ -9,6 +9,8 @@ export type SubscriptionStatusPayload = {
   daysLeft: number;
   trialEndsAt: string | null;
   subscriptionExpiresAt: string | null;
+  /** Empresa nueva sin pagar: debe pasar por el pago. */
+  paymentPending?: boolean;
   canAccess: boolean;
   /** Plan pagado actual: monthly, quarterly, semiannual o annual. */
   currentPlan?: PlanKey | null;

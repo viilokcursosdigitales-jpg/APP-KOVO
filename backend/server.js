@@ -3349,7 +3349,15 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
       }
       logo = rawLogo;
     }
-    const place = parseOrgCountryCurrency(req.body?.country_code, req.body?.currency_code);
+    // Desde el panel de empresas no se pide país: se usa el de la empresa actual (o Colombia).
+    let rawPlace = { country: req.body?.country_code, currency: req.body?.currency_code };
+    if (req.body?.pending === true && !rawPlace.country) {
+      const cur = (await pool.query('SELECT country_code, currency_code FROM organizations WHERE id = $1', [req.organizationId])).rows[0];
+      rawPlace = cur?.country_code ? { country: cur.country_code, currency: cur.currency_code } : { country: 'CO' };
+    }
+    let place = parseOrgCountryCurrency(rawPlace.country, rawPlace.currency);
+    // Empresas antiguas pueden tener una moneda que ya no corresponde a su país.
+    if (place.error && req.body?.pending === true) place = parseOrgCountryCurrency('CO');
     if (place.error) return res.status(400).json({ error: place.error });
     const bm = parseBusinessModel(req.body);
     if (bm.error) return res.status(400).json({ error: bm.error });
@@ -3829,7 +3837,21 @@ app.get('/api/auth/me', verifyToken, async (req, res) => {
 app.get('/api/subscription/status', verifyToken, async (req, res) => {
   try {
     const access = await computeSubscriptionAccess(req.user.organizationId, req.user?.email);
-    return res.json(access);
+    // Empresa nueva sin pagar: pasa por el pago aunque la cuenta tenga acceso libre.
+    const org = (
+      await pool.query(
+        'SELECT needs_setup, trial_started_at, whop_membership_id, subscription_expires_at FROM organizations WHERE id = $1',
+        [req.user.organizationId],
+      )
+    ).rows[0];
+    const paymentPending = Boolean(
+      whopBilling.whopConfigured() &&
+        org?.needs_setup &&
+        !org.trial_started_at &&
+        !org.whop_membership_id &&
+        !org.subscription_expires_at,
+    );
+    return res.json({ ...access, paymentPending });
   } catch (e) {
     console.error('[subscription/status]', e);
     return res.status(500).json({ error: 'No se pudo consultar el estado de suscripcion' });
@@ -4232,13 +4254,22 @@ app.put('/api/organization/setup', verifyToken, requireRole('owner'), async (req
     if (logo && (typeof logo !== 'string' || logo.length > 600000 || !/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(logo))) {
       return res.status(400).json({ error: 'El logo no es válido: usa PNG, JPG o WebP de máximo 450 KB.' });
     }
+    const place = parseOrgCountryCurrency(req.body?.country_code, req.body?.currency_code);
+    if (place.error) return res.status(400).json({ error: place.error });
     const r = await pool.query(
       `UPDATE organizations SET name = $2, business_model = $3, physical_variant = $4, needs_setup = false,
-              logo_data_url = COALESCE($5, logo_data_url)
+              logo_data_url = COALESCE($5, logo_data_url), country_code = $6, currency_code = $7
        WHERE id = $1 AND needs_setup = true`,
-      [req.user.organizationId, name, bm.model, bm.variant, logo],
+      [req.user.organizationId, name, bm.model, bm.variant, logo, place.country, place.currency],
     );
     if (r.rowCount === 0) return res.status(409).json({ error: 'Esta empresa ya está configurada' });
+    // La moneda de la empresa también es la de sus plantillas y pedidos manuales.
+    await pool.query(
+      `INSERT INTO motico_org_settings (organization_id, default_currency, updated_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (organization_id) DO UPDATE SET default_currency = EXCLUDED.default_currency, updated_at = now()`,
+      [req.user.organizationId, place.currency],
+    );
     return res.json({ ok: true });
   } catch (e) {
     console.error('[organization setup]', e);

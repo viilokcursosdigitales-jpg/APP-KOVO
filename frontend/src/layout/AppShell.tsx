@@ -614,11 +614,9 @@ export function AppShell() {
   const needsActivation =
     inCompany &&
     canManageOrg &&
-    !isBypassUser &&
     subscription != null &&
-    !subscription.canAccess &&
-    !subscription.trialEndsAt &&
-    !subscription.subscriptionExpiresAt;
+    (subscription.paymentPending === true ||
+      (!isBypassUser && !subscription.canAccess && !subscription.trialEndsAt && !subscription.subscriptionExpiresAt));
   // Paso 4: al confirmar Whop, felicitación y conexiones.
   const showCreated =
     !needsSetup &&
