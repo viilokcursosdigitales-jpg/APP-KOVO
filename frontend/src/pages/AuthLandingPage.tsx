@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { IconArrowRight, IconCheck, IconChevronDown, IconQuote } from '@tabler/icons-react';
+import { IconArrowRight, IconCheck, IconChevronDown, IconEye, IconEyeOff, IconQuote } from '@tabler/icons-react';
 import { postLoginPath } from '../appModules';
 import { useAuth, type SessionPayload } from '../auth/AuthContext';
 import { apiUrl } from '../auth/api';
@@ -230,6 +230,7 @@ export default function AuthLandingPage() {
   const [dialCountry, setDialCountry] = useState('Colombia');
   const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('');
+  const [showRegPassword, setShowRegPassword] = useState(false);
   const [regError, setRegError] = useState('');
   const [regSuccess, setRegSuccess] = useState(false);
   const [regLoading, setRegLoading] = useState(false);
@@ -510,7 +511,17 @@ export default function AuthLandingPage() {
                     </label>
                     <label style={labelSt}>
                       Contraseña
-                      <input className="ra-input" type="password" autoComplete="new-password" required minLength={8} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder="Mínimo 8 caracteres" style={inputBase} />
+                      <div style={{ position: 'relative' }}>
+                        <input className="ra-input" type={showRegPassword ? 'text' : 'password'} autoComplete="new-password" required minLength={8} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder="Mínimo 8 caracteres" style={{ ...inputBase, paddingRight: 46 }} />
+                        <button
+                          type="button"
+                          onClick={() => setShowRegPassword((v) => !v)}
+                          aria-label={showRegPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                          style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-40%)', display: 'flex', padding: 4, border: 'none', background: 'transparent', cursor: 'pointer', color: K.muted }}
+                        >
+                          {showRegPassword ? <IconEyeOff size={20} /> : <IconEye size={20} />}
+                        </button>
+                      </div>
                     </label>
                     <button
                       type="submit"
