@@ -39,6 +39,8 @@ type OrganizationsPayload = {
   organizations: OrgItem[];
   current_organization_id: number;
   free_slots?: FreeSlot[];
+  /** Motivo por el que todavía no se puede abrir otra empresa. */
+  create_blocked?: string | null;
   archived?: ArchivedOrg[];
   new_organization_requires_payment?: boolean;
 };
@@ -840,6 +842,7 @@ export function CreateOrganizationModal({
   const [freeSlot, setFreeSlot] = useState<FreeSlot | null>(null);
   // Sin plan libre, primero se muestra el aviso de pago (como al pasar el límite de conexiones de un plan).
   const [acceptedPayment, setAcceptedPayment] = useState(false);
+  const [blocked, setBlocked] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -850,6 +853,7 @@ export function CreateOrganizationModal({
         if (!alive || !j) return;
         setRequiresPayment(Boolean(j.new_organization_requires_payment));
         setFreeSlot((j.free_slots || [])[0] || null);
+        setBlocked(j.create_blocked || null);
       })
       .catch(() => {});
     return () => {
@@ -939,7 +943,7 @@ export function CreateOrganizationModal({
   };
 
   // Sin plan libre: aviso de que la empresa nueva se paga (como al pasar el límite de un plan por conexión).
-  if (requiresPayment && !acceptedPayment && !replaceOrg) {
+  if ((blocked || (requiresPayment && !acceptedPayment)) && !replaceOrg) {
     return (
       <div
         role="alertdialog"
@@ -992,12 +996,16 @@ export function CreateOrganizationModal({
               <IconX size={15} />
             </span>
             <h2 id="kovo-org-limit-title" style={{ margin: 0, fontSize: 17, fontWeight: 700, color: ds.textPrimary }}>
-              No tienes un plan libre para otra empresa
+              {blocked ? 'Primero debes pagar' : 'No tienes un plan libre para otra empresa'}
             </h2>
           </div>
           <p style={{ margin: 0, fontSize: 14, color: ds.textSecondary, lineHeight: 1.5 }}>
-            El plan de KOVO es por empresa: cada empresa paga {PLAN_COPY.price}. Para agregar otra empresa debes pagar su
-            plan. Si prefieres no pagar más, archiva o elimina una de tus empresas: su plan queda libre y activa la nueva.
+            {blocked ?? (
+              <>
+                El plan de KOVO es por empresa: cada empresa paga {PLAN_COPY.price}. Para agregar otra empresa debes pagar su
+                plan. Si prefieres no pagar más, archiva o elimina una de tus empresas: su plan queda libre y activa la nueva.
+              </>
+            )}
           </p>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 6 }}>
             <button
@@ -1016,22 +1024,24 @@ export function CreateOrganizationModal({
             >
               Regresar
             </button>
-            <button
-              type="button"
-              onClick={() => setAcceptedPayment(true)}
-              style={{
-                padding: '9px 18px',
-                borderRadius: 10,
-                border: 'none',
-                background: ds.brand,
-                color: ds.textOnBrand,
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Pagar y crear empresa
-            </button>
+            {blocked ? null : (
+              <button
+                type="button"
+                onClick={() => setAcceptedPayment(true)}
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: ds.brand,
+                  color: ds.textOnBrand,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Pagar y crear empresa
+              </button>
+            )}
           </div>
         </div>
       </div>

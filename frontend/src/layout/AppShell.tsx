@@ -5,7 +5,8 @@ import { apiFetch, getStoredToken } from '../auth/api';
 import SystemBell from '../components/SystemBell';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
 import { OrgAvatar } from '../components/OrgLogo';
-import { BusinessSetup } from '../components/BusinessSetup';
+import { BusinessSetup, NEW_COMPANY_KEY } from '../components/BusinessSetup';
+import { CompanyCreated } from '../components/CompanyCreated';
 import { AccountHeader, MyOrganizationsSection } from '../components/OrgSwitcher';
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
@@ -534,6 +535,8 @@ export function AppShell() {
   const [subscription, setSubscription] = useState<SubscriptionStatusPayload | null>(null);
   const location = useLocation();
   const { user, organization } = useAuth();
+  const [subscriptionTick, setSubscriptionTick] = useState(0);
+  const [newCompanySeen, setNewCompanySeen] = useState(false);
 
   // El modo oscuro solo vale dentro de la app; las páginas públicas (login, precios…) van siempre en claro.
   useEffect(() => {
@@ -594,13 +597,21 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [location.pathname]);
+  }, [location.pathname, subscriptionTick]);
 
   // Avisos de capacidad y fallos: solo el dueño de la herramienta, dentro de su empresa Kovo.
   const showSystemBell = isBypassUser && Number(organization?.id) === KOVO_ORG_ID;
 
   // Empresa recién registrada: primero se configura (no en el Panel ni en la cuenta).
   const needsSetup = Boolean(organization?.needs_setup) && !['/panel', '/profile'].includes(location.pathname);
+
+  // Empresa recién creada: al volver del pago se felicita (o se recuerda que falta activar).
+  const newCompany =
+    !needsSetup &&
+    !newCompanySeen &&
+    !['/panel', '/profile'].includes(location.pathname) &&
+    organization != null &&
+    localStorage.getItem(NEW_COMPANY_KEY) === String(organization.id);
 
   const isExpired =
     !isBypassUser && subscription != null && (!subscription.canAccess || subscription.status === 'expired');
@@ -627,9 +638,18 @@ export function AppShell() {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: '100%' }}>
             {showSystemBell ? <SystemBell /> : null}
-            {needsSetup ? null : <SubscriptionBanner subscription={subscription} userEmail={user?.email} />}
+            {needsSetup || newCompany ? null : <SubscriptionBanner subscription={subscription} userEmail={user?.email} />}
             {needsSetup ? (
               <BusinessSetup />
+            ) : newCompany ? (
+              <CompanyCreated
+                active={subscription?.canAccess === true}
+                onRefresh={() => setSubscriptionTick((n) => n + 1)}
+                onDone={() => {
+                  localStorage.removeItem(NEW_COMPANY_KEY);
+                  setNewCompanySeen(true);
+                }}
+              />
             ) : isExpired && location.pathname !== '/panel' ? (
               <div
                 style={{

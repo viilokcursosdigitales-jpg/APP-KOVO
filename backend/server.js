@@ -1056,6 +1056,31 @@ const OWNER_HAD_EARLIER_ORG_SQL = `(EXISTS (
   WHERE a.organization_id = $1 AND a.role = 'owner' AND u.purged_organizations > 0
 ))`;
 
+/** Motivo por el que el dueño aún no puede abrir otra empresa (alguna en prueba o sin pagar), o null. */
+async function newOrganizationBlockReason(userId, email) {
+  if (String(email || '').trim().toLowerCase() === SUBSCRIPTION_BYPASS_EMAIL) return null;
+  const { rows } = await pool.query(
+    `SELECT o.id, o.name, o.whop_membership_id, o.last_payment_at
+       FROM organization_members m
+       JOIN organizations o ON o.id = m.organization_id
+      WHERE m.user_id = $1 AND m.role = 'owner' AND o.deleted_at IS NULL
+      ORDER BY o.id`,
+    [userId],
+  );
+  for (const o of rows) {
+    const access = await computeSubscriptionAccess(o.id, email);
+    // Con membresía de Whop y sin ningún cobro: prueba en curso (aunque ya esté cancelada).
+    const neverCharged = Boolean(o.whop_membership_id) && !o.last_payment_at;
+    if (access.status === 'trial' || (neverCharged && access.canAccess)) {
+      return `«${o.name}» está en periodo de prueba. Podrás abrir otra empresa cuando se cobre su primer pago.`;
+    }
+    if (access.status !== 'active' || access.paymentIssue) {
+      return `«${o.name}» tiene el pago pendiente. Págalo para poder abrir otra empresa.`;
+    }
+  }
+  return null;
+}
+
 /** true si el usuario ya es dueño de alguna empresa (activa o eliminada): la siguiente se paga desde el inicio. */
 async function userOwnsAnyOrganization(userId) {
   const { rows } = await pool.query(
@@ -1272,7 +1297,9 @@ async function requireAccess(req, res, next) {
     const access = await computeSubscriptionAccess(req.organizationId, req.user?.email);
     if (!access.canAccess) {
       return res.status(403).json({
-        error: 'Tu periodo de prueba finalizo y tu suscripcion no esta activa. Activa o renueva tu plan para continuar.',
+        error: access.trialAvailable
+          ? 'Activa tus 3 días gratis para usar Kovo.'
+          : 'Tu periodo de prueba finalizo y tu suscripcion no esta activa. Activa o renueva tu plan para continuar.',
         code: 'subscription_required',
       });
     }
@@ -3273,6 +3300,7 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
       })),
       organizations,
       current_organization_id: req.organizationId,
+      create_blocked: await newOrganizationBlockReason(req.user.userId, req.user.email),
       // Planes de empresas eliminadas que siguen vigentes: activan la próxima empresa sin pagar de nuevo.
       free_slots: freeSlots.map((s) => ({
         id: s.id,
@@ -3335,6 +3363,12 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
 
     if (!replaceId && count >= MAX_ORGANIZATIONS_PER_USER) {
       return res.status(400).json({ error: `Puedes tener hasta ${MAX_ORGANIZATIONS_PER_USER} empresas por cuenta.` });
+    }
+
+    // Con una empresa en prueba o sin pagar no se abre otra (reemplazar no suma empresas).
+    if (!replaceId) {
+      const blocked = await newOrganizationBlockReason(req.user.userId, req.user.email);
+      if (blocked) return res.status(403).json({ error: blocked, code: 'new_organization_blocked' });
     }
 
     // La prueba gratis es solo para la primera empresa del dueño.
@@ -4083,8 +4117,9 @@ app.get('/api/organization', verifyToken, scopeToOrganization, async (req, res) 
 });
 
 /** Marca de la empresa para el menú lateral: nombre + logo (propio o, si no hay, el de Motico). */
-/** Primer paso tras registrarse: nombre de la empresa y qué vende. Solo se puede una vez. */
-app.put('/api/organization/setup', verifyToken, scopeToOrganization, requireRole('owner'), async (req, res) => {
+/** Primer paso tras registrarse: qué vende, nombre y logo de la empresa. Solo se puede una vez. */
+// Sin requireAccess: una cuenta recién creada todavía no activó la prueba y debe poder configurarse.
+app.put('/api/organization/setup', verifyToken, requireRole('owner'), async (req, res) => {
   try {
     const name = String(req.body?.name || '').trim();
     if (name.length < 2 || name.length > 80) {
@@ -4092,10 +4127,15 @@ app.put('/api/organization/setup', verifyToken, scopeToOrganization, requireRole
     }
     const bm = parseBusinessModel(req.body);
     if (bm.error) return res.status(400).json({ error: bm.error });
+    const logo = req.body?.logo_data_url || null;
+    if (logo && (typeof logo !== 'string' || logo.length > 600000 || !/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(logo))) {
+      return res.status(400).json({ error: 'El logo no es válido: usa PNG, JPG o WebP de máximo 450 KB.' });
+    }
     const r = await pool.query(
-      `UPDATE organizations SET name = $2, business_model = $3, physical_variant = $4, needs_setup = false
+      `UPDATE organizations SET name = $2, business_model = $3, physical_variant = $4, needs_setup = false,
+              logo_data_url = COALESCE($5, logo_data_url)
        WHERE id = $1 AND needs_setup = true`,
-      [req.organizationId, name, bm.model, bm.variant],
+      [req.user.organizationId, name, bm.model, bm.variant, logo],
     );
     if (r.rowCount === 0) return res.status(409).json({ error: 'Esta empresa ya está configurada' });
     return res.json({ ok: true });
