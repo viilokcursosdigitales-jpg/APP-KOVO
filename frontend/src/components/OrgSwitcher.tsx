@@ -7,7 +7,7 @@ import { ds } from '../design-system/ds';
 import { BRANDING_UPDATED_EVENT, orgInitials, resizeLogoFile } from '../utils/orgBranding';
 import { CountryCurrencyFields } from './OrgCountryFields';
 import { BusinessModelPicker } from './BusinessModelPicker';
-import { OrgAvatar } from './OrgLogo';
+import { UserPhoto } from './UserPhotoPicker';
 import { useAuth } from '../auth/AuthContext';
 import { isBusinessModelChoiceComplete, type BusinessModelChoice } from '../businessModels';
 import { PLAN_COPY } from '../utils/billing';
@@ -158,19 +158,20 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
   );
 }
 
-/** Cabecera del menú en el Panel: quién es el dueño de la cuenta (con el logo de su primera empresa). */
+/** Cabecera del menú en el Panel: foto y correo del dueño de la cuenta. Al pulsarla se abre «Cuenta». */
 export function AccountHeader() {
   const { user } = useAuth();
-  const { orgs } = useMyOrganizations();
-  const own = (orgs || []).find((o) => o.role === 'owner' && o.logo_data_url);
   const name = user?.name || 'Mi cuenta';
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '4px 14px 20px' }}>
-      <OrgAvatar logo={own?.logo_data_url} name={name} size={64} />
-      <span style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, textAlign: 'center', lineHeight: 1.3, wordBreak: 'break-word' }}>
-        {name}
-      </span>
-    </div>
+    <Link
+      to="/profile"
+      title="Configurar mi cuenta"
+      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '4px 14px 20px', textDecoration: 'none' }}
+    >
+      <UserPhoto photo={user?.photo_data_url} name={name} size={64} />
+      <span style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, textAlign: 'center', wordBreak: 'break-word' }}>{name}</span>
+      <span style={{ fontSize: 11, color: ds.textMuted, textAlign: 'center', wordBreak: 'break-all' }}>{user?.email}</span>
+    </Link>
   );
 }
 

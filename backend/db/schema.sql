@@ -522,6 +522,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery_hashes TEXT[];
 -- Zona horaria del usuario (IANA). timezone_auto = la toma del dispositivo al entrar
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone VARCHAR(64);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone_auto BOOLEAN NOT NULL DEFAULT true;
+-- Foto del usuario (data URL pequeña, la reduce el navegador)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_data_url TEXT;
 
 -- Dropi (MCP oficial, OAuth por empresa, solo lectura): pedidos para el Reporte Dropi sin subir el Excel
 CREATE TABLE IF NOT EXISTS dropi_oauth_clients (

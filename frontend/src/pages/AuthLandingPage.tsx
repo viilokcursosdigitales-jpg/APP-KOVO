@@ -1,3 +1,4 @@
+import { UserPhotoPicker } from '../components/UserPhotoPicker';
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { IconArrowRight, IconCheck, IconChevronDown, IconQuote, IconShieldCheck } from '@tabler/icons-react';
@@ -203,6 +204,7 @@ export default function AuthLandingPage() {
   const [organizationName, setOrganizationName] = useState('');
   const [businessChoice, setBusinessChoice] = useState<BusinessModelChoice | null>(null);
   const [name, setName] = useState('');
+  const [regPhoto, setRegPhoto] = useState<string | null>(null);
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regError, setRegError] = useState('');
@@ -337,6 +339,7 @@ export default function AuthLandingPage() {
         body: JSON.stringify({
           organizationName: organizationName.trim(),
           name: name.trim(),
+          photo_data_url: regPhoto,
           email: regEmail.trim(),
           password: regPassword,
           business_model: businessChoice?.model,
@@ -478,6 +481,10 @@ export default function AuthLandingPage() {
                   {regError && <div style={alertBox(ds.dangerBg, ds.dangerText)}>{regError}</div>}
 
                   <form onSubmit={handleRegister}>
+                    <div style={{ ...labelSt, display: 'block' }}>
+                      <div style={{ marginBottom: 8 }}>Tu foto (opcional)</div>
+                      <UserPhotoPicker photo={regPhoto} name={name} disabled={regLoading || regSuccess} onChange={setRegPhoto} />
+                    </div>
                     <label style={labelSt}>
                       Tu nombre
                       <input

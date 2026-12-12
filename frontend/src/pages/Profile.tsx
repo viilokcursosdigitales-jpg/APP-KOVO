@@ -6,6 +6,7 @@ import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { TwoFactorSection } from '../components/TwoFactorSection';
 import { TimezoneSection } from '../components/TimezoneSection';
+import { UserPhoto, UserPhotoPicker } from '../components/UserPhotoPicker';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
 
@@ -26,12 +27,16 @@ export default function Profile() {
   };
   const navigate = useNavigate();
   const [name, setName] = useState(user?.name ?? '');
+  const [photo, setPhoto] = useState<string | null>(user?.photo_data_url ?? null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (user) setName(user.name);
+    if (user) {
+      setName(user.name);
+      setPhoto(user.photo_data_url ?? null);
+    }
   }, [user]);
 
   async function handleSave(e: FormEvent) {
@@ -47,7 +52,7 @@ export default function Profile() {
     try {
       const res = await apiFetch('/api/auth/profile', {
         method: 'PUT',
-        body: JSON.stringify({ name: trimmed }),
+        body: JSON.stringify({ name: trimmed, photo_data_url: photo }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -73,13 +78,6 @@ export default function Profile() {
     return null;
   }
 
-  const initials = user.name
-    .split(/\s+/)
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
   return (
     <div style={{ maxWidth: 560 }}>
       <PageHeader title="Cuenta" subtitle="Tus datos, tu sesión, la apariencia y la seguridad de tu acceso." />
@@ -96,23 +94,7 @@ export default function Profile() {
           gap: 16,
         }}
       >
-        <div
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: '50%',
-            background: ds.brandBg,
-            color: ds.brand,
-            fontWeight: 700,
-            fontSize: 18,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          {initials}
-        </div>
+        <UserPhoto photo={user.photo_data_url} name={user.name} size={56} />
         <div>
           <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>{user.name}</div>
           <div style={{ fontSize: 12, color: ds.textMuted, marginTop: 4 }}>{user.email}</div>
@@ -135,6 +117,9 @@ export default function Profile() {
       >
         <div style={{ fontSize: 13, fontWeight: 600, color: ds.textPrimary, marginBottom: 16 }}>Datos personales</div>
         <form onSubmit={handleSave}>
+          <div style={{ marginBottom: 16 }}>
+            <UserPhotoPicker photo={photo} name={name} disabled={saving} onChange={setPhoto} />
+          </div>
           <label style={labelStyle}>
             Nombre
             <input

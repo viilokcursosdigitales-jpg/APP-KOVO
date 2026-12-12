@@ -30,6 +30,7 @@ export type AuthUser = {
   id: number;
   name: string;
   email: string;
+  photo_data_url?: string | null;
   created_at: string;
   /** Zona horaria guardada (IANA). */
   timezone?: string | null;

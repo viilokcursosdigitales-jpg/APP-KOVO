@@ -1566,9 +1566,17 @@ function parseBusinessModel(body) {
 }
 
 /** Sesión del usuario en una empresa; sin organizationId, la última empresa que usó. */
+/** Foto de usuario: vacía (sin foto) o imagen pequeña en data URL. */
+function parseUserPhoto(raw) {
+  if (raw === null || raw === undefined || raw === '') return { photo: null };
+  if (typeof raw !== 'string' || raw.length > 600000) return { error: 'La foto es demasiado grande (máx. ~450 KB).' };
+  if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(raw)) return { error: 'Formato no válido: usa PNG, JPG o WebP.' };
+  return { photo: raw };
+}
+
 async function buildSessionPayload(userId, organizationId) {
   const uq = await pool.query(
-    `SELECT u.id, u.name, u.email, u.created_at, u.organization_id, u.role, u.timezone, u.timezone_auto
+    `SELECT u.id, u.name, u.email, u.created_at, u.organization_id, u.role, u.timezone, u.timezone_auto, u.photo_data_url
      FROM users u WHERE u.id = $1 AND u.is_active = true`,
     [userId],
   );
@@ -1592,6 +1600,7 @@ async function buildSessionPayload(userId, organizationId) {
       id: u.id,
       name: u.name,
       email: u.email,
+      photo_data_url: u.photo_data_url || null,
       created_at: u.created_at,
       timezone: userTz.isValidTimeZone(u.timezone) ? String(u.timezone) : null,
       timezone_auto: u.timezone_auto !== false,
@@ -2688,6 +2697,8 @@ app.post('/api/auth/register', async (req, res) => {
     }
     const bm = parseBusinessModel(req.body);
     if (bm.error) return res.status(400).json({ error: bm.error });
+    const pic = parseUserPhoto(req.body?.photo_data_url);
+    if (pic.error) return res.status(400).json({ error: pic.error });
 
     const ex = await pool.query('SELECT id FROM users WHERE lower(email) = lower($1)', [em]);
     if (ex.rowCount > 0) {
@@ -2715,9 +2726,9 @@ app.post('/api/auth/register', async (req, res) => {
     const orgId = orgIns.rows[0].id;
 
     const userIns = await pool.query(
-      `INSERT INTO users (name, email, password_hash, organization_id, role, is_active)
-       VALUES ($1, $2, $3, $4, 'owner', true) RETURNING id`,
-      [n, em, password_hash, orgId],
+      `INSERT INTO users (name, email, password_hash, organization_id, role, is_active, photo_data_url)
+       VALUES ($1, $2, $3, $4, 'owner', true, $5) RETURNING id`,
+      [n, em, password_hash, orgId, pic.photo],
     );
     await pool.query(
       `INSERT INTO organization_members (user_id, organization_id, role, is_active)
@@ -3798,9 +3809,14 @@ app.put('/api/auth/profile', verifyToken, async (req, res) => {
       return res.status(400).json({ error: 'El nombre debe tener al menos 2 caracteres' });
     }
 
+    // La foto solo cambia si viene en la petición.
+    const changesPhoto = req.body?.photo_data_url !== undefined;
+    const pic = parseUserPhoto(req.body?.photo_data_url);
+    if (pic.error) return res.status(400).json({ error: pic.error });
+
     const result = await pool.query(
-      'UPDATE users SET name = $1 WHERE id = $2',
-      [name, req.user.userId],
+      changesPhoto ? 'UPDATE users SET name = $1, photo_data_url = $3 WHERE id = $2' : 'UPDATE users SET name = $1 WHERE id = $2',
+      changesPhoto ? [name, req.user.userId, pic.photo] : [name, req.user.userId],
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: 'Usuario no encontrado' });
