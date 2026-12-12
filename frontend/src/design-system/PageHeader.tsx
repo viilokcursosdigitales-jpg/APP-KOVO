@@ -17,12 +17,15 @@ export function PageHeader({
   subtitle,
   right,
   titleFitLongestWord,
+  hideDate,
 }: {
   title: string;
   subtitle?: string;
   right?: ReactNode;
   /** Ancho del título = palabra más ancha + padding horizontal (p. ej. tres palabras en columna). */
   titleFitLongestWord?: boolean;
+  /** Sin la fecha de hoy sobre el título. */
+  hideDate?: boolean;
 }) {
   const titleWords = title.trim().split(/\s+/).filter(Boolean);
 
@@ -38,17 +41,19 @@ export function PageHeader({
       }}
     >
       <div>
-        <div
-          style={{
-            fontSize: 11,
-            textTransform: 'uppercase',
-            letterSpacing: '0.3px',
-            color: ds.textMuted,
-            marginBottom: 6,
-          }}
-        >
-          {formatHeaderDate()}
-        </div>
+        {hideDate ? null : (
+          <div
+            style={{
+              fontSize: 11,
+              textTransform: 'uppercase',
+              letterSpacing: '0.3px',
+              color: ds.textMuted,
+              marginBottom: 6,
+            }}
+          >
+            {formatHeaderDate()}
+          </div>
+        )}
         <h1
           style={{
             margin: 0,

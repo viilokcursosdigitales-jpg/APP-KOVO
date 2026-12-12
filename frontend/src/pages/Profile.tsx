@@ -6,6 +6,7 @@ import { ds } from '../design-system/ds';
 import { PageHeader } from '../design-system/PageHeader';
 import { TwoFactorSection } from '../components/TwoFactorSection';
 import { TimezoneSection } from '../components/TimezoneSection';
+import { AccountAccess } from '../components/AccountAccess';
 import { UserPhoto, UserPhotoPicker } from '../components/UserPhotoPicker';
 import { inputStyle, labelStyle, primaryButton } from './authStyles';
 import { getStoredTheme, setTheme, type ThemeMode } from '../theme/themeMode';
@@ -172,6 +173,8 @@ export default function Profile() {
           </button>
         </div>
       </div>
+
+      <AccountAccess />
 
       {/* Apariencia */}
       <section

@@ -3862,6 +3862,74 @@ app.get('/api/dashboard-content', verifyToken, async (req, res) => {
   }
 });
 
+/** Correos con permisos fijos en el código: no se cambian ni se pueden tomar. */
+const LOCKED_EMAILS = [SUBSCRIPTION_BYPASS_EMAIL, ADMIN_USERS_EMAIL, 'carlitos.viilok@gmail.com'];
+
+/** Intentos fallidos de contraseña actual por usuario (en memoria): 5 cada 15 minutos. */
+const passwordFails = new Map();
+
+/** Comprueba la contraseña actual; si falla responde y devuelve null. */
+async function requireCurrentPassword(req, res) {
+  const id = req.user.userId;
+  const now = Date.now();
+  const recent = (passwordFails.get(id) || []).filter((t) => now - t < 15 * 60 * 1000);
+  if (recent.length >= 5) {
+    res.status(429).json({ error: 'Demasiados intentos. Espera 15 minutos.' });
+    return null;
+  }
+  const { rows } = await pool.query('SELECT email, password_hash FROM users WHERE id = $1', [id]);
+  const user = rows[0];
+  if (!user || !bcrypt.compareSync(String(req.body?.current_password || ''), user.password_hash)) {
+    passwordFails.set(id, [...recent, now]);
+    // 400 y no 401: un 401 cerraría la sesión en el navegador.
+    res.status(400).json({ error: 'La contraseña actual no es correcta' });
+    return null;
+  }
+  passwordFails.delete(id);
+  return user;
+}
+
+app.put('/api/auth/email', verifyToken, async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    if (!isValidEmail(email)) return res.status(400).json({ error: 'Email no válido' });
+    const user = await requireCurrentPassword(req, res);
+    if (!user) return undefined;
+    if (LOCKED_EMAILS.includes(normalizeEmailAddress(user.email)) || LOCKED_EMAILS.includes(normalizeEmailAddress(email))) {
+      return res.status(403).json({ error: 'Ese correo no se puede cambiar ni usar' });
+    }
+    const taken = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1) AND id <> $2', [email, req.user.userId]);
+    if (taken.rowCount > 0) return res.status(409).json({ error: 'Ya existe una cuenta con este email' });
+    // El enlace de restablecer enviado al correo anterior deja de valer.
+    await pool.query('UPDATE users SET email = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2', [
+      email,
+      req.user.userId,
+    ]);
+    return res.json({ ok: true });
+  } catch (e) {
+    if (e && e.code === '23505') return res.status(409).json({ error: 'Ya existe una cuenta con este email' });
+    console.error('[auth/email]', e);
+    return res.status(500).json({ error: 'No se pudo cambiar el correo' });
+  }
+});
+
+app.put('/api/auth/password', verifyToken, async (req, res) => {
+  try {
+    const next = String(req.body?.new_password || '');
+    if (next.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
+    const user = await requireCurrentPassword(req, res);
+    if (!user) return undefined;
+    await pool.query('UPDATE users SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2', [
+      bcrypt.hashSync(next, BCRYPT_ROUNDS),
+      req.user.userId,
+    ]);
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[auth/password]', e);
+    return res.status(500).json({ error: 'No se pudo cambiar la contraseña' });
+  }
+});
+
 app.put('/api/auth/profile', verifyToken, async (req, res) => {
   try {
     const name = String(req.body?.name || '').trim();

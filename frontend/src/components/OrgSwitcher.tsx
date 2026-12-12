@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { IconCheck, IconKey, IconLogin2, IconPhoto, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
+import { IconCheck, IconDotsVertical, IconKey, IconLogin2, IconLogout, IconPencil, IconPhoto, IconPlus, IconRefresh, IconSettings, IconX } from '@tabler/icons-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch, clearApiGetCache, TOKEN_KEY } from '../auth/api';
 import { firstAllowedPath } from '../appModules';
@@ -160,20 +160,87 @@ function OrgTile({ org, size, active }: { org: { name: string; logo_data_url: st
   );
 }
 
-/** Cabecera del menú en el Panel: foto y correo del dueño de la cuenta. Al pulsarla se abre «Cuenta». */
+/** Cabecera del menú en el Panel: la cuenta, con lápiz para editarla y menú de tres puntos. */
 export function AccountHeader() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const name = user?.name || 'Mi cuenta';
+
+  // El menú se cierra al hacer clic fuera o con Escape.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const item: CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%',
+    padding: '10px 12px',
+    border: 'none',
+    background: 'none',
+    font: 'inherit',
+    fontSize: 14,
+    textAlign: 'left',
+    color: ds.textPrimary,
+    textDecoration: 'none',
+    cursor: 'pointer',
+  };
+
   return (
-    <Link
-      to="/profile"
-      title="Configurar mi cuenta"
-      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '4px 14px 20px', textDecoration: 'none' }}
-    >
-      <UserPhoto photo={user?.photo_data_url} name={name} size={64} />
+    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '4px 14px 20px' }}>
+      <div ref={box} style={{ position: 'absolute', top: -6, right: 10, zIndex: 40 }}>
+        <button
+          type="button"
+          aria-label="Opciones de la cuenta"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          style={{ width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${ds.borderCard}`, borderRadius: 8, background: ds.bgCard, color: ds.textPrimary, cursor: 'pointer' }}
+        >
+          <IconDotsVertical size={16} />
+        </button>
+        {open ? (
+          <div
+            role="menu"
+            style={{ position: 'absolute', top: 36, left: 0, width: 190, padding: 6, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 12, boxShadow: '0 12px 32px rgba(16, 24, 40, 0.16)' }}
+          >
+            <Link role="menuitem" to="/profile" style={item}>
+              <IconSettings size={16} /> Configurar cuenta
+            </Link>
+            <button role="menuitem" type="button" onClick={logout} style={{ ...item, color: ds.dangerText, borderTop: `1px solid ${ds.borderCard}` }}>
+              <IconLogout size={16} /> Cerrar sesión
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <span style={{ position: 'relative', display: 'inline-flex' }}>
+        <UserPhoto photo={user?.photo_data_url} name={name} size={64} />
+        <Link
+          to="/profile"
+          title="Editar mi cuenta"
+          aria-label="Editar mi cuenta"
+          style={{ position: 'absolute', right: -8, bottom: -4, width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: ds.brand, color: ds.textOnBrand, border: `2px solid ${ds.bgApp}` }}
+        >
+          <IconPencil size={14} />
+        </Link>
+      </span>
       <span style={{ fontSize: 14, fontWeight: 600, color: ds.textPrimary, textAlign: 'center', wordBreak: 'break-word' }}>{name}</span>
       <span style={{ fontSize: 11, color: ds.textMuted, textAlign: 'center', wordBreak: 'break-all' }}>{user?.email}</span>
-    </Link>
+    </div>
   );
 }
 
