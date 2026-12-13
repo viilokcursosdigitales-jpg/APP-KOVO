@@ -365,14 +365,6 @@ export default function ShopifyConectarV2() {
                 >
                   {connectLoading ? 'Conectando…' : 'Conectar con Shopify'}
                 </button>
-                <a
-                  href="/guia-shopify"
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ fontSize: 13, fontWeight: 600, color: ds.brand, textDecoration: 'underline' }}
-                >
-                  Ver instructivo ↗
-                </a>
               </div>
             </>
           )}

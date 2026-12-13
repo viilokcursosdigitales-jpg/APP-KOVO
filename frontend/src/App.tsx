@@ -11,7 +11,6 @@ import PedidosOrderEditPage from './pages/PedidosOrderEditPage';
 
 import { CHOOSE_COMPANY_KEY } from './components/EntryGate';
 const CanalesPage = lazy(() => import('./pages/CanalesPage'));
-const GuiaShopifyPage = lazy(() => import('./pages/GuiaShopifyPage'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const InicioPage = lazy(() => import('./pages/InicioEditorialPage'));
 const InventarioPage = lazy(() => import('./pages/InventarioPage'));
@@ -151,7 +150,6 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/guia-shopify" element={<GuiaShopifyPage />} />
 
         <Route element={<PrivateRoute />}>
           <Route element={<AppShell />}>
