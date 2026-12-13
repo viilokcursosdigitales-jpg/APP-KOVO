@@ -9,14 +9,30 @@ const SCOPES =
   'read_orders,write_orders,read_products,write_products,read_inventory,write_inventory,read_customers,read_analytics,read_reports,read_fulfillments,write_fulfillments,read_shipping,read_locations';
 
 const STEPS: { title: string; text: string; copy?: string }[] = [
-  { title: 'Abre el panel de desarrollo', text: 'En tu Shopify: Configuración → Apps → Desarrollar apps → Dev Dashboard.' },
-  { title: 'Crea la app', text: 'Toca «Crear app» y llámala KOVO.' },
-  { title: 'Pega la dirección de redirección', text: 'En el campo «Redirect URLs»:', copy: REDIRECT_URL },
-  { title: 'Pega los permisos', text: 'En el campo «Scopes»:', copy: SCOPES },
-  { title: 'Publica e instala', text: 'Publica la versión e instala la app en tu tienda.' },
+  {
+    title: 'Abre el panel de desarrollo',
+    text: 'En tu Shopify: Configuración → Apps → botón «Desarrollar apps» (arriba a la derecha) y entra al Dev Dashboard.',
+  },
+  { title: 'Crea la app', text: 'Toca «Crear una app» y en «Nombre de la app» escribe KOVO.' },
+  {
+    title: 'Llena la URL de la app',
+    text: 'Pega esto en «URL de la app» y desmarca «Incrustar app en el panel de control de Shopify».',
+    copy: 'https://kovo.services',
+  },
+  { title: 'Pega la dirección de redirección', text: 'En «URL de redireccionamiento permitidas»:', copy: REDIRECT_URL },
+  { title: 'Pega los permisos', text: 'En «Alcances»:', copy: SCOPES },
+  {
+    title: 'Lanza la versión',
+    text: 'Deja la versión de webhooks como está, toca «Crear app» y confirma con «Lanzar».',
+  },
+  {
+    title: 'Pide acceso a los datos de clientes',
+    text: 'En tu app: Configuración → «Solicitudes de acceso» → Datos protegidos del cliente → Gestionar. Marca los datos de cliente, nombre, dirección, teléfono y correo, y toca «Solicitar acceso». Sin este paso no llegan los pedidos.',
+  },
+  { title: 'Copia tus credenciales', text: 'En «Configuración» de la app, copia el «ID de cliente» y el «Secreto del cliente».' },
   {
     title: 'Conecta en KOVO',
-    text: 'Copia el Client ID y el Client Secret de tu app, pégalos en KOVO junto con la URL de tu tienda (termina en .myshopify.com) y toca «Conectar con Shopify».',
+    text: 'En KOVO, pega la URL de tu tienda (termina en .myshopify.com), el ID de cliente en «Client ID» y el secreto en «Client Secret», y toca «Conectar con Shopify». Cuando Shopify lo pida, toca «Instalar». Usa el mismo navegador donde tienes abierta tu tienda.',
   },
 ];
 
@@ -46,7 +62,7 @@ export default function GuiaShopifyPage() {
     <div style={{ minHeight: '100vh', background: ds.bgSubtle, padding: '24px 14px', boxSizing: 'border-box' }}>
       <main style={{ maxWidth: 640, margin: '0 auto', background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: '26px 24px' }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: ds.brand }}>KOVO</div>
-        <h1 style={{ fontSize: 21, fontWeight: 700, color: ds.textPrimary, margin: '4px 0 22px' }}>Conecta tu tienda Shopify en 6 pasos</h1>
+        <h1 style={{ fontSize: 21, fontWeight: 700, color: ds.textPrimary, margin: '4px 0 22px' }}>Conecta tu tienda Shopify en {STEPS.length} pasos</h1>
         <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {STEPS.map((step, i) => (
             <li key={step.title} style={{ display: 'flex', gap: 14, marginBottom: 18 }}>
