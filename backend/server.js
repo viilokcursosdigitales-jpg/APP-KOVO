@@ -1415,6 +1415,12 @@ app.use(
   require('./routes/finanzasEcommerce')({ pool, verifyToken, scopeToOrganization, requireRole }),
 );
 
+// Control de gestión: costeos guardados, reglas y base de pedidos.
+app.use(
+  '/api/control-gestion',
+  require('./routes/controlGestion')({ pool, verifyToken, scopeToOrganization, requireRole }),
+);
+
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
 app.use(
   '/api/fisico',

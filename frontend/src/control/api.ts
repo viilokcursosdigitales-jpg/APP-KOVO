@@ -1,0 +1,67 @@
+/** Lectura y guardado para «Control de gestión». */
+import { apiFetch } from '../auth/api';
+import { sendJson } from '../fisico/data';
+import type { CostLine, Rates } from './costeo';
+import type { DropiRowApi, PancakeRow, ShopifyOrder } from './pedidos';
+
+export type Costing = {
+  id: number;
+  product_key: string;
+  product_name: string;
+  label: string;
+  price: number;
+  lines: CostLine[];
+  rates: Rates;
+  active: boolean;
+  created_at: string;
+};
+
+export type Rules = {
+  share_ant_pct: number;
+  reemb_ant_pct: number;
+  dev_cod_pct: number;
+  min_margin_pct: number;
+  min_orders: number;
+};
+export type Channel = 'shopify' | 'poscake';
+export type Settings = { rules: Rules; campaign_channels: Record<string, Channel> };
+
+export async function getJson<T>(path: string, fallback = 'No se pudieron leer los datos'): Promise<T> {
+  const r = await apiFetch(path);
+  const j = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (!r.ok) throw new Error(j.error || fallback);
+  return j;
+}
+
+export const loadCostings = () => getJson<{ costings: Costing[] }>('/api/control-gestion/costeos').then((j) => j.costings);
+export const saveCosting = (body: Omit<Costing, 'id' | 'active' | 'created_at'>) =>
+  sendJson<{ costings: Costing[] }>('/api/control-gestion/costeos', 'POST', body).then((j) => j.costings);
+export const activateCosting = (id: number) =>
+  sendJson<{ costings: Costing[] }>(`/api/control-gestion/costeos/${id}/vigente`, 'PUT', {}).then((j) => j.costings);
+export const deleteCosting = (id: number) =>
+  sendJson<{ costings: Costing[] }>(`/api/control-gestion/costeos/${id}`, 'DELETE').then((j) => j.costings);
+
+export const loadSettings = () => getJson<Settings>('/api/control-gestion/ajustes');
+export const saveSettings = (body: Partial<Settings>) => sendJson<Settings>('/api/control-gestion/ajustes', 'PUT', body);
+
+export type OrdersResponse = {
+  dropi: { connected: boolean; orders: DropiRowApi[] };
+  poscake: { connected: boolean; orders: PancakeRow[] };
+};
+export const loadStoreOrders = (since: string, until: string) =>
+  getJson<OrdersResponse>(`/api/control-gestion/pedidos?since=${since}&until=${until}`, 'No se pudieron leer los pedidos');
+
+export async function loadShopifyOrders(since: string, until: string): Promise<{ connected: boolean; orders: ShopifyOrder[] }> {
+  const r = await apiFetch(`/api/shopify/orders?date_from=${since}&date_to=${until}&purpose=productos_top`);
+  const j = (await r.json().catch(() => ({}))) as { orders?: ShopifyOrder[]; error?: string; code?: string };
+  if (j.code === 'not_connected') return { connected: false, orders: [] };
+  if (!r.ok) throw new Error(j.error || 'No se pudieron leer los pedidos de Shopify');
+  return { connected: true, orders: j.orders || [] };
+}
+
+export type ShopifyProduct = { id: number; title: string };
+/** Sin Shopify conectado devuelve una lista vacía. */
+export const loadShopifyProducts = () =>
+  getJson<{ products?: ShopifyProduct[] }>('/api/shopify/products')
+    .then((j) => j.products || [])
+    .catch(() => [] as ShopifyProduct[]);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { apiFetch, getStoredToken } from '../auth/api';
@@ -52,6 +52,8 @@ type NavItem = {
   models?: readonly BusinessModelId[];
   /** Módulo aún no construido: se marca «Pronto». */
   soon?: boolean;
+  /** Subtítulo dentro del grupo: se muestra antes del primer ítem que lo lleva. */
+  section?: string;
   /** En productos físicos: variantes que lo ven. Sin valor: las dos. */
   variants?: readonly PhysicalVariantId[];
   /** Solo lo ve el dueño de la herramienta (cavimo25@gmail.com) dentro de su empresa Raizko. */
@@ -68,6 +70,7 @@ type CollapsibleGroupId =
   | 'logistica'
   | 'inventario'
   | 'operacion'
+  | 'control'
   | 'finanzas'
   | 'herramientas'
   | 'integraciones'
@@ -83,6 +86,7 @@ const defaultExpandedState: CollapseState = {
   logistica: true,
   inventario: true,
   operacion: true,
+  control: true,
   finanzas: true,
   herramientas: true,
   integraciones: true,
@@ -226,6 +230,13 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
     soonItem('estado-resultados', <IconTrendingUp />, NO_FISICO),
   ];
+  const control: NavItem[] = [
+    { to: '/control/costeo', label: 'Costeo de productos', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
+    { to: '/control/pedidos', label: 'Base de pedidos', icon: <IconCart />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Registro de operaciones' },
+    { to: '/control/costos', label: 'Costos y fletes', icon: <IconPackage />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
+    { to: '/control/reglas', label: 'Reglas de cálculo', icon: <IconSettings />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
+    { to: '/control/campanas', label: 'Campañas de Meta', icon: <IconMegaphone />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
+  ];
   const herramientas: NavItem[] = [
     // En producto propio no se muestra Herramientas: la calculadora es solo para dropshipping.
     { to: '/calculadora-cod', label: 'Calculadora contra entrega', icon: <IconCalculadora />, moduleId: 'calculadora_cod', models: FISICO, variants: ['dropshipping'] },
@@ -260,6 +271,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const ventasVisible = visibleByAccess(ventas);
   const marketingVisible = visibleByAccess(marketing);
   const finanzasVisible = visibleByAccess(finanzas);
+  const controlVisible = visibleByAccess(control);
   const logisticaVisible = visibleByAccess(logistica);
   const inventarioVisible = visibleByAccess(inventario);
   const operacionVisible = visibleByAccess(operacion);
@@ -410,7 +422,16 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
           }}
         >
           <div style={{ overflow: 'hidden' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{items.map(renderItem)}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {items.map((item, i) => (
+                <Fragment key={item.to}>
+                  {item.section && item.section !== items[i - 1]?.section ? (
+                    <span style={{ margin: '8px 20px 2px', fontSize: 11, fontWeight: 600, color: ds.textMuted }}>{item.section}</span>
+                  ) : null}
+                  {renderItem(item)}
+                </Fragment>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -477,6 +498,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
       ['logistica', 'Logística', <IconTruck />, logisticaVisible],
       ['inventario', isDropshipping ? 'Productos' : 'Inventario', <IconPackage />, inventarioVisible],
       ['operacion', OPERACION_LABEL[businessModel], <IconUsers />, operacionVisible],
+      ['control', 'Control de gestión', <IconTarget />, controlVisible],
       ['finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible],
       ['herramientas', 'Herramientas', <IconCalculadora />, herramientasVisible],
     ]

@@ -893,3 +893,27 @@ ALTER TABLE drive_connections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS shopify_connections_v2 ADD COLUMN IF NOT EXISTS refresh_token_encrypted TEXT;
 ALTER TABLE IF EXISTS shopify_connections_v2 ADD COLUMN IF NOT EXISTS token_expires_at TIMESTAMPTZ;
 ALTER TABLE IF EXISTS shopify_connections_v2 ADD COLUMN IF NOT EXISTS refresh_expires_at TIMESTAMPTZ;
+
+-- Control de gestión: costeos guardados por producto, reglas y canal de cada campaña; productos de cada pedido de Poscake.
+CREATE TABLE IF NOT EXISTS cg_costings (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  product_key TEXT NOT NULL,
+  product_name TEXT NOT NULL,
+  label TEXT NOT NULL,
+  price DOUBLE PRECISION NOT NULL,
+  lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+  rates JSONB NOT NULL DEFAULT '{}'::jsonb,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_cg_costings_org ON cg_costings (organization_id, product_key);
+CREATE TABLE IF NOT EXISTS cg_settings (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  rules JSONB NOT NULL DEFAULT '{}'::jsonb,
+  campaign_channels JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE cg_costings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cg_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS items JSONB;

@@ -44,6 +44,11 @@ const GastosFijosPage = lazy(() => import('./pages/fisico/GastosFijosPage'));
 const FinanzasCostosPage = lazy(() => import('./pages/fisico/FinanzasCostosPage'));
 const GastosMesPage = lazy(() => import('./pages/fisico/GastosMesPage'));
 const FinanzasTableroPage = lazy(() => import('./pages/fisico/FinanzasTableroPage'));
+const CosteoPage = lazy(() => import('./pages/control/CosteoPage'));
+const BasePedidosPage = lazy(() => import('./pages/control/BasePedidosPage'));
+const CostosFletesPage = lazy(() => import('./pages/control/CostosFletesPage'));
+const ReglasPage = lazy(() => import('./pages/control/ReglasPage'));
+const CampanasPage = lazy(() => import('./pages/control/CampanasPage'));
 const FinanzasComparativoPage = lazy(() => import('./pages/fisico/FinanzasComparativoPage'));
 const MarketingTableroPage = lazy(() => import('./pages/fisico/MarketingTableroPage'));
 const LogisticaTableroPage = lazy(() => import('./pages/fisico/LogisticaTableroPage'));
@@ -219,6 +224,11 @@ export default function App() {
               <Route path="/finanzas/costos" element={<RouteErrorBoundary><FinanzasCostosPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/gastos-mes" element={<RouteErrorBoundary><GastosMesPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/tablero" element={<RouteErrorBoundary><FinanzasTableroPage /></RouteErrorBoundary>} />
+              <Route path="/control/costeo" element={<RouteErrorBoundary><CosteoPage /></RouteErrorBoundary>} />
+              <Route path="/control/pedidos" element={<RouteErrorBoundary><BasePedidosPage /></RouteErrorBoundary>} />
+              <Route path="/control/costos" element={<RouteErrorBoundary><CostosFletesPage /></RouteErrorBoundary>} />
+              <Route path="/control/reglas" element={<RouteErrorBoundary><ReglasPage /></RouteErrorBoundary>} />
+              <Route path="/control/campanas" element={<RouteErrorBoundary><CampanasPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/comparativo" element={<RouteErrorBoundary><FinanzasComparativoPage /></RouteErrorBoundary>} />
             </Route>
             <Route path="/panel" element={<PanelPage />} />
