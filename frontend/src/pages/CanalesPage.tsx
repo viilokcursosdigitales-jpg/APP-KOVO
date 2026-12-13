@@ -12,6 +12,8 @@ type ShopifyConnection = {
   shop_domain: string | null;
   scope: string | null;
   installed_at: string | null;
+  /** v2 = conectada con la app propia del cliente. */
+  source?: 'v1' | 'v2';
 };
 
 function ShopifyGlyph() {
@@ -291,7 +293,7 @@ export default function CanalesPage() {
 
       {shopifyLoading || appPropia === null ? (
         <span style={{ fontSize: 13, color: ds.textMuted }}>Cargando…</span>
-      ) : shopifyConnected || !appPropia ? (
+      ) : !appPropia || (shopifyConnected && shopifyConn?.source !== 'v2') ? (
       <div>
         <div
           style={{

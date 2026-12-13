@@ -10322,6 +10322,7 @@ app.get('/api/shopify/connection', verifyToken, scopeToOrganization, async (req,
       shop_domain: row.shop_domain,
       scope: row.scope,
       installed_at: row.installed_at,
+      source: row.connection_source,
     });
   } catch (e) {
     console.error(e);
@@ -10336,7 +10337,9 @@ app.delete('/api/shopify/connection', verifyToken, scopeToOrganization, async (r
        WHERE organization_id = $1 AND status = 'connected'`,
       [req.organizationId],
     );
-    res.json({ ok: true, disconnected: result.rowCount > 0 });
+    // También la conexión con app propia; si no, la tienda seguiría conectada.
+    const own = await pool.query(`DELETE FROM shopify_connections_v2 WHERE organization_id = $1`, [req.organizationId]);
+    res.json({ ok: true, disconnected: result.rowCount > 0 || own.rowCount > 0 });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'Error al desconectar Shopify' });
