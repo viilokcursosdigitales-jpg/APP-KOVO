@@ -435,7 +435,7 @@ export default function ConexionMetaADS() {
   };
 
   const handleDisconnect = useCallback(async () => {
-    if (!window.confirm('¿Desconectar Meta de KOVO?')) return;
+    if (!window.confirm('¿Desconectar Meta de KOVO? Se borra el token. Si no queda otra conexión de Meta, también se borran las métricas de anuncios guardadas.')) return;
     if (!saved) return;
     try {
       await apiFetch(`/api/meta/connections/${saved.connectionId}`, { method: 'DELETE' });

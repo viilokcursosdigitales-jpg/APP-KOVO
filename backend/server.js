@@ -60,6 +60,7 @@ const {
   encryptToken,
   decryptToken,
 } = require('./metaTokenService');
+const { purgeMetaForOrganization, removeMetaConnection } = require('./metaDataPurge');
 const { signMetaOAuthState, verifyMetaOAuthState, exchangeMetaOAuthCode } = require('./metaOAuth');
 const {
   sanitizeShopDomain,
@@ -1170,7 +1171,7 @@ async function softDeleteOrganization(client, orgId, reason, userId, kind = 'arc
     `UPDATE shopify_connections SET status = 'disconnected', updated_at = now() WHERE organization_id = $1`,
     [orgId],
   );
-  await client.query(`UPDATE meta_connections SET status = 'disconnected' WHERE organization_id = $1`, [orgId]);
+  await purgeMetaForOrganization(client, orgId, { permanent: k === 'deleted' });
   await client.query(`DELETE FROM invitations WHERE organization_id = $1 AND accepted_at IS NULL`, [orgId]);
 }
 
@@ -7484,19 +7485,24 @@ app.get('/api/meta/ads-funnel-panel', verifyToken, scopeToOrganization, async (r
 });
 
 app.delete('/api/meta/connections/:id', verifyToken, scopeToOrganization, async (req, res) => {
+  let client = null;
   try {
     const id = parseInt(req.params.id, 10);
-    const result = await pool.query(
-      'DELETE FROM meta_connections WHERE id = $1 AND organization_id = $2',
-      [id, req.organizationId],
-    );
-    if (result.rowCount === 0) {
+    if (!Number.isFinite(id)) return res.status(404).json({ error: 'Conexión no encontrada' });
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const removed = await removeMetaConnection(client, req.organizationId, id);
+    await client.query(removed ? 'COMMIT' : 'ROLLBACK');
+    if (!removed) {
       return res.status(404).json({ error: 'Conexión no encontrada' });
     }
     res.json({ ok: true, limits: await getUsageSnapshot(req.organizationId) });
   } catch (e) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error(e);
     res.status(500).json({ error: 'Error al eliminar la conexión' });
+  } finally {
+    if (client) client.release();
   }
 });
 
