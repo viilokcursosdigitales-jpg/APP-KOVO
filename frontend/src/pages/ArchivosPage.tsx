@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../auth/api';
 import { ds } from '../design-system/ds';
 import '../design-system/hoverCard.css';
+import { pdfCover } from './pdfCover';
 import { IconCopy, IconPencil, IconPlus, IconTrash } from '../design-system/icons';
 
 /**
@@ -351,6 +352,34 @@ function useBlobUrl(id: number | null) {
   return state && state.id === id ? state : { url: '', error: '' };
 }
 
+/** Primera página de un PDF. Se pide solo cuando la tarjeta está por verse. */
+function usePdfCover(file: OrgFile | null) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [cover, setCover] = useState<{ key: string; url: string } | null>(null);
+  const id = file?.id ?? null;
+  const key = file ? `${file.id}:${file.updated_at}` : '';
+  useEffect(() => {
+    const el = ref.current;
+    if (id === null || !el) return undefined;
+    let off = false;
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      pdfCover(key, () => fileBlob(id))
+        .then((url) => {
+          if (!off) setCover({ key, url });
+        })
+        .catch(() => {}); // si no se puede dibujar, queda el sello PDF
+    }, { rootMargin: '200px' });
+    seen.observe(el);
+    return () => {
+      off = true;
+      seen.disconnect();
+    };
+  }, [id, key]);
+  return { ref, url: cover && cover.key === key ? cover.url : '' };
+}
+
 /** Convierte una zona en destino para soltar un archivo arrastrado. */
 function useDropTarget(onDropEntry: (tipo: string, id: number) => void) {
   const [over, setOver] = useState(false);
@@ -528,6 +557,7 @@ const shortUrl = (p: Presentation) => p.url.replace(/^https?:\/\//, '');
 
 function Thumb({ entry }: { entry: Entry }) {
   const blob = useBlobUrl(entry.tipo === 'archivo' && isImage(entry.f) ? entry.f.id : null);
+  const pdf = usePdfCover(entry.tipo === 'archivo' && entry.f.mime === 'application/pdf' ? entry.f : null);
   if (entry.tipo === 'presentacion') {
     // La portada es la propia página, dibujada 4 veces más ancha y reducida.
     return (
@@ -545,8 +575,16 @@ function Thumb({ entry }: { entry: Entry }) {
   }
   if (blob.url) return <img src={blob.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />;
   const badge = badgeOf(extOf(entry.f.name));
+  if (pdf.url) {
+    return (
+      <div style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
+        <img src={pdf.url} alt="" style={{ display: 'block', width: '74%', margin: '0 auto', paddingTop: '4%', filter: 'drop-shadow(0 2px 6px rgba(15, 23, 42, 0.18))' }} />
+        <span style={{ position: 'absolute', right: 6, bottom: 6, background: badge.color, color: '#fff', fontWeight: 800, fontSize: 10, padding: '2px 6px', borderRadius: 5 }}>{badge.text}</span>
+      </div>
+    );
+  }
   return (
-    <div style={{ height: '100%', display: 'grid', placeItems: 'center' }}>
+    <div ref={pdf.ref} style={{ height: '100%', display: 'grid', placeItems: 'center' }}>
       <span style={{ background: badge.color, color: '#fff', fontWeight: 800, fontSize: 20, letterSpacing: '0.04em', padding: '14px 18px', borderRadius: 10 }}>{badge.text}</span>
     </div>
   );
