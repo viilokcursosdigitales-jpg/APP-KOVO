@@ -885,3 +885,8 @@ CREATE TABLE IF NOT EXISTS drive_connections (
 );
 ALTER TABLE drive_oauth_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE drive_connections ENABLE ROW LEVEL SECURITY;
+
+-- Shopify con app propia: llaves que vencen cada hora y se renuevan solas.
+ALTER TABLE IF EXISTS shopify_connections_v2 ADD COLUMN IF NOT EXISTS refresh_token_encrypted TEXT;
+ALTER TABLE IF EXISTS shopify_connections_v2 ADD COLUMN IF NOT EXISTS token_expires_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS shopify_connections_v2 ADD COLUMN IF NOT EXISTS refresh_expires_at TIMESTAMPTZ;

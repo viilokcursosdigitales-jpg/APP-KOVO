@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { sanitizeShopDomain } = require('../shopifyService');
 const { encryptShopifyToken, decryptShopifyToken } = require('../shopifyTokenCrypto');
+const { tokenFields } = require('../shopifyActiveConnection');
 
 const PROTECTED_OWNER_EMAILS = ['digitalocampo19@hotmail.com', 'cavimo25@gmail.com'];
 
@@ -214,6 +215,8 @@ function createShopifyV2Router({ pool, verifyToken, scopeToOrganization, require
           client_id: clientId,
           client_secret: clientSecret,
           code,
+          // Shopify exige llaves que vencen (con llave de renovación) a las apps nuevas.
+          expiring: 1,
         }),
       });
       const tokenBody = await tokenRes.json().catch(() => ({}));
@@ -226,9 +229,9 @@ function createShopifyV2Router({ pool, verifyToken, scopeToOrganization, require
         return redirectErr();
       }
 
-      let accessTokenEncrypted;
+      let tokens;
       try {
-        accessTokenEncrypted = encryptShopifyToken(String(tokenBody.access_token));
+        tokens = tokenFields(tokenBody);
       } catch (e) {
         console.error('[shopify-v2 callback] encryption', e);
         return redirectErr();
@@ -238,11 +241,14 @@ function createShopifyV2Router({ pool, verifyToken, scopeToOrganization, require
         `UPDATE shopify_connections_v2
          SET shop_domain = $2,
              access_token_encrypted = $3,
+             refresh_token_encrypted = $4,
+             token_expires_at = $5,
+             refresh_expires_at = $6,
              status = 'connected',
              connected_at = COALESCE(connected_at, now()),
              updated_at = now()
          WHERE organization_id = $1`,
-        [organizationId, shop, accessTokenEncrypted],
+        [organizationId, shop, tokens.access, tokens.refresh, tokens.accessExpiresAt, tokens.refreshExpiresAt],
       );
 
       return redirectOk();
