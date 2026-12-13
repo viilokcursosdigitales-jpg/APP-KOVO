@@ -26,7 +26,7 @@ type Presentation = {
   folder_id: number | null;
 };
 type Folder = { id: number; parent_id: number | null; name: string };
-type OrgFile = { id: number; folder_id: number | null; name: string; mime: string; size_bytes: number; updated_at: string };
+type OrgFile = { id: number; folder_id: number | null; name: string; mime: string; size_bytes: number; updated_at: string; share_url?: string | null };
 type DomainInfo = { domain: string; status: string } | null;
 type PickedFile = { path: string; size: number; data_base64: string };
 
@@ -694,8 +694,37 @@ function Crumb({ text, current, onGo, onDropEntry }: { text: string; current: bo
 
 /* ---------- Visor de un PDF o imagen ---------- */
 
-function FileViewer({ file, onBack, onDownload }: { file: OrgFile; onBack: () => void; onDownload: () => void }) {
+/** Link público de un PDF: se crea al pulsar «Copiar link» y se puede quitar. */
+function useShareLink(file: OrgFile, onChanged: (shareUrl: string) => void) {
+  const [state, setState] = useState<{ id: number; url: string; copied: boolean; error: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const cur = state && state.id === file.id ? state : { url: file.share_url || '', copied: false, error: '' };
+
+  const run = async (method: 'POST' | 'DELETE') => {
+    setBusy(true);
+    try {
+      const r = await apiFetch(`/api/archivos/${file.id}/compartir`, { method });
+      if (!r.ok) throw new Error(await errorOf(r));
+      const url = method === 'POST' ? String((await r.json()).url) : '';
+      let copied = false;
+      if (url) {
+        copied = await navigator.clipboard.writeText(url).then(() => true, () => false);
+      }
+      setState({ id: file.id, url, copied, error: '' });
+      clearApiGetCache('/api/archivos');
+      onChanged(url);
+    } catch (e) {
+      setState({ id: file.id, url: cur.url, copied: false, error: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { ...cur, busy, share: () => void run('POST'), unshare: () => void run('DELETE') };
+}
+
+function FileViewer({ file, onBack, onDownload, onChanged }: { file: OrgFile; onBack: () => void; onDownload: () => void; onChanged: (shareUrl: string) => void }) {
   const blob = useBlobUrl(file.id);
+  const link = useShareLink(file, onChanged);
   const kind = officeKind(file);
   const [office, setOffice] = useState<{ id: number; html: string; error: string } | null>(null);
   useEffect(() => {
@@ -737,10 +766,25 @@ function FileViewer({ file, onBack, onDownload }: { file: OrgFile; onBack: () =>
             ← Volver
           </button>
           <div style={{ flex: '1 1 220px', minWidth: 0, fontSize: 15, fontWeight: 600, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{file.name}</div>
+          {file.mime === 'application/pdf' ? (
+            <button type="button" style={{ ...softBtn, background: 'transparent', color: ds.brand, border: `1px solid ${ds.brand}`, opacity: link.busy ? 0.6 : 1 }} disabled={link.busy} onClick={link.share}>
+              <IconCopy size={14} /> {link.copied ? '¡Copiado!' : 'Copiar link'}
+            </button>
+          ) : null}
           <button type="button" style={primaryBtn} onClick={onDownload}>
             Descargar
           </button>
         </div>
+        {link.error ? <div style={{ marginTop: 10, fontSize: 13, color: ds.dangerText }}>{link.error}</div> : null}
+        {link.url ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 12, fontSize: 13, color: ds.textSecondary }}>
+            <span>{link.copied ? 'Link copiado.' : 'Este PDF está compartido.'} Cualquiera que tenga el link puede verlo sin iniciar sesión.</span>
+            <a href={link.url} target="_blank" rel="noreferrer" style={{ color: ds.brand, overflowWrap: 'anywhere' }}>{link.url}</a>
+            <button type="button" style={{ ...softBtn, marginLeft: 'auto', background: 'transparent', color: ds.dangerText }} disabled={link.busy} onClick={link.unshare}>
+              Dejar de compartir
+            </button>
+          </div>
+        ) : null}
       </div>
       {content}
     </>
@@ -941,7 +985,7 @@ export default function ArchivosPage() {
     return (
       <>
         {errorBox}
-        <FileViewer file={viewingFile} onBack={() => goTo(folderId)} onDownload={() => void download(viewingFile)} />
+        <FileViewer file={viewingFile} onBack={() => goTo(folderId)} onDownload={() => void download(viewingFile)} onChanged={(shareUrl) => setFiles((list) => list.map((f) => (f.id === viewingFile.id ? { ...f, share_url: shareUrl || null } : f)))} />
       </>
     );
   }

@@ -385,6 +385,9 @@ app.use(
   }),
 );
 
+// PDF de Archivos compartidos con link público (antes que las presentaciones: también vale en el dominio propio).
+app.use(require('./routes/pdfPublico').createSharedPdfMiddleware({ pool }));
+
 // Presentaciones públicas: por dominio propio (presentaciones.raizko.com/<slug>/) o por /p/<public_id>/.
 const presentacionesModule = require('./routes/presentaciones');
 const presentationDomainCache = presentacionesModule.createDomainCache(pool);

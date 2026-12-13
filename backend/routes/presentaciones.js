@@ -617,4 +617,6 @@ module.exports = {
   createPresentacionesRouter,
   createDominioRouter,
   founderOnly,
+  publicBase,
+  orgDomain,
 };

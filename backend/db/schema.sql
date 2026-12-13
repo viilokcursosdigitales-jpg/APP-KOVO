@@ -863,6 +863,9 @@ CREATE INDEX IF NOT EXISTS idx_org_files_org ON org_files (organization_id, fold
 ALTER TABLE presentations ADD COLUMN IF NOT EXISTS folder_id INTEGER REFERENCES file_folders (id) ON DELETE SET NULL;
 ALTER TABLE file_folders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org_files ENABLE ROW LEVEL SECURITY;
+-- Link público de un PDF (/pdf/<código>): vacío = privado.
+ALTER TABLE org_files ADD COLUMN IF NOT EXISTS share_token TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_org_files_share_token ON org_files (share_token) WHERE share_token IS NOT NULL;
 
 -- Google Drive de la empresa (solo Raizko por ahora): permiso drive.file, carpeta «KOVO»
 CREATE TABLE IF NOT EXISTS drive_oauth_states (

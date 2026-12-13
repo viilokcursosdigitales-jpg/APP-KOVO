@@ -15,6 +15,7 @@
  *   DELETE /api/archivos/carpetas/:id     → borra una carpeta vacía
  */
 
+const crypto = require('crypto');
 const express = require('express');
 const path = require('path');
 
@@ -72,16 +73,28 @@ function createArchivosRouter({ pool, verifyToken, scopeToOrganization, guard })
     }
   };
 
+  /** Dirección pública de los PDF compartidos: el dominio propio si está activo; si no, el de KOVO. */
+  const shareBase = async (req, orgId) => {
+    // Se carga aquí porque presentaciones.js también importa este archivo.
+    const { publicBase, orgDomain } = require('./presentaciones');
+    const domain = await orgDomain(pool, orgId).catch(() => null);
+    return domain && domain.status === 'active' ? `https://${domain.domain}` : publicBase(req);
+  };
+
   router.get('/', handle('list', 'No se pudieron cargar los archivos', async (req, res, orgId) => {
     const folders = await pool.query(
       `SELECT id, parent_id, name FROM file_folders WHERE organization_id = $1 ORDER BY lower(name), id`,
       [orgId],
     );
     const files = await pool.query(
-      `SELECT ${FILE_COLUMNS} FROM org_files WHERE organization_id = $1 ORDER BY lower(name), id`,
+      `SELECT ${FILE_COLUMNS}, share_token FROM org_files WHERE organization_id = $1 ORDER BY lower(name), id`,
       [orgId],
     );
-    res.json({ folders: folders.rows, files: files.rows });
+    const base = files.rows.some((f) => f.share_token) ? await shareBase(req, orgId) : '';
+    res.json({
+      folders: folders.rows,
+      files: files.rows.map(({ share_token: token, ...f }) => ({ ...f, share_url: token ? `${base}/pdf/${token}` : null })),
+    });
   }));
 
   router.post('/', handle('upload', 'No se pudo subir el archivo', async (req, res, orgId) => {
@@ -110,6 +123,23 @@ function createArchivosRouter({ pool, verifyToken, scopeToOrganization, guard })
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(f.data);
+  }));
+
+  router.post('/:id/compartir', handle('share', 'No se pudo crear el link', async (req, res, orgId) => {
+    // Si ya estaba compartido se conserva el mismo código.
+    const r = await pool.query(
+      `UPDATE org_files SET share_token = COALESCE(share_token, $3)
+        WHERE id = $1 AND organization_id = $2 AND mime = 'application/pdf' RETURNING share_token`,
+      [toId(req.params.id), orgId, crypto.randomBytes(24).toString('base64url')],
+    );
+    if (!r.rows.length) return res.status(404).json({ error: 'Solo se puede compartir un PDF que exista.' });
+    res.json({ url: `${await shareBase(req, orgId)}/pdf/${r.rows[0].share_token}` });
+  }));
+
+  router.delete('/:id/compartir', handle('unshare', 'No se pudo dejar de compartir', async (req, res, orgId) => {
+    const r = await pool.query(`UPDATE org_files SET share_token = NULL WHERE id = $1 AND organization_id = $2`, [toId(req.params.id), orgId]);
+    if (!r.rowCount) return res.status(404).json({ error: 'No existe ese archivo' });
+    res.json({ ok: true });
   }));
 
   router.delete('/:id', handle('delete', 'No se pudo borrar el archivo', async (req, res, orgId) => {
