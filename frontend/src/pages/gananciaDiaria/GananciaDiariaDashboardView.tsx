@@ -863,7 +863,7 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
               lineHeight: 1.2,
             }}
           >
-            Detalle por día y producto
+            Utilidad diaria estimada
           </h1>
           <p style={{ margin: '8px 0 0', fontSize: 14, color: ds.textMuted, lineHeight: 1.5, maxWidth: 520 }}>
             Monitorea el rendimiento diario de tus productos y toma mejores decisiones para escalar.

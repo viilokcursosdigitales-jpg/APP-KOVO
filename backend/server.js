@@ -241,7 +241,7 @@ const MODULE_CATALOG_FOR_API = [
   { id: 'indicadores_marketing', label: 'Indicadores', group: 'Marketing' },
   { id: 'gasto_publicitario', label: 'Gasto publicitario', group: 'Marketing' },
   { id: 'canales', label: 'Canales', group: 'Marketing' },
-  { id: 'ganancia_diaria', label: 'Ganancia Diaria', group: 'Marketing' },
+  { id: 'ganancia_diaria', label: 'Utilidad diaria estimada', group: 'Marketing' },
   { id: 'calculadora_cod', label: 'Calculadora COD', group: 'Marketing' },
   { id: 'planeacion_ventas', label: 'Planeación de Ventas', group: 'Marketing' },
   { id: 'comision_ventas', label: 'Comisión por Ventas', group: 'Marketing' },

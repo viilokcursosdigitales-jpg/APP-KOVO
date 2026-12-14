@@ -38,7 +38,7 @@ export const APP_MODULE_CATALOG: { id: AppModuleId; label: string; group: string
   { id: 'indicadores_marketing', label: 'Indicadores', group: 'Marketing' },
   { id: 'gasto_publicitario', label: 'Gasto publicitario', group: 'Marketing' },
   { id: 'canales', label: 'Canales', group: 'Marketing' },
-  { id: 'ganancia_diaria', label: 'Ganancia diaria', group: 'Marketing' },
+  { id: 'ganancia_diaria', label: 'Utilidad diaria estimada', group: 'Marketing' },
   { id: 'calculadora_cod', label: 'Calculadora COD', group: 'Marketing' },
   { id: 'planeacion_ventas', label: 'Planeación de Ventas', group: 'Marketing' },
   { id: 'comision_ventas', label: 'Comisión por venta', group: 'Marketing' },

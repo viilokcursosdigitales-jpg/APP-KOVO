@@ -212,7 +212,7 @@ export default function PanelCeoPage() {
             </p>
           ) : null}
           <p style={{ fontSize: 12, color: ds.textMuted, marginTop: 16, lineHeight: 1.5 }}>
-            Ventas, costos y publicidad salen de Ganancia diaria (Shopify + Meta, con los costos y fletes de Inventario). Las comisiones no se restan
+            Ventas, costos y publicidad salen de Utilidad diaria estimada (Shopify + Meta, con los costos y fletes de Inventario). Las comisiones no se restan
             aquí: míralas en Finanzas → Comisiones.
           </p>
         </>

@@ -135,7 +135,7 @@ export default function EstadoResultadosPage() {
         </section>
       ) : null}
       <p style={{ fontSize: 12, color: ds.textMuted, marginTop: 14, lineHeight: 1.5 }}>
-        Ventas, costo del producto, flete y publicidad salen de Ganancia diaria (Shopify + Meta, con los costos y fletes de Inventario). Las ventas
+        Ventas, costo del producto, flete y publicidad salen de Utilidad diaria estimada (Shopify + Meta, con los costos y fletes de Inventario). Las ventas
         entregadas se estiman con el porcentaje de entrega que configuraste en cada producto. Los gastos mensuales se reparten por días. Pedidos de mensajería propia: <Link to="/estado-resultado-motico">Estado de resultado Motico</Link>.
       </p>
     </div>

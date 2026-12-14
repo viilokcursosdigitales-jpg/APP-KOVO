@@ -243,7 +243,7 @@ export function MetaCampaignProductAssign({
                       Productos complementarios
                     </div>
                     <p style={{ margin: '0 0 8px', fontSize: 11, color: ds.textMuted, lineHeight: 1.4 }}>
-                      No aparecen como fila aparte en Ganancia diaria; sus ventas se agrupan en el principal.
+                      No aparecen como fila aparte en Utilidad diaria estimada; sus ventas se agrupan en el principal.
                     </p>
                     {renderProductList(
                       draftComplementary,
