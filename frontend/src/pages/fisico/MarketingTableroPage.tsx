@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { hiddenForDropshipping } from '../../dropshipping';
-import { normalizePhysicalVariant } from '../../businessModels';
+import { financeHidden } from '../../finanzas';
 import { Link, useNavigate } from 'react-router-dom';
 import { ComparePicker } from '../../components/ComparePicker';
 import { DateRangePicker } from '../../components/DateRangePicker';
@@ -88,7 +87,6 @@ const SHORTCUTS = [
 export default function MarketingTableroPage() {
   const navigate = useNavigate();
   const { organization } = useAuth();
-  const isDropshipping = normalizePhysicalVariant(organization?.physical_variant) === 'dropshipping';
   const [range, setRange] = useState<DateRangeValue>(() => presetValue('Últimos 30 días'));
   const [compareMode, setCompareMode] = useState<CompareMode>('previous');
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -325,7 +323,7 @@ export default function MarketingTableroPage() {
 
       {/* Atajos */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-        {SHORTCUTS.filter((s) => !(isDropshipping && hiddenForDropshipping(s.to))).map((s) => (
+        {SHORTCUTS.filter((s) => !financeHidden(organization, s.to)).map((s) => (
           <Link key={s.to} to={s.to} className="kv-hover-card" style={{ ...panel, display: 'flex', gap: 12, alignItems: 'center' }}>
             <IconDot bg={ds.brandBg}>
               <span style={{ color: ds.brand, display: 'inline-flex' }}>{s.icon}</span>
