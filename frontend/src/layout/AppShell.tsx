@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { hiddenForDropshipping } from '../dropshipping';
 import { apiFetch, getStoredToken } from '../auth/api';
 import SystemBell from '../components/SystemBell';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
@@ -268,6 +269,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
       (it) =>
         (!it.founderOnly || isRaizkoOrg) &&
         (!it.kovoOrgOnly || isKovoOrg) &&
+        !(isDropshipping && hiddenForDropshipping(it.to)) &&
         (!it.models || it.models.includes(businessModel)) &&
         (!it.variants || (businessModel === 'fisico' && it.variants.includes(physicalVariant))) &&
         (it.moduleId === null || canAccessModule(it.moduleId)),
@@ -719,6 +721,8 @@ export function AppShell() {
   const [choosing, setChoosing] = useState(() => sessionStorage.getItem(CHOOSE_COMPANY_KEY) === '1');
   const location = useLocation();
   const { user, organization, canManageOrg } = useAuth();
+  const isDropshipping =
+    normalizeBusinessModel(organization?.business_model) === 'fisico' && normalizePhysicalVariant(organization?.physical_variant) === 'dropshipping';
   const [subscriptionTick, setSubscriptionTick] = useState(0);
   const [newCompanySeen, setNewCompanySeen] = useState(false);
 
@@ -874,7 +878,7 @@ export function AppShell() {
                 </div>
               </div>
             ) : (
-              <Outlet />
+              isDropshipping && hiddenForDropshipping(location.pathname) ? <Navigate to="/ganancia-diaria" replace /> : <Outlet />
             )}
           </div>
         </main>
