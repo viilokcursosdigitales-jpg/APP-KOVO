@@ -917,3 +917,23 @@ CREATE TABLE IF NOT EXISTS cg_settings (
 ALTER TABLE cg_costings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cg_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pancake_orders ADD COLUMN IF NOT EXISTS items JSONB;
+
+-- Control de gestión: presupuesto anual de gastos fijos y plan mensual (meta de EBITDA y pedidos por producto).
+CREATE TABLE IF NOT EXISTS cg_fixed_budget (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  year INTEGER NOT NULL,
+  lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, year)
+);
+CREATE TABLE IF NOT EXISTS cg_plans (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  month CHAR(7) NOT NULL,
+  ebitda_goal DOUBLE PRECISION NOT NULL DEFAULT 0,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  approved_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, month)
+);
+ALTER TABLE cg_fixed_budget ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cg_plans ENABLE ROW LEVEL SECURITY;

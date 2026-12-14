@@ -1418,7 +1418,7 @@ app.use(
 // Control de gestión: costeos guardados, reglas y base de pedidos.
 app.use(
   '/api/control-gestion',
-  require('./routes/controlGestion')({ pool, verifyToken, scopeToOrganization, requireRole }),
+  require('./routes/controlGestion')({ pool, verifyToken, scopeToOrganization, requireRole, fetchCampaignSpend: controlCampaignSpend }),
 );
 
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
@@ -8145,6 +8145,20 @@ async function gananciaFetchMetaSpendPack(organizationId, sinceYmd, untilYmd) {
 }
 
 /** Gasto Meta por producto y día según vínculos campaña Meta → producto Shopify. */
+/** Gasto de Meta por campaña y día, para «Control de gestión». */
+async function controlCampaignSpend(organizationId, since, until) {
+  const metaRow = await ensureValidMetaTokenForOrg(pool, META_GRAPH_VERSION, organizationId);
+  const token = metaRow ? String(metaRow.access_token || '').trim() : '';
+  const resolved = token ? resolveAdAccountIdsForRequest(undefined, metaRow.selected_ad_account_ids) : null;
+  if (!resolved || !resolved.ok || !resolved.actIds.length) return { connected: false, rows: [], errors: [] };
+  const r = await fetchCampaignDailySpendForAdAccountsTimeRange(resolved.actIds, metaRow.access_token, since, until);
+  return {
+    connected: true,
+    rows: r.rows.map((x) => ({ campaign_id: x.campaignId, date: x.dateStart, spend: x.spend })),
+    errors: (r.partialErrors || []).map((x) => x.error),
+  };
+}
+
 async function gananciaFetchMetaProductSpendByDay(organizationId, sinceYmd, untilYmd) {
   const out = {
     productSpendByDay: new Map(),

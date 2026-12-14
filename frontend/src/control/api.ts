@@ -65,3 +65,21 @@ export const loadShopifyProducts = () =>
   getJson<{ products?: ShopifyProduct[] }>('/api/shopify/products')
     .then((j) => j.products || [])
     .catch(() => [] as ShopifyProduct[]);
+
+export type BudgetLine = { name: string; budget: number[]; actual: number[] };
+export const loadBudget = (year: number) => getJson<{ year: number; lines: BudgetLine[] }>(`/api/control-gestion/gastos?year=${year}`).then((j) => j.lines);
+export const saveBudget = (year: number, lines: BudgetLine[]) =>
+  sendJson<{ lines: BudgetLine[] }>('/api/control-gestion/gastos', 'PUT', { year, lines }).then((j) => j.lines);
+
+export type PlanItem = { product_key: string; product_name: string; orders: number };
+export type Plan = { month: string; saved: boolean; ebitda_goal: number; items: PlanItem[]; approved_at: string | null };
+export const loadPlan = (month: string) => getJson<Plan>(`/api/control-gestion/plan?month=${month}`);
+export const savePlan = (body: { month: string; ebitda_goal: number; items: PlanItem[] }) =>
+  sendJson<Plan>('/api/control-gestion/plan', 'PUT', body);
+
+export type SpendRow = { campaign_id: string; date: string; spend: number };
+export const loadCampaignSpend = (since: string, until: string) =>
+  getJson<{ connected: boolean; rows: SpendRow[]; errors: string[] }>(
+    `/api/control-gestion/publicidad?since=${since}&until=${until}`,
+    'No se pudo leer el gasto de Meta',
+  );

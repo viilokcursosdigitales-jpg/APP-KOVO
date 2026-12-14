@@ -231,8 +231,11 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('estado-resultados', <IconTrendingUp />, NO_FISICO),
   ];
   const control: NavItem[] = [
+    { to: '/control/plan', label: 'Meta y presupuesto', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
     { to: '/control/costeo', label: 'Costeo de productos', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
+    { to: '/control/gastos', label: 'Gastos fijos y administración', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
     { to: '/control/pedidos', label: 'Base de pedidos', icon: <IconCart />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Registro de operaciones' },
+    { to: '/control/avance', label: 'Avance y rentabilidad', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Control presupuestal' },
     { to: '/control/costos', label: 'Costos y fletes', icon: <IconPackage />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
     { to: '/control/reglas', label: 'Reglas de cálculo', icon: <IconSettings />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
     { to: '/control/campanas', label: 'Campañas de Meta', icon: <IconMegaphone />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },

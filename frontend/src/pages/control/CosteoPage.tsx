@@ -13,6 +13,7 @@ import { COST_GROUPS, EXAMPLE_LINES, costing, type CostGroup, type Rates } from 
 import { smallInput } from '../../control/styles';
 import { Bar, Card, Page, Table } from '../../control/ui';
 import { ds } from '../../design-system/ds';
+import RealCard from './RealCard';
 import { loadComplement, loadFinanceConfig, parseAmount, sendJson } from '../../fisico/data';
 import { buttonSt, useFmt } from '../../fisico/format';
 import { Grid, Notice, Pill, Stat } from '../../fisico/ui';
@@ -124,6 +125,7 @@ export default function CosteoPage() {
   const productName = productKey === NEW_PRODUCT ? newName.trim() : products.find((p) => p.key === productKey)?.name || '';
   const realKey = productKey === NEW_PRODUCT ? `n:${newName.trim().toLowerCase()}` : productKey;
   const versions = costings.filter((c) => c.product_key === realKey);
+  const current = versions.find((c) => c.active);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -287,6 +289,8 @@ export default function CosteoPage() {
           </Card>
         </>
       ) : null}
+
+      {current ? <RealCard key={current.id} saved={current} /> : null}
 
       <Card title="Costeos guardados de este producto">
         <Table

@@ -15,9 +15,17 @@ export type OrderRow = {
   tracking: string;
   carrier: string;
   status: string;
+  /** La tienda ya lo marcó como despachado. */
+  dispatched: boolean;
+  canceled: boolean;
+  /** Productos con su cantidad, para costear. */
+  items: { name: string; qty: number }[];
 };
 
 type Item = { name?: string | null; qty?: number | null };
+
+const cleanItems = (items: Item[] | null | undefined) =>
+  (items || []).map((i) => ({ name: String(i.name || ''), qty: Math.max(1, Number(i.qty) || 1) }));
 
 export type ShopifyOrder = {
   id: number | string;
@@ -39,6 +47,8 @@ export type PancakeRow = {
   phone: string | null;
   tracking_code: string | null;
   created: string | null;
+  dispatched?: boolean | null;
+  canceled?: boolean | null;
 };
 
 export type DropiRowApi = {
@@ -85,6 +95,9 @@ export function fromShopify(o: ShopifyOrder): OrderRow {
     tracking: '',
     carrier: '',
     status: o.fulfillmentStatus === 'fulfilled' ? 'Preparado' : 'Sin preparar',
+    dispatched: o.fulfillmentStatus === 'fulfilled',
+    canceled: ['voided', 'refunded'].includes(String(o.financialStatus || '').toLowerCase()),
+    items: cleanItems((o.lineItemsDetail || []).map((l) => ({ name: l.title, qty: l.quantity }))),
   };
 }
 
@@ -101,6 +114,9 @@ export function fromPancake(o: PancakeRow): OrderRow {
     tracking: String(o.tracking_code || '').trim(),
     carrier: '',
     status: o.status_name || '',
+    dispatched: Boolean(o.dispatched),
+    canceled: Boolean(o.canceled),
+    items: cleanItems(o.items),
   };
 }
 
@@ -116,6 +132,9 @@ export function fromDropi(o: DropiRowApi): OrderRow {
     tracking: String(o.tracking_code || '').trim(),
     carrier: o.carrier || '',
     status: o.status || '',
+    dispatched: true,
+    canceled: /CANCELAD|RECHAZAD|ANULAD/i.test(String(o.status || '')),
+    items: cleanItems(o.items),
   };
 }
 
