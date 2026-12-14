@@ -71,6 +71,12 @@ export const loadBudget = (year: number) => getJson<{ year: number; lines: Budge
 export const saveBudget = (year: number, lines: BudgetLine[]) =>
   sendJson<{ lines: BudgetLine[] }>('/api/control-gestion/gastos', 'PUT', { year, lines }).then((j) => j.lines);
 
+export const loadShipments = (since: string, until: string) =>
+  getJson<{ connected: boolean; orders: DropiRowApi[] }>(
+    `/api/control-gestion/envios?since=${since}&until=${until}`,
+    'No se pudieron leer los envíos de Dropi',
+  );
+
 export type PlanItem = { product_key: string; product_name: string; orders: number };
 export type Plan = { month: string; saved: boolean; ebitda_goal: number; items: PlanItem[]; approved_at: string | null };
 export const loadPlan = (month: string) => getJson<Plan>(`/api/control-gestion/plan?month=${month}`);

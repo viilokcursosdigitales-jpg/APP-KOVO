@@ -48,6 +48,8 @@ const CosteoPage = lazy(() => import('./pages/control/CosteoPage'));
 const PlanPage = lazy(() => import('./pages/control/PlanPage'));
 const GastosPage = lazy(() => import('./pages/control/GastosPage'));
 const AvancePage = lazy(() => import('./pages/control/AvancePage'));
+const ResultadosPage = lazy(() => import('./pages/control/ResultadosPage'));
+const MargenPage = lazy(() => import('./pages/control/MargenPage'));
 const BasePedidosPage = lazy(() => import('./pages/control/BasePedidosPage'));
 const CostosFletesPage = lazy(() => import('./pages/control/CostosFletesPage'));
 const ReglasPage = lazy(() => import('./pages/control/ReglasPage'));
@@ -230,6 +232,8 @@ export default function App() {
               <Route path="/control/plan" element={<RouteErrorBoundary><PlanPage /></RouteErrorBoundary>} />
               <Route path="/control/gastos" element={<RouteErrorBoundary><GastosPage /></RouteErrorBoundary>} />
               <Route path="/control/avance" element={<RouteErrorBoundary><AvancePage /></RouteErrorBoundary>} />
+              <Route path="/control/resultados" element={<RouteErrorBoundary><ResultadosPage /></RouteErrorBoundary>} />
+              <Route path="/control/margen" element={<RouteErrorBoundary><MargenPage /></RouteErrorBoundary>} />
               <Route path="/control/costeo" element={<RouteErrorBoundary><CosteoPage /></RouteErrorBoundary>} />
               <Route path="/control/pedidos" element={<RouteErrorBoundary><BasePedidosPage /></RouteErrorBoundary>} />
               <Route path="/control/costos" element={<RouteErrorBoundary><CostosFletesPage /></RouteErrorBoundary>} />

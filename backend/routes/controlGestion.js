@@ -13,6 +13,7 @@
  *   GET/PUT /api/control-gestion/gastos?year        → presupuesto y real de gastos fijos, mes por mes
  *   GET/PUT /api/control-gestion/plan?month         → meta de EBITDA y pedidos por producto de un mes
  *   GET    /api/control-gestion/publicidad?since&until → gasto de Meta por campaña y día
+ *   GET    /api/control-gestion/envios?since&until  → envíos de Dropi de un periodo largo (hasta un año), para el análisis
  *
  * Los costos por producto, las comisiones y los gastos viven en las rutas de finanzas que ya existían.
  */
@@ -366,12 +367,33 @@ module.exports = function createControlGestionRouter({ pool, verifyToken, scopeT
     }
   });
 
+  router.get('/envios', async (req, res) => {
+    try {
+      const since = String(req.query.since || '');
+      const until = String(req.query.until || '');
+      if (!YMD.test(since) || !YMD.test(until) || since > until) return res.status(400).json({ error: 'Rango de fechas no válido' });
+      if (Date.parse(until) - Date.parse(since) > 366 * DAY_MS) return res.status(400).json({ error: 'El rango es demasiado largo (máximo un año)' });
+      const orgId = req.organizationId;
+      const [conn, q] = await Promise.all([
+        pool.query('SELECT 1 FROM dropi_connections WHERE organization_id=$1', [orgId]),
+        pool.query(
+          `SELECT order_id, status, total, rate_type, items, to_char(order_created_at,'YYYY-MM-DD"T"HH24:MI') AS created
+           FROM dropi_orders WHERE organization_id=$1 AND order_created_at >= $2::date AND order_created_at < ($3::date + 1)`,
+          [orgId, since, until],
+        ),
+      ]);
+      res.json({ connected: Boolean(conn.rows[0]), orders: q.rows });
+    } catch (e) {
+      fail(res, 'envios', e, 'No se pudieron leer los envíos de Dropi');
+    }
+  });
+
   router.get('/publicidad', async (req, res) => {
     try {
       const since = String(req.query.since || '');
       const until = String(req.query.until || '');
       if (!YMD.test(since) || !YMD.test(until) || since > until) return res.status(400).json({ error: 'Rango de fechas no válido' });
-      if (Date.parse(until) - Date.parse(since) > 92 * DAY_MS) return res.status(400).json({ error: 'El rango es demasiado largo (máximo 3 meses)' });
+      if (Date.parse(until) - Date.parse(since) > 366 * DAY_MS) return res.status(400).json({ error: 'El rango es demasiado largo (máximo un año)' });
       res.json(await fetchCampaignSpend(req.organizationId, since, until));
     } catch (e) {
       fail(res, 'publicidad', e, 'No se pudo leer el gasto de Meta');
