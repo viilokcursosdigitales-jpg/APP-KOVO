@@ -58,6 +58,7 @@ export default function CosteoPage() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const asText = (r: Rates) => Object.fromEntries(RATE_FIELDS.map(([k]) => [k, String(r[k] ?? 0).replace('.', ',')])) as Record<keyof Rates, string>;
 
@@ -124,8 +125,7 @@ export default function CosteoPage() {
   const result = numRates ? costing(priceNum, numLines, numRates) : null;
   const productName = productKey === NEW_PRODUCT ? newName.trim() : products.find((p) => p.key === productKey)?.name || '';
   const realKey = productKey === NEW_PRODUCT ? `n:${newName.trim().toLowerCase()}` : productKey;
-  const versions = costings.filter((c) => c.product_key === realKey);
-  const current = versions.find((c) => c.active);
+  const current = costings.find((c) => c.product_key === realKey && c.active);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -140,9 +140,18 @@ export default function CosteoPage() {
     }
   };
 
+  const edit = (c: Costing) => {
+    setProductKey(c.product_key);
+    loadVersion(c);
+    setShowAll(false);
+    setErr('');
+    setMsg(`Estás editando «${c.label}» de ${c.product_name}. Guarda para actualizarlo; si cambias el nombre de la versión, se guarda aparte.`);
+  };
+
   const save = () =>
     run(async () => {
       if (!numRates) return;
+      if (!productName) throw new Error('Elige un producto antes de guardar el costeo.');
       setCostings(
         await saveCosting({
           product_key: realKey,
@@ -153,7 +162,11 @@ export default function CosteoPage() {
           rates: numRates,
         }),
       );
-      setMsg('Costeo guardado. Queda como la versión vigente de este producto.');
+      if (productKey === NEW_PRODUCT) {
+        setProducts((list) => (list.some((x) => x.key === realKey) ? list : [...list, { key: realKey, name: productName, cost: null, freight: null }]));
+        setProductKey(realKey);
+      }
+      setMsg(`Costeo de ${productName} guardado. Lo encuentras en «Ver costeos».`);
     });
 
   const applyOfficialCost = () =>
@@ -165,7 +178,7 @@ export default function CosteoPage() {
         unit_cost: result?.costoProducto ?? 0,
         avg_freight: envio,
       });
-      setMsg('Listo: ese costo y flete quedan vigentes desde hoy en «Costos y fletes».');
+      setMsg('Listo: desde hoy ese es el costo y flete oficial de este producto.');
     });
 
   const setLine = (i: number, patch: Partial<Line>) => setLines(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)));
@@ -177,11 +190,16 @@ export default function CosteoPage() {
     <Page>
       <Bar
         right={
-          canEdit ? (
-            <button type="button" style={buttonSt(true)} disabled={busy || !productName} onClick={() => void save()}>
-              {busy ? 'Guardando…' : 'Guardar costeo'}
+          <>
+            <button type="button" style={buttonSt(false)} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+              {showAll ? 'Ocultar costeos' : `Ver costeos (${costings.length})`}
             </button>
-          ) : null
+            {canEdit ? (
+              <button type="button" style={buttonSt(true)} disabled={busy} onClick={() => void save()}>
+                {busy ? 'Guardando…' : 'Guardar costeo'}
+              </button>
+            ) : null}
+          </>
         }
       >
         <select style={{ ...smallInput, maxWidth: 320 }} value={productKey} onChange={(e) => pickProduct(e.target.value)} aria-label="Producto">
@@ -208,6 +226,45 @@ export default function CosteoPage() {
       {err ? <Notice tone="bad">{err}</Notice> : null}
       {msg ? <Notice tone="info">{msg}</Notice> : null}
 
+      {showAll ? (
+        <Card title="Costeos guardados">
+          <Table
+            empty="Todavía no hay costeos guardados."
+            head={['Producto', 'Versión', 'Guardado', 'Precio', 'Te queda', 'Uso', '']}
+            rows={costings.map((c) => [
+              c.product_name,
+              c.label,
+              fmt.date(c.created_at),
+              money(c.price),
+              money(costing(c.price, c.lines, c.rates).promedio),
+              c.active ? <Pill tone="info">Vigente: se compara con lo real</Pill> : <Pill>Anterior</Pill>,
+              <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button type="button" style={{ ...buttonSt(false), padding: '4px 10px' }} onClick={() => edit(c)}>
+                  {canEdit ? 'Editar' : 'Abrir'}
+                </button>
+                {canEdit && !c.active ? (
+                  <button type="button" style={{ ...buttonSt(false), padding: '4px 10px' }} disabled={busy} onClick={() => void run(async () => setCostings(await activateCosting(c.id)))}>
+                    Usar esta
+                  </button>
+                ) : null}
+                {canEdit ? (
+                  <button
+                    type="button"
+                    style={{ ...buttonSt(false), padding: '4px 10px' }}
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm(`¿Borrar el costeo «${c.label}» de ${c.product_name}? No se puede deshacer.`)) void run(async () => setCostings(await deleteCosting(c.id)));
+                    }}
+                  >
+                    Borrar
+                  </button>
+                ) : null}
+              </span>,
+            ])}
+          />
+        </Card>
+      ) : null}
+
       <Card title="Estructura de costos (cambia los nombres, agrega o quita)">
         <Table
           head={['Concepto', 'Grupo', 'Valor por unidad', '']}
@@ -230,7 +287,7 @@ export default function CosteoPage() {
           right={
             canEdit && isDropiKey && productName ? (
               <button type="button" style={buttonSt(false)} disabled={busy} onClick={() => void applyOfficialCost()}>
-                Usar este costo y flete en Ajustes
+                Usar como costo y flete oficial
               </button>
             ) : null
           }
@@ -292,41 +349,6 @@ export default function CosteoPage() {
 
       {current ? <RealCard key={current.id} saved={current} /> : null}
 
-      <Card title="Costeos guardados de este producto">
-        <Table
-          empty={productName ? 'Todavía no hay costeos guardados de este producto.' : 'Elige un producto para ver sus costeos.'}
-          head={['Versión', 'Guardado', 'Precio', 'Te queda', 'Uso', '']}
-          rows={versions.map((c) => [
-            c.label,
-            fmt.date(c.created_at),
-            money(c.price),
-            money(costing(c.price, c.lines, c.rates).promedio),
-            c.active ? <Pill tone="info">Vigente: se compara con lo real</Pill> : <Pill>Anterior</Pill>,
-            <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <button type="button" style={{ ...buttonSt(false), padding: '4px 10px' }} onClick={() => loadVersion(c)}>
-                Abrir
-              </button>
-              {canEdit && !c.active ? (
-                <button type="button" style={{ ...buttonSt(false), padding: '4px 10px' }} disabled={busy} onClick={() => void run(async () => setCostings(await activateCosting(c.id)))}>
-                  Usar esta
-                </button>
-              ) : null}
-              {canEdit ? (
-                <button
-                  type="button"
-                  style={{ ...buttonSt(false), padding: '4px 10px' }}
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm(`¿Borrar el costeo «${c.label}»? No se puede deshacer.`)) void run(async () => setCostings(await deleteCosting(c.id)));
-                  }}
-                >
-                  Borrar
-                </button>
-              ) : null}
-            </span>,
-          ])}
-        />
-      </Card>
     </Page>
   );
 }

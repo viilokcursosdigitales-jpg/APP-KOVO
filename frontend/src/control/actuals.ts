@@ -13,7 +13,7 @@ import {
 import { dropiStatusTone } from './status';
 import { duplicates, matchDropi, type OrderRow } from './pedidos';
 
-/** Costo y flete oficiales de «Costos y fletes»; mandan sobre los escritos en el costeo. */
+/** Costo y flete oficiales (se fijan desde «Costeo de productos»); mandan sobre los escritos en el costeo. */
 export type Official = { name: string; cost: number | null; freight: number | null };
 
 export function withOfficial(costings: ActiveCosting[], official: Official[]): ActiveCosting[] {

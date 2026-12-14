@@ -58,7 +58,7 @@ export function useAnalysis(months: string[]) {
       if (!spend.connected) warnings.push('No hay datos de Meta: la publicidad está en cero.');
       warnings.push(...spend.errors);
       const costings = all.filter((c) => c.active);
-      // Lo real usa el costo y el flete oficiales de «Costos y fletes»; el plan, lo que dice cada costeo.
+      // Lo real usa el costo y el flete oficiales; el plan, lo que dice cada costeo.
       const official = withOfficial(
         costings,
         complement.products.map((p) => ({ name: p.name, cost: p.unit_cost, freight: p.avg_freight })),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { loadBudget, saveBudget, type BudgetLine } from '../../control/api';
 import { MONTHS, yearTotals } from '../../control/meses';
@@ -7,7 +7,7 @@ import { Bar, Card, Page, Table, Tabs } from '../../control/ui';
 import { ds } from '../../design-system/ds';
 import { parseAmount } from '../../fisico/data';
 import { buttonSt, useFmt } from '../../fisico/format';
-import { Grid, Notice, Stat } from '../../fisico/ui';
+import { Notice, Stat } from '../../fisico/ui';
 
 type Field = 'budget' | 'actual';
 /** Los valores se escriben en miles; se guardan completos. */
@@ -22,6 +22,35 @@ const toFull = (s: string) => {
 const toText = (v: number) => (v ? String(v / 1000).replace('.', ',') : '');
 const toLines = (rows: Row[]): BudgetLine[] =>
   rows.filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), budget: r.budget.map(toFull), actual: r.actual.map(toFull) }));
+
+const CELL_TEXT = { fontFamily: 'inherit', fontSize: 13 } as const;
+
+/** Casilla tan ancha como el texto más largo de su columna, con 20 px libres a cada lado. */
+function FitInput({ value, ...props }: InputHTMLAttributes<HTMLInputElement> & { value: string }) {
+  return (
+    <span style={{ display: 'inline-grid', width: '100%' }}>
+      <span aria-hidden style={{ ...CELL_TEXT, gridArea: '1 / 1', visibility: 'hidden', whiteSpace: 'pre', padding: '0 20px', border: '1px solid transparent' }}>
+        {value || '0'}
+      </span>
+      <input {...props} value={value} size={1} style={{ ...smallInput, ...CELL_TEXT, gridArea: '1 / 1', width: '100%', minWidth: 0, padding: '7px 20px' }} />
+    </span>
+  );
+}
+
+const Figure = ({ children }: { children: ReactNode }) => <strong style={{ display: 'block', padding: '0 20px', whiteSpace: 'nowrap' }}>{children}</strong>;
+
+/** Tarjetas que crecen con su contenido: ninguna cifra queda por fuera. */
+function CardRow({ children }: { children: ReactNode[] }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+      {children.map((c, i) => (
+        <div key={i} style={{ flex: '1 0 auto', minWidth: 180, display: 'grid', whiteSpace: 'nowrap' }}>
+          {c}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function GastosPage() {
   const { roleTier } = useAuth();
@@ -91,8 +120,8 @@ export default function GastosPage() {
       <Bar
         right={
           canEdit ? (
-            <button type="button" style={buttonSt(true)} disabled={busy || !dirty || !rows} onClick={() => void save()}>
-              {busy ? 'Guardando…' : tab === 'budget' ? 'Guardar presupuesto' : 'Guardar gasto real'}
+            <button type="button" style={buttonSt(true)} disabled={busy || !rows} onClick={() => void save()}>
+              {busy ? 'Guardando…' : 'Guardar'}
             </button>
           ) : null
         }
@@ -145,27 +174,25 @@ export default function GastosPage() {
 
       {rows ? (
         <>
-          <Grid>
+          <CardRow>
             <Stat label={`${word} del año`} value={fmt.money(total)} hint="enero a diciembre" />
-            <Stat label="Promedio por mes" value={fmt.money(filled ? total / filled : 0)} hint={filled && filled < 12 ? `de ${filled} meses con valor` : undefined} />
+            <Stat label="Promedio por mes" value={fmt.money(filled ? total / filled : 0)} hint={filled && filled < 12 ? `de ${filled} ${filled === 1 ? 'mes' : 'meses'} con valor` : undefined} />
             <Stat label="Mes más alto" value={fmt.money(top)} hint={top ? MONTHS.filter((_, i) => totals[i] === top).join(', ').toLowerCase() : undefined} />
-          </Grid>
+          </CardRow>
 
           <Card title={`${word} mes por mes (valores en miles)`}>
             <Table
               head={['Concepto', ...MONTHS.map((m) => m.slice(0, 3)), 'Año', '']}
               rows={[
                 ...rows.map((r, i) => [
-                  <input
-                    style={{ ...smallInput, width: 140 }}
+                  <FitInput
                     value={r.name}
                     disabled={!canEdit}
                     aria-label={`Nombre del concepto ${i + 1}`}
                     onChange={(e) => change(rows.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))}
                   />,
                   ...r[tab].map((v, m) => (
-                    <input
-                      style={{ ...smallInput, width: 46, padding: '6px 4px' }}
+                    <FitInput
                       inputMode="decimal"
                       value={v}
                       placeholder="0"
@@ -176,7 +203,7 @@ export default function GastosPage() {
                       }
                     />
                   )),
-                  <strong>{thousands(r[tab].reduce((s, v) => s + toFull(v), 0))}</strong>,
+                  <Figure>{thousands(r[tab].reduce((s, v) => s + toFull(v), 0))}</Figure>,
                   canEdit ? (
                     <button
                       type="button"
@@ -188,12 +215,12 @@ export default function GastosPage() {
                     </button>
                   ) : null,
                 ]),
-                [<strong>Total</strong>, ...totals.map((v) => <strong>{thousands(v)}</strong>), <strong>{thousands(total)}</strong>, null],
+                [<Figure>Total</Figure>, ...totals.map((v) => <Figure>{thousands(v)}</Figure>), <Figure>{thousands(total)}</Figure>, null],
               ]}
             />
           </Card>
 
-          <Grid min={160}>
+          <CardRow>
             {MONTHS.map((m, i) => (
               <Stat
                 key={m}
@@ -203,7 +230,7 @@ export default function GastosPage() {
                 hint={tab === 'budget' ? 'presupuestado' : `de ${fmt.money(budgetTotals[i])} presupuestado`}
               />
             ))}
-          </Grid>
+          </CardRow>
         </>
       ) : null}
     </Page>

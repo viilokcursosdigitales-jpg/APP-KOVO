@@ -228,7 +228,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/finanzas/gastos-mes', label: 'Gastos del mes', icon: <IconCalendar />, moduleId: 'ganancia_diaria', models: FISICO },
     { to: '/finanzas/costos', label: 'Costos y pasarelas', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO },
     { to: '/comision-ventas', label: 'Comisiones', icon: <IconUsers />, moduleId: 'comision_ventas', models: FISICO },
-    { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO },
+    { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'] },
     soonItem('estado-resultados', <IconTrendingUp />, NO_FISICO),
   ];
   const control: NavItem[] = [
@@ -238,8 +238,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/control/pedidos', label: 'Base de pedidos', icon: <IconCart />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Registro de operaciones' },
     { to: '/control/avance', label: 'Avance y rentabilidad', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Control presupuestal' },
     { to: '/control/resultados', label: 'Estado de resultados', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Análisis de resultados' },
-    { to: '/control/margen', label: 'Margen por producto', icon: <IconPackage />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Análisis de resultados' },
-    { to: '/control/costos', label: 'Costos y fletes', icon: <IconPackage />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
+    { to: '/ganancia-diaria', label: 'Ganancia diaria', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['propio'], section: 'Análisis de resultados' },
     { to: '/control/reglas', label: 'Reglas de cálculo', icon: <IconSettings />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
     { to: '/control/campanas', label: 'Campañas de Meta', icon: <IconMegaphone />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
   ];
@@ -877,7 +876,7 @@ export function AppShell() {
               </div>
             ) : (
               financeHidden(organization, location.pathname) ? (
-                <Navigate to={financeFallback(organization, canAccessModule('ganancia_diaria'))} replace />
+                <Navigate to={financeFallback(canAccessModule('ganancia_diaria'))} replace />
               ) : (
                 <Outlet />
               )

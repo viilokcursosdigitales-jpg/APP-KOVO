@@ -85,7 +85,7 @@ export default function PlanPage() {
     }
   };
 
-  const approve = async () => {
+  const save = async () => {
     if (!form || !costings) return;
     setBusy(true);
     setErr('');
@@ -97,7 +97,7 @@ export default function PlanPage() {
         items: costings.map((c) => ({ product_key: c.product_key, product_name: c.product_name, orders: toNum(form.orders[c.product_key] || '') })),
       });
       setLoaded({ ...form, approved: saved.approved_at });
-      setMsg('Plan aprobado. «Avance y rentabilidad» ya compara contra este plan.');
+      setMsg('Plan guardado. Puedes cambiarlo cuando quieras y volver a guardar.');
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -116,8 +116,8 @@ export default function PlanPage() {
       <Bar
         right={
           canEdit ? (
-            <button type="button" style={buttonSt(true)} disabled={busy || !form || !costings?.length || !goal} onClick={() => void approve()}>
-              {busy ? 'Guardando…' : 'Aprobar plan'}
+            <button type="button" style={buttonSt(true)} disabled={busy || !form || !costings} onClick={() => void save()}>
+              {busy ? 'Guardando…' : 'Guardar'}
             </button>
           ) : null
         }
@@ -139,7 +139,7 @@ export default function PlanPage() {
             Partir del mes anterior
           </button>
         ) : null}
-        {form?.approved ? <Pill tone="good">Aprobado</Pill> : <Pill tone="warn">Sin aprobar</Pill>}
+        {form?.approved ? <Pill tone="good">Guardado</Pill> : <Pill tone="warn">Sin guardar</Pill>}
       </Bar>
 
       {err ? <Notice tone="bad">{err}</Notice> : null}

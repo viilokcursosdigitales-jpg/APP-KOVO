@@ -49,9 +49,7 @@ const PlanPage = lazy(() => import('./pages/control/PlanPage'));
 const GastosPage = lazy(() => import('./pages/control/GastosPage'));
 const AvancePage = lazy(() => import('./pages/control/AvancePage'));
 const ResultadosPage = lazy(() => import('./pages/control/ResultadosPage'));
-const MargenPage = lazy(() => import('./pages/control/MargenPage'));
 const BasePedidosPage = lazy(() => import('./pages/control/BasePedidosPage'));
-const CostosFletesPage = lazy(() => import('./pages/control/CostosFletesPage'));
 const ReglasPage = lazy(() => import('./pages/control/ReglasPage'));
 const CampanasPage = lazy(() => import('./pages/control/CampanasPage'));
 const FinanzasComparativoPage = lazy(() => import('./pages/fisico/FinanzasComparativoPage'));
@@ -233,10 +231,10 @@ export default function App() {
               <Route path="/control/gastos" element={<RouteErrorBoundary><GastosPage /></RouteErrorBoundary>} />
               <Route path="/control/avance" element={<RouteErrorBoundary><AvancePage /></RouteErrorBoundary>} />
               <Route path="/control/resultados" element={<RouteErrorBoundary><ResultadosPage /></RouteErrorBoundary>} />
-              <Route path="/control/margen" element={<RouteErrorBoundary><MargenPage /></RouteErrorBoundary>} />
+              <Route path="/control/margen" element={<Navigate to="/control/resultados" replace />} />
               <Route path="/control/costeo" element={<RouteErrorBoundary><CosteoPage /></RouteErrorBoundary>} />
               <Route path="/control/pedidos" element={<RouteErrorBoundary><BasePedidosPage /></RouteErrorBoundary>} />
-              <Route path="/control/costos" element={<RouteErrorBoundary><CostosFletesPage /></RouteErrorBoundary>} />
+              <Route path="/control/costos" element={<Navigate to="/control/costeo" replace />} />
               <Route path="/control/reglas" element={<RouteErrorBoundary><ReglasPage /></RouteErrorBoundary>} />
               <Route path="/control/campanas" element={<RouteErrorBoundary><CampanasPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/comparativo" element={<RouteErrorBoundary><FinanzasComparativoPage /></RouteErrorBoundary>} />

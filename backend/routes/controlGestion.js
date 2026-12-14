@@ -4,7 +4,7 @@
  * Control de gestión (productos físicos): costeos guardados, reglas propias y base de pedidos.
  *
  *   GET    /api/control-gestion/costeos            → todos los costeos guardados de la empresa
- *   POST   /api/control-gestion/costeos            → guarda una versión y la deja vigente para su producto (owner/admin)
+ *   POST   /api/control-gestion/costeos            → guarda (o actualiza, si el nombre ya existe) una versión y la deja vigente (owner/admin)
  *   PUT    /api/control-gestion/costeos/:id/vigente → marca otra versión como vigente (owner/admin)
  *   DELETE /api/control-gestion/costeos/:id        → borra una versión (owner/admin)
  *   GET    /api/control-gestion/ajustes            → reglas y canal de cada campaña
@@ -175,11 +175,19 @@ module.exports = function createControlGestionRouter({ pool, verifyToken, scopeT
       client = await pool.connect();
       await client.query('BEGIN');
       await client.query('UPDATE cg_costings SET active=false WHERE organization_id=$1 AND product_key=$2', [orgId, value.productKey]);
-      await client.query(
-        `INSERT INTO cg_costings (organization_id, product_key, product_name, label, price, lines, rates, active)
-         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,true)`,
-        [orgId, value.productKey, value.productName, value.label, value.price, JSON.stringify(value.lines), JSON.stringify(value.rates)],
+      const row = [orgId, value.productKey, value.productName, value.label, value.price, JSON.stringify(value.lines), JSON.stringify(value.rates)];
+      const updated = await client.query(
+        `UPDATE cg_costings SET product_name=$3, price=$5, lines=$6::jsonb, rates=$7::jsonb, active=true, created_at=now()
+         WHERE id = (SELECT id FROM cg_costings WHERE organization_id=$1 AND product_key=$2 AND label=$4 ORDER BY created_at DESC LIMIT 1)`,
+        row,
       );
+      if (!updated.rowCount) {
+        await client.query(
+          `INSERT INTO cg_costings (organization_id, product_key, product_name, label, price, lines, rates, active)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,true)`,
+          row,
+        );
+      }
       await client.query('COMMIT');
       res.json({ costings: await listCostings(orgId) });
     } catch (e) {

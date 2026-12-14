@@ -94,8 +94,8 @@ export default function ResultadosPage() {
           {data.plannedMonths < months.length ? (
             <Notice tone="info">
               {data.plannedMonths === 0
-                ? 'No hay un plan aprobado para este periodo: apruébalo en «Meta y presupuesto» para comparar.'
-                : `Solo ${data.plannedMonths} de ${months.length} meses tienen plan aprobado: la columna «Planeado» suma esos.`}
+                ? 'No hay un plan guardado para este periodo: guárdalo en «Meta y presupuesto» para comparar.'
+                : `Solo ${data.plannedMonths} de ${months.length} meses tienen plan guardado: la columna «Planeado» suma esos.`}
             </Notice>
           ) : null}
 
