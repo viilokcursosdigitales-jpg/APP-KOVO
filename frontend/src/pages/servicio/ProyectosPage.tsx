@@ -4,7 +4,7 @@ import { ds } from '../../design-system/ds';
 import { buttonSt, td, th, useFmt } from '../../fisico/format';
 import { Grid, Notice, Pill, Stat } from '../../fisico/ui';
 import { area, input } from '../../marketing/shared';
-import { Field, Header } from '../../marketing/ui';
+import { DateInput, Field, Header } from '../../marketing/ui';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import {
   createProject,
@@ -95,7 +95,7 @@ function NewProject({ onCreate, onCancel }: { onCreate: (b: Partial<PjProject>) 
           <input style={input} type="number" min={0} value={f.amount} onChange={(e) => set('amount', e.target.value)} />
         </Field>
         <Field label="Fecha de entrega">
-          <input style={input} type="date" value={f.due_on} onChange={(e) => set('due_on', e.target.value)} />
+          <DateInput style={input} value={f.due_on} onChange={(v) => set('due_on', v)} />
         </Field>
         <Field label="Horas estimadas">
           <input style={input} type="number" min={0} value={f.hours_est} onChange={(e) => set('hours_est', e.target.value)} />
@@ -158,7 +158,7 @@ function Detail({ p, cobro, onSave, onDelete, onClose, fmtMoney }: { p: PjProjec
           </select>
         </Field>
         <Field label="Fecha de entrega">
-          <input style={input} type="date" disabled={!canEdit} value={f.due_on} onChange={(e) => set('due_on', e.target.value)} />
+          <DateInput style={input} disabled={!canEdit} value={f.due_on} onChange={(v) => set('due_on', v)} />
         </Field>
         <Field label="Cliente o proyecto">
           <input style={input} disabled={!canEdit} value={f.name} onChange={(e) => set('name', e.target.value)} />
@@ -257,7 +257,7 @@ function Detail({ p, cobro, onSave, onDelete, onClose, fmtMoney }: { p: PjProjec
       ))}
       {canEdit ? (
         <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-          <input style={{ ...input, width: 140 }} type="date" value={hrs.on} onChange={(e) => setHrs({ ...hrs, on: e.target.value })} />
+          <DateInput style={{ ...input, width: 140 }} value={hrs.on} onChange={(v) => setHrs({ ...hrs, on: v })} />
           <input style={{ ...input, width: 80 }} type="number" min={0} step="0.5" placeholder="Horas" value={hrs.h} onChange={(e) => setHrs({ ...hrs, h: e.target.value })} />
           <input style={{ ...input, flex: 1, minWidth: 120 }} placeholder="Nota" value={hrs.note} onChange={(e) => setHrs({ ...hrs, note: e.target.value })} />
           <button
@@ -579,6 +579,7 @@ export default function ProyectosPage() {
                           return (
                             <div
                               key={p.id}
+                              className="kv-drag-card"
                               data-card={p.id}
                               draggable={canEdit}
                               onDragStart={(e) => {

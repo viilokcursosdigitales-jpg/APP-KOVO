@@ -5,7 +5,7 @@ import { buttonSt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { ANGLES, STAGE_LABEL, STAGES, TYPE_LABEL, useRows, type Funnel, type Lead, type MkType, type Piece, type Slide, type Stage } from '../../marketing/api';
 import { useCanEdit } from '../../marketing/useCanEdit';
-import { Field, Header, Loading } from '../../marketing/ui';
+import { DateInput, Field, Header, Loading } from '../../marketing/ui';
 import { area, input } from '../../marketing/shared';
 
 const KINDS: [string, string][] = [
@@ -119,7 +119,7 @@ function PieceEditor({ piece, onSave, onDelete, onClose }: { piece: Piece; onSav
           </select>
         </Field>
         <Field label="Fecha límite">
-          <input style={input} type="date" value={f.due_on || ''} disabled={!canEdit} onChange={(e) => set('due_on', e.target.value || null)} />
+          <DateInput style={input} value={f.due_on || ''} disabled={!canEdit} onChange={(v) => set('due_on', v || null)} />
         </Field>
         <Field label="Enlace del archivo o de la publicación">
           <input style={input} value={f.link} disabled={!canEdit} onChange={(e) => set('link', e.target.value)} />
@@ -222,10 +222,6 @@ export default function MkProduccionPage() {
     } catch (e) {
       setErr((e as Error).message);
     }
-  };
-  const move = (p: Piece, dir: 1 | -1) => {
-    const next = STAGES[STAGES.indexOf(p.stage) + dir];
-    return next ? moveTo(p.id, next as Stage) : Promise.resolve();
   };
   const onDrop = (e: DragEvent, st: Stage) => {
     e.preventDefault();
@@ -332,6 +328,7 @@ export default function MkProduccionPage() {
                   {col.map((p) => (
                     <div
                       key={p.id}
+                      className="kv-drag-card"
                       data-card={p.id}
                       draggable={canEdit}
                       onDragStart={(e) => {
@@ -353,16 +350,6 @@ export default function MkProduccionPage() {
                         {p.angle ? <Pill>{p.angle}</Pill> : null}
                         {leadsBy.get(p.id) ? <Pill tone="good">{leadsBy.get(p.id)} leads</Pill> : null}
                       </div>
-                      {canEdit ? (
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" style={{ ...buttonSt(false), padding: '3px 9px' }} disabled={st === 'idea'} onClick={() => void move(p, -1)} aria-label="Mover a la etapa anterior">
-                            ←
-                          </button>
-                          <button type="button" style={{ ...buttonSt(false), padding: '3px 9px' }} disabled={st === 'publicada'} onClick={() => void move(p, 1)} aria-label="Mover a la etapa siguiente">
-                            →
-                          </button>
-                        </div>
-                      ) : null}
                     </div>
                   ))}
                 </div>

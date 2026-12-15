@@ -46,3 +46,23 @@ body {
 }
 
 /* Pedidos: filtro de ciudades (dropdown); el panel se posiciona en el componente */
+
+/* Tarjetas de los tableros (Producción creativa, Proyectos en curso): se resaltan y se mueven al tocarlas */
+.kv-drag-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.kv-drag-card:hover,
+.kv-drag-card:focus-within {
+  border-color: var(--color-brand) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14);
+}
+.kv-drag-card:active {
+  border-color: var(--color-brand) !important;
+  transform: scale(0.97) rotate(1.5deg);
+  box-shadow: 0 10px 20px rgba(15, 23, 42, 0.2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kv-drag-card { transition: none; }
+  .kv-drag-card:hover, .kv-drag-card:focus-within, .kv-drag-card:active { transform: none; }
+}

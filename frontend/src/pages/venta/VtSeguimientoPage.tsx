@@ -4,7 +4,7 @@ import { ds } from '../../design-system/ds';
 import { buttonSt, useFmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { input } from '../../marketing/shared';
-import { Field, Header, Loading } from '../../marketing/ui';
+import { DateInput, Field, Header, Loading } from '../../marketing/ui';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { ymd } from '../../fisico/data';
 import { loadSettings, saveSettings, useVenta, type CadenceStep, type Deal, type Task } from '../../venta/api';
@@ -139,7 +139,7 @@ export default function VtSeguimientoPage() {
               </select>
             </Field>
             <Field label="Fecha" hint="Vacía = hoy.">
-              <input style={input} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              <DateInput style={input} value={due} onChange={setDue} />
             </Field>
           </div>
           <div style={{ marginTop: 12 }}>

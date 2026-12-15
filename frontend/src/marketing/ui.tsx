@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ds } from '../design-system/ds';
 import { Notice } from '../fisico/ui';
 
@@ -28,4 +28,39 @@ export function Loading({ error, ready, children }: { error: string; ready: bool
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!ready) return <p style={{ fontSize: 13, color: ds.textSecondary }}>Cargando…</p>;
   return <>{children}</>;
+}
+
+const DATE_OK = { date: /^\d{4}-\d{2}-\d{2}$/, month: /^\d{4}-\d{2}$/ };
+
+/** Fecha o mes con año de 4 cifras: el selector del navegador deja escribir años de 5 o 6 cifras ("20026"). */
+export function DateInput({
+  value,
+  onChange,
+  type = 'date',
+  style,
+  disabled,
+  label,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  type?: 'date' | 'month';
+  style?: CSSProperties;
+  disabled?: boolean;
+  label?: string;
+}) {
+  return (
+    <input
+      type={type}
+      style={style}
+      value={value}
+      disabled={disabled}
+      aria-label={label}
+      min={type === 'date' ? '2000-01-01' : '2000-01'}
+      max={type === 'date' ? '2099-12-31' : '2099-12'}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (v === '' || DATE_OK[type].test(v)) onChange(v);
+      }}
+    />
+  );
 }

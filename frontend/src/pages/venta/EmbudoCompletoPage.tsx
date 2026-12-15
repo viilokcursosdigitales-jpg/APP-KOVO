@@ -7,7 +7,7 @@ import { buttonSt, useFmt } from '../../fisico/format';
 import { Grid, Notice, Pill, Stat } from '../../fisico/ui';
 import { TYPE_LABEL } from '../../marketing/api';
 import { monthNow } from '../../marketing/shared';
-import { Header } from '../../marketing/ui';
+import { DateInput, Header } from '../../marketing/ui';
 import { loadFunnel, type FunnelData } from '../../venta/api';
 import { biggestLeak, findings, levers, pieceVerdict, projection, steps, type Verdict } from '../../venta/embudo';
 
@@ -249,7 +249,7 @@ export default function EmbudoCompletoPage() {
       <Header
         title="Embudo completo"
         sub="Del dinero invertido al dinero cobrado. Lee lo que ya registras en Marketing y en Venta."
-        right={<input style={smallInput} type="month" value={month} aria-label="Mes" onChange={(e) => e.target.value && setMonth(e.target.value)} />}
+        right={<DateInput type="month" style={smallInput} value={month} label="Mes" onChange={(v) => v && setMonth(v)} />}
       />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {TABS.map((t) => (

@@ -6,7 +6,7 @@ import { Grid, Notice, Stat } from '../../fisico/ui';
 import { smallInput } from '../../control/styles';
 import { loadResults, TYPE_LABEL, useRows, type MkType, type Results, type Spend } from '../../marketing/api';
 import { useCanEdit } from '../../marketing/useCanEdit';
-import { Header } from '../../marketing/ui';
+import { DateInput, Header } from '../../marketing/ui';
 import { input, monthNow } from '../../marketing/shared';
 
 const cpl = (spend: number, leads: number) => (leads > 0 && spend > 0 ? spend / leads : null);
@@ -50,7 +50,7 @@ export default function MkResultadosPage() {
       <Header
         title="Resultados"
         sub="Qué tipo de marketing y qué ángulo traen leads."
-        right={<input style={smallInput} type="month" value={month} aria-label="Mes" onChange={(e) => e.target.value && setMonth(e.target.value)} />}
+        right={<DateInput type="month" style={smallInput} value={month} label="Mes" onChange={(v) => v && setMonth(v)} />}
       />
       {r?.error ? <Notice tone="bad">{r.error}</Notice> : null}
       {!r && !res?.error ? <p style={{ fontSize: 13, color: ds.textSecondary }}>Calculando…</p> : null}

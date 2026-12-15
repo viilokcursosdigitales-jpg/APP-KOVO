@@ -6,7 +6,7 @@ import { useFmt } from '../../fisico/format';
 import { Grid, Notice, Stat } from '../../fisico/ui';
 import { TYPE_LABEL } from '../../marketing/api';
 import { monthNow } from '../../marketing/shared';
-import { Header } from '../../marketing/ui';
+import { DateInput, Header } from '../../marketing/ui';
 import { loadResults, type VentaResults } from '../../venta/api';
 
 const pctOf = (a: number, b: number) => (b > 0 ? (a / b) * 100 : null);
@@ -43,7 +43,7 @@ export default function VtResultadosPage() {
       <Header
         title="Resultados de venta"
         sub="Dónde se pierden los clientes y qué origen de Marketing vende mejor."
-        right={<input style={smallInput} type="month" value={month} aria-label="Mes" onChange={(e) => e.target.value && setMonth(e.target.value)} />}
+        right={<DateInput type="month" style={smallInput} value={month} label="Mes" onChange={(v) => v && setMonth(v)} />}
       />
       {r?.error ? <Notice tone="bad">{r.error}</Notice> : null}
       {!r ? <p style={{ fontSize: 13, color: ds.textSecondary }}>Calculando…</p> : null}

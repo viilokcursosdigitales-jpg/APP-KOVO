@@ -5,7 +5,7 @@ import { buttonSt, useFmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { useRows, type TestRow } from '../../marketing/api';
 import { useCanEdit } from '../../marketing/useCanEdit';
-import { Field, Header, Loading } from '../../marketing/ui';
+import { DateInput, Field, Header, Loading } from '../../marketing/ui';
 import { input, toneOf } from '../../marketing/shared';
 
 const DECISION = { seguir: 'Seguir probando', adoptar: 'Adoptar', descartar: 'Descartar' } as const;
@@ -54,7 +54,7 @@ export default function MkPruebasPage() {
               </select>
             </Field>
             <Field label="Fecha" hint="Si la dejas vacía, es hoy.">
-              <input style={input} type="date" value={form.tested_on} onChange={(e) => setForm({ ...form, tested_on: e.target.value })} />
+              <DateInput style={input} value={form.tested_on} onChange={(v) => setForm({ ...form, tested_on: v })} />
             </Field>
           </div>
           {err ? <div style={{ marginTop: 10 }}><Notice tone="bad">{err}</Notice></div> : null}

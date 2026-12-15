@@ -5,7 +5,7 @@ import { ds } from '../../design-system/ds';
 import { buttonSt, useFmt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { input } from '../../marketing/shared';
-import { Field, Header, Loading } from '../../marketing/ui';
+import { DateInput, Field, Header, Loading } from '../../marketing/ui';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { OPEN_STAGES, useVenta, type Deal } from '../../venta/api';
 import { proposalText, proposalTotal } from '../../venta/calc';
@@ -67,7 +67,7 @@ function Builder({ deal, onSave }: { deal: Deal; onSave: (patch: Partial<Deal>) 
       <div style={{ margin: '12px 0', fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>Total: {fmt.money(total)}</div>
       <div style={{ maxWidth: 240 }}>
         <Field label="Válida hasta">
-          <input style={input} type="date" value={valid} disabled={!canEdit} onChange={(e) => setValid(e.target.value)} />
+          <DateInput style={input} value={valid} disabled={!canEdit} onChange={setValid} />
         </Field>
       </div>
       <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 13, background: ds.bgSubtle, borderRadius: 10, padding: 12, margin: '12px 0', color: ds.textPrimary }}>
