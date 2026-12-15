@@ -1163,3 +1163,26 @@ ALTER TABLE vt_deals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vt_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vt_objections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vt_settings ENABLE ROW LEVEL SECURITY;
+
+-- Proyectos en curso (servicios): lo vendido que se está entregando, en seis etapas
+CREATE TABLE IF NOT EXISTS pj_projects (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  service TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL DEFAULT '',
+  amount NUMERIC(16, 2) NOT NULL DEFAULT 0,
+  stage INTEGER NOT NULL DEFAULT 1 CHECK (stage BETWEEN 1 AND 6),
+  due_on DATE,
+  hours_est NUMERIC(8, 2) NOT NULL DEFAULT 0,
+  deal_id INTEGER REFERENCES vt_deals (id) ON DELETE SET NULL,
+  tasks JSONB NOT NULL DEFAULT '[]'::jsonb,
+  hours JSONB NOT NULL DEFAULT '[]'::jsonb,
+  notes TEXT NOT NULL DEFAULT '',
+  stage_changed_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  closed_on DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pj_projects_by_org ON pj_projects (organization_id, stage);
+ALTER TABLE pj_projects ENABLE ROW LEVEL SECURITY;

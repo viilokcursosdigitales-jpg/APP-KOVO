@@ -1436,6 +1436,9 @@ app.use(
   require('./routes/venta')({ pool, verifyToken, scopeToOrganization, requireRole, fetchCampaignSpend: controlCampaignSpend }),
 );
 
+// Proyectos en curso para empresas de servicios: etapas, entregas, tareas y horas.
+app.use('/api/proyectos', require('./routes/proyectos')({ pool, verifyToken, scopeToOrganization, requireRole }));
+
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
 app.use(
   '/api/fisico',

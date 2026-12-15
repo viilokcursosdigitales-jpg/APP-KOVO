@@ -231,7 +231,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     },
   ];
   const operacion: NavItem[] = [
-    soonItem('proyectos', <IconLayout />, ['servicio']),
+    { to: '/proyectos-en-curso', label: 'Proyectos en curso', icon: <IconLayout />, moduleId: null, models: ['servicio'] },
     soonItem('activacion', <IconTarget />, ['plataforma']),
     soonItem('usuarios-activos', <IconUsers />, ['plataforma']),
     soonItem('cancelaciones', <IconRefresh />, ['plataforma']),
