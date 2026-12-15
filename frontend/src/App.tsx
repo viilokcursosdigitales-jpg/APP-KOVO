@@ -63,6 +63,7 @@ const VtSeguimientoPage = lazy(() => import('./pages/venta/VtSeguimientoPage'));
 const VtPropuestasPage = lazy(() => import('./pages/venta/VtPropuestasPage'));
 const VtObjecionesPage = lazy(() => import('./pages/venta/VtObjecionesPage'));
 const VtResultadosPage = lazy(() => import('./pages/venta/VtResultadosPage'));
+const EmbudoCompletoPage = lazy(() => import('./pages/venta/EmbudoCompletoPage'));
 const GastosPage = lazy(() => import('./pages/control/GastosPage'));
 const AvancePage = lazy(() => import('./pages/control/AvancePage'));
 const ResultadosPage = lazy(() => import('./pages/control/ResultadosPage'));
@@ -276,6 +277,7 @@ export default function App() {
               <Route path="/venta/servicios/propuestas" element={<RouteErrorBoundary><VtPropuestasPage /></RouteErrorBoundary>} />
               <Route path="/venta/servicios/objeciones" element={<RouteErrorBoundary><VtObjecionesPage /></RouteErrorBoundary>} />
               <Route path="/venta/servicios/resultados" element={<RouteErrorBoundary><VtResultadosPage /></RouteErrorBoundary>} />
+              <Route path="/embudo/servicios" element={<RouteErrorBoundary><EmbudoCompletoPage /></RouteErrorBoundary>} />
               <Route path="/control/gastos" element={<RouteErrorBoundary><GastosPage /></RouteErrorBoundary>} />
               <Route path="/control/avance" element={<RouteErrorBoundary><AvancePage /></RouteErrorBoundary>} />
               <Route path="/control/resultados" element={<RouteErrorBoundary><ResultadosPage /></RouteErrorBoundary>} />

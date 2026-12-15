@@ -7,6 +7,7 @@
  *   GET/POST/PUT/DELETE /api/venta/{deals|tasks|objections}   → altas, cambios y bajas (escribir: owner/admin)
  *   GET/PUT             /api/venta/settings                   → cadencia de seguimiento y guion
  *   GET                 /api/venta/results?month=YYYY-MM      → embudo, ventas, cierre y origen
+ *   GET                 /api/venta/funnel?month=YYYY-MM       → embudo completo: del gasto de Marketing a la venta ganada
  *
  * Al pasar una oportunidad a «propuesta» se crean sus tareas de seguimiento según la cadencia.
  */
@@ -337,6 +338,127 @@ module.exports = function createVentaRouter({ pool, verifyToken, scopeToOrganiza
       });
     } catch (e) {
       fail(res, 'results', e, 'No se pudieron calcular los resultados');
+    }
+  });
+
+  /** Inversión del mes por tipo de marketing: lo anotado a mano y el gasto de Meta (que cuenta como «pago»). */
+  async function spendByType(org, month, from, to) {
+    const q = await pool.query('SELECT mk_type, COALESCE(SUM(amount),0)::float AS s FROM mk_spend WHERE organization_id=$1 AND month=$2 GROUP BY mk_type', [org, month]);
+    const by = Object.fromEntries(TYPES.map((t) => [t, 0]));
+    for (const r of q.rows) if (r.mk_type in by) by[r.mk_type] += Number(r.s) || 0;
+    let connected = false;
+    if (typeof fetchCampaignSpend === 'function') {
+      try {
+        const m = await fetchCampaignSpend(org, from, to);
+        connected = Boolean(m.connected);
+        by.pago += (m.rows || []).reduce((t, x) => t + (Number(x.spend) || 0), 0);
+      } catch (e) {
+        console.error('[venta] meta spend', e.message);
+      }
+    }
+    return { by, connected };
+  }
+
+  /** Embudo completo: del gasto de Marketing a la venta ganada. Solo lee lo que ya se registra en Marketing y Venta. */
+  router.get('/funnel', async (req, res) => {
+    try {
+      const month = String(req.query.month || '');
+      if (!YM.test(month)) return res.status(400).json({ error: 'Mes no válido' });
+      const { from, to } = monthRange(month);
+      const org = req.organizationId;
+      const today = todayBogota();
+      const [leadsQ, dealsQ, piecesQ, overdueQ, goalQ, sp] = await Promise.all([
+        pool.query(
+          `SELECT l.id, l.mk_type, l.status, l.responded_min, l.piece_id, p.angle
+           FROM mk_leads l LEFT JOIN mk_pieces p ON p.id = l.piece_id
+           WHERE l.organization_id=$1 AND l.created_on BETWEEN $2 AND $3`, [org, from, to]),
+        pool.query(
+          `SELECT id, lead_id, piece_id, mk_type, angle, stage, reached, amount, lost_reason
+           FROM vt_deals WHERE organization_id=$1 AND created_on BETWEEN $2 AND $3`, [org, from, to]),
+        pool.query('SELECT id, title, angle FROM mk_pieces WHERE organization_id=$1', [org]),
+        pool.query(
+          `SELECT COUNT(*)::int AS tasks, COUNT(DISTINCT t.deal_id)::int AS deals
+           FROM vt_tasks t JOIN vt_deals d ON d.id = t.deal_id
+           WHERE t.organization_id=$1 AND t.done=false AND t.due_on < $2 AND d.stage='propuesta'`, [org, today]),
+        pool.query("SELECT data FROM mk_strategy WHERE organization_id=$1 AND step='meta'", [org]),
+        spendByType(org, month, from, to),
+      ]);
+      const leads = leadsQ.rows;
+      const deals = dealsQ.rows.map((d) => ({ ...d, amount: Number(d.amount) || 0 }));
+      const dealOfLead = new Set(deals.map((d) => d.lead_id).filter(Boolean));
+
+      const origin = new Map();
+      const slot = (type, angle) => {
+        const k = `${type}|${angle || ''}`;
+        if (!origin.has(k)) origin.set(k, { mk_type: type, angle: angle || '', leads: 0, qualified: 0, deals: 0, won: 0, sales: 0 });
+        return origin.get(k);
+      };
+      const piece = new Map(piecesQ.rows.map((p) => [p.id, { piece_id: p.id, title: p.title, angle: p.angle, leads: 0, qualified: 0, deals: 0, won: 0 }]));
+      for (const l of leads) {
+        const o = slot(l.mk_type, l.angle);
+        o.leads += 1;
+        if (l.status === 'calificado') o.qualified += 1;
+        const pc = l.piece_id ? piece.get(l.piece_id) : null;
+        if (pc) {
+          pc.leads += 1;
+          if (l.status === 'calificado') pc.qualified += 1;
+        }
+      }
+      for (const d of deals) {
+        const o = slot(d.mk_type, d.angle);
+        o.deals += 1;
+        const pc = d.piece_id ? piece.get(d.piece_id) : null;
+        if (pc) pc.deals += 1;
+        if (d.stage === 'ganada') {
+          o.won += 1;
+          o.sales += d.amount;
+          if (pc) pc.won += 1;
+        }
+      }
+
+      const speed = { fast: { leads: 0, deals: 0 }, slow: { leads: 0, deals: 0 }, unknown: 0 };
+      for (const l of leads) {
+        if (l.responded_min == null) {
+          speed.unknown += 1;
+          continue;
+        }
+        const k = l.responded_min <= 10 ? 'fast' : 'slow';
+        speed[k].leads += 1;
+        if (dealOfLead.has(l.id)) speed[k].deals += 1;
+      }
+
+      const reasons = new Map();
+      for (const d of deals) {
+        if (d.stage !== 'perdida') continue;
+        const r = (d.lost_reason || 'Sin motivo').toLowerCase();
+        reasons.set(r, (reasons.get(r) || 0) + 1);
+      }
+      const proposals = deals.filter((d) => d.reached >= 2);
+      const goal = goalQ.rows[0] ? goalQ.rows[0].data || {} : {};
+      const total = Object.values(sp.by).reduce((a, b) => a + b, 0);
+
+      res.json({
+        month,
+        today,
+        spend: { total, by_type: sp.by, meta_connected: sp.connected },
+        leads: { total: leads.length, qualified: leads.filter((l) => l.status === 'calificado').length, not_fit: leads.filter((l) => l.status === 'no_encaja').length },
+        funnel: {
+          conversation: deals.length,
+          diagnosis: deals.filter((d) => d.reached >= 1).length,
+          proposal: proposals.length,
+          won: deals.filter((d) => d.stage === 'ganada').length,
+        },
+        sales: deals.filter((d) => d.stage === 'ganada').reduce((t, d) => t + d.amount, 0),
+        proposals: { total: proposals.length, won: proposals.filter((d) => d.stage === 'ganada').length, lost: proposals.filter((d) => d.stage === 'perdida').length },
+        by_origin: [...origin.values()].sort((a, b) => b.won - a.won || b.leads - a.leads),
+        by_piece: [...piece.values()].filter((p) => p.leads > 0 || p.deals > 0).sort((a, b) => b.won - a.won || b.leads - a.leads),
+        speed,
+        lost_reasons: [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
+        overdue: overdueQ.rows[0],
+        goal: { clients: Number(goal.clientes) || 0, close_pct: Number(goal.cierre) || 0 },
+      });
+    } catch (e) {
+      fail(res, 'funnel', e, 'No se pudo calcular el embudo');
     }
   });
 

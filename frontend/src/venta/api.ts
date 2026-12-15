@@ -103,3 +103,20 @@ export function useVenta<T extends { id: number }>(name: 'deals' | 'tasks' | 'ob
   );
   return { rows, error, add, change, remove, reload };
 }
+
+export type FunnelData = {
+  month: string;
+  today: string;
+  spend: { total: number; by_type: Record<MkType, number>; meta_connected: boolean };
+  leads: { total: number; qualified: number; not_fit: number };
+  funnel: { conversation: number; diagnosis: number; proposal: number; won: number };
+  sales: number;
+  proposals: { total: number; won: number; lost: number };
+  by_origin: { mk_type: MkType; angle: string; leads: number; qualified: number; deals: number; won: number; sales: number }[];
+  by_piece: { piece_id: number; title: string; angle: string; leads: number; qualified: number; deals: number; won: number }[];
+  speed: { fast: { leads: number; deals: number }; slow: { leads: number; deals: number }; unknown: number };
+  lost_reasons: { reason: string; count: number }[];
+  overdue: { tasks: number; deals: number };
+  goal: { clients: number; close_pct: number };
+};
+export const loadFunnel = (month: string) => getJson<FunnelData>(`${base}/funnel?month=${month}`, 'No se pudo calcular el embudo');

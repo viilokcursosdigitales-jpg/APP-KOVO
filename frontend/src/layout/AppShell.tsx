@@ -210,6 +210,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/marketing/servicios/resultados', label: '4 · Resultados', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/pruebas', label: '5 · Pruebas y aprendizajes', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/traspaso', label: '6 · Traspaso a Venta', icon: <IconUsers />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/embudo/servicios', label: 'Embudo completo', icon: <IconFunnel />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: NO_FISICO },
     { to: '/embudos', label: 'Ciclos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: NO_FISICO },
     soonItem('adquisicion', <IconTarget />, ['plataforma']),
