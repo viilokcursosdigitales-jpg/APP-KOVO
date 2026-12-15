@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Card, Page } from '../../control/ui';
+import { CreativeHeader } from '../../design-system/CreativeHeader';
 import { ds } from '../../design-system/ds';
 import { buttonSt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
@@ -8,7 +9,7 @@ import { Avatar, FunnelTag, NetworkLogo } from '../../marketing/CardBits';
 import { FUNNEL_INFO, NETWORKS } from '../../marketing/cards';
 import { useBoardDrag } from '../../marketing/useBoardDrag';
 import { useCanEdit } from '../../marketing/useCanEdit';
-import { DateInput, DropSlot, Field, Header, Loading } from '../../marketing/ui';
+import { DateInput, DropSlot, Field, Loading } from '../../marketing/ui';
 import { area, input } from '../../marketing/shared';
 
 const KINDS: [string, string][] = [
@@ -258,7 +259,23 @@ export default function MkProduccionPage() {
 
   return (
     <Page>
-      <Header title="Producción creativa" sub="Cada pieza pasa de idea a publicada. Aquí también se escribe y se edita." />
+      <CreativeHeader
+        kicker="Marketing · Producción creativa"
+        line1="De la idea,"
+        line2="a la publicación"
+        sub="Cada pieza pasa de idea a publicada. Aquí también se escribe y se edita."
+        chips={
+          pieces.rows
+            ? [
+                { n: pieces.rows.length, label: pieces.rows.length === 1 ? 'pieza' : 'piezas' },
+                { n: pieces.rows.filter((p) => p.stage === 'idea').length, label: 'en idea' },
+                { n: pieces.rows.filter((p) => p.stage === 'guion' || p.stage === 'edicion' || p.stage === 'revision').length, label: 'en producción' },
+                { n: pieces.rows.filter((p) => p.stage === 'publicada').length, label: 'publicadas' },
+                { n: pieces.rows.filter((p) => !p.owner_user_id && p.stage !== 'publicada').length, label: 'sin responsable', warn: true },
+              ]
+            : []
+        }
+      />
       <Loading error={pieces.error} ready={pieces.rows !== null}>
         {err ? <Notice tone="bad">{err}</Notice> : null}
         <div ref={board} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>

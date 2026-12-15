@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react';
  * La tarjeta se copia y sigue al cursor al instante; la columna de destino se ilumina mientras tanto.
  * Con ratón empieza al mover 4 px (un clic normal sigue abriendo la tarjeta); con el dedo, al mantenerla pulsada.
  * Marcar las tarjetas con data-card="id" y las columnas con data-col="clave".
+ * Con reorder, soltar también avisa (aunque la columna no cambie) y dice delante de qué tarjeta cayó (null = al final).
  */
-export function useBoardDrag({ enabled, onMove }: { enabled: boolean; onMove: (id: number, col: string) => void }) {
+export function useBoardDrag({ enabled, reorder = false, onMove }: { enabled: boolean; reorder?: boolean; onMove: (id: number, col: string, beforeId: number | null) => void }) {
   const board = useRef<HTMLDivElement>(null);
   const [dragId, setDragId] = useState<number | null>(null);
   const [overCol, setOverCol] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export function useBoardDrag({ enabled, onMove }: { enabled: boolean; onMove: (i
   useEffect(() => {
     const el = board.current;
     if (!el || !enabled) return undefined;
-    type Press = { id: number; card: HTMLElement; from: string; x0: number; y0: number; touch: boolean; started: boolean; col: string | null; clone: HTMLElement | null };
+    type Press = { id: number; card: HTMLElement; from: string; x0: number; y0: number; touch: boolean; started: boolean; col: string | null; before: number | null; clone: HTMLElement | null };
     let s: Press | null = null;
     let timer: number | undefined;
     let raf = 0;
@@ -29,7 +30,13 @@ export function useBoardDrag({ enabled, onMove }: { enabled: boolean; onMove: (i
     const pos = () => {
       if (!s?.clone) return;
       s.clone.style.transform = `translate(${x - s.x0}px, ${y - s.y0}px) rotate(3deg) scale(1.03)`;
-      const key = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-col]')?.dataset.col ?? null;
+      const colEl = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-col]') ?? null;
+      const key = colEl?.dataset.col ?? null;
+      s.before = null;
+      if (colEl) {
+        const next = [...colEl.querySelectorAll<HTMLElement>('[data-card]')].find((c) => c !== s?.card && y < c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2);
+        s.before = next ? Number(next.dataset.card) : null;
+      }
       if (key !== s.col) {
         s.col = key;
         setOverCol(key);
@@ -84,7 +91,7 @@ export function useBoardDrag({ enabled, onMove }: { enabled: boolean; onMove: (i
         window.setTimeout(() => {
           swallow = false;
         }, 0);
-        if (drop && cur.col && cur.col !== cur.from) moveRef.current(cur.id, cur.col);
+        if (drop && cur.col && (reorder || cur.col !== cur.from)) moveRef.current(cur.id, cur.col, cur.before);
       }
     };
     function move(e: PointerEvent) {
@@ -109,7 +116,7 @@ export function useBoardDrag({ enabled, onMove }: { enabled: boolean; onMove: (i
       const t = e.target as HTMLElement;
       const card = t.closest<HTMLElement>('[data-card]');
       if (!card || t.closest('input, textarea, select, a')) return;
-      s = { id: Number(card.dataset.card), card, from: card.closest<HTMLElement>('[data-col]')?.dataset.col ?? '', x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse', started: false, col: null, clone: null };
+      s = { id: Number(card.dataset.card), card, from: card.closest<HTMLElement>('[data-col]')?.dataset.col ?? '', x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse', started: false, col: null, before: null, clone: null };
       x = e.clientX;
       y = e.clientY;
       window.addEventListener('pointermove', move);
@@ -139,7 +146,7 @@ export function useBoardDrag({ enabled, onMove }: { enabled: boolean; onMove: (i
       el.removeEventListener('dragstart', noNative);
       document.removeEventListener('touchmove', noScroll);
     };
-  }, [enabled]);
+  }, [enabled, reorder]);
 
   return { board, dragId, overCol };
 }

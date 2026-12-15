@@ -1190,3 +1190,34 @@ CREATE TABLE IF NOT EXISTS pj_projects (
 );
 CREATE INDEX IF NOT EXISTS pj_projects_by_org ON pj_projects (organization_id, stage);
 ALTER TABLE pj_projects ENABLE ROW LEVEL SECURITY;
+
+-- Organigrama: áreas (ramas con su color) y puestos con sus funciones. El puesto sin área es la cabeza del organigrama.
+CREATE TABLE IF NOT EXISTS og_areas (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '#2f6fe4',
+  icon TEXT NOT NULL DEFAULT '',
+  objective TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS og_areas_by_org ON og_areas (organization_id, position);
+ALTER TABLE og_areas ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS og_roles (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  area_id INTEGER REFERENCES og_areas (id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  user_id INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  person_name TEXT NOT NULL DEFAULT '',
+  mission TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  functions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  kpis JSONB NOT NULL DEFAULT '[]'::jsonb,
+  tools JSONB NOT NULL DEFAULT '[]'::jsonb,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS og_roles_by_org ON og_roles (organization_id, area_id, position);
+ALTER TABLE og_roles ENABLE ROW LEVEL SECURITY;

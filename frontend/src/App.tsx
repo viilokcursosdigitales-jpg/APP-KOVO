@@ -78,6 +78,7 @@ const SuscripcionesPage = lazy(() => import('./pages/plataforma/SuscripcionesPag
 const ConexionWhopPage = lazy(() => import('./pages/plataforma/ConexionWhopPage'));
 const CobrosProyectosPage = lazy(() => import('./pages/servicio/CobrosProyectosPage'));
 const ProyectosPage = lazy(() => import('./pages/servicio/ProyectosPage'));
+const OrganigramaPage = lazy(() => import('./pages/organigrama/OrganigramaPage'));
 const VentasCursosPage = lazy(() => import('./pages/coaching/VentasCursosPage'));
 const LogisticaComplementarioPage = lazy(() => import('./pages/fisico/LogisticaComplementarioPage'));
 const PedidosPage = lazy(() => import('./pages/PedidosPage'));
@@ -257,6 +258,7 @@ export default function App() {
               <Route path="/conexion-whop" element={<RouteErrorBoundary><ConexionWhopPage /></RouteErrorBoundary>} />
               <Route path="/cobros-proyectos" element={<RouteErrorBoundary><CobrosProyectosPage /></RouteErrorBoundary>} />
               <Route path="/proyectos-en-curso" element={<RouteErrorBoundary><ProyectosPage /></RouteErrorBoundary>} />
+              <Route path="/organigrama" element={<RouteErrorBoundary><OrganigramaPage /></RouteErrorBoundary>} />
               <Route path="/ventas-cursos" element={<RouteErrorBoundary><VentasCursosPage /></RouteErrorBoundary>} />
               <Route path="/logistica/complementario" element={<RouteErrorBoundary><LogisticaComplementarioPage /></RouteErrorBoundary>} />
               <Route path="/finanzas/estado-resultados" element={<RouteErrorBoundary><EstadoResultadosPage /></RouteErrorBoundary>} />
