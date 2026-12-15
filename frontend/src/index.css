@@ -68,3 +68,21 @@ body {
   .kv-drag-card { transition: none; }
   .kv-drag-card:hover, .kv-drag-card:focus-within, .kv-drag-card:active { transform: none; }
 }
+
+/* Botón «+ Agregar» al final de cada columna de un tablero (estilo ClickUp) */
+.kv-add-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-brand);
+  cursor: pointer;
+}
+.kv-add-btn:hover,
+.kv-add-btn:focus-visible {
+  background: rgba(29, 91, 216, 0.1);
+}

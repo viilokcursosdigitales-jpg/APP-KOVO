@@ -192,7 +192,8 @@ export default function MkProduccionPage() {
   const leads = useRows<Lead>('leads');
   const canEdit = useCanEdit();
   const [openId, setOpenId] = useState<number | null>(null);
-  const [title, setTitle] = useState('');
+  const [adding, setAdding] = useState<Stage | null>(null);
+  const [draft, setDraft] = useState('');
   const [err, setErr] = useState('');
   const leadsBy = useMemo(() => {
     const m = new Map<number, number>();
@@ -201,14 +202,15 @@ export default function MkProduccionPage() {
   }, [leads.rows]);
   const opened = (pieces.rows || []).find((p) => p.id === openId) || null;
 
-  const create = async () => {
-    if (!title.trim()) return;
+  const create = async (st: Stage) => {
+    const title = draft.trim();
+    if (!title) return;
     setErr('');
+    setDraft('');
     try {
-      const p = await pieces.add({ title });
-      setTitle('');
-      setOpenId(p.id);
+      await pieces.add({ title, stage: st });
     } catch (e) {
+      setDraft(title);
       setErr((e as Error).message);
     }
   };
@@ -228,14 +230,6 @@ export default function MkProduccionPage() {
     <Page>
       <Header title="Producción creativa" sub="Cada pieza pasa de idea a publicada. Aquí también se escribe y se edita." />
       <Loading error={pieces.error} ready={pieces.rows !== null}>
-        {canEdit ? (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input style={{ ...input, maxWidth: 360 }} placeholder="Título de la nueva pieza" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void create()} />
-            <button type="button" style={buttonSt()} onClick={() => void create()}>
-              Agregar idea
-            </button>
-          </div>
-        ) : null}
         {err ? <Notice tone="bad">{err}</Notice> : null}
         <div ref={board} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
           {STAGES.map((st) => {
@@ -268,6 +262,52 @@ export default function MkProduccionPage() {
                     </div>
                   ))}
                   {dragId != null ? <DropSlot active={overStage === st} /> : null}
+                  {canEdit && dragId == null ? (
+                    adding === st ? (
+                      <div style={{ background: ds.bgCard, border: `1px solid ${ds.brand}`, borderRadius: 10, padding: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <input
+                          autoFocus
+                          style={input}
+                          placeholder="Título de la pieza"
+                          value={draft}
+                          onChange={(e) => setDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void create(st);
+                            if (e.key === 'Escape') {
+                              setAdding(null);
+                              setDraft('');
+                            }
+                          }}
+                        />
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button type="button" style={{ ...buttonSt(true), padding: '5px 12px' }} disabled={!draft.trim()} onClick={() => void create(st)}>
+                            Agregar
+                          </button>
+                          <button
+                            type="button"
+                            style={{ ...buttonSt(false), padding: '5px 12px' }}
+                            onClick={() => {
+                              setAdding(null);
+                              setDraft('');
+                            }}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="kv-add-btn"
+                        onClick={() => {
+                          setAdding(st);
+                          setDraft('');
+                        }}
+                      >
+                        <span aria-hidden>+</span> Agregar
+                      </button>
+                    )
+                  ) : null}
                 </div>
               </div>
             );
