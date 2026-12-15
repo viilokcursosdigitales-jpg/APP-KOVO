@@ -937,3 +937,45 @@ CREATE TABLE IF NOT EXISTS cg_plans (
 );
 ALTER TABLE cg_fixed_budget ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cg_plans ENABLE ROW LEVEL SECURITY;
+
+-- Espacio personal (Finanzas): cuentas, movimientos, presupuesto y reglas de categoría.
+-- Un espacio personal es una fila de organizations con business_model = 'personal'.
+CREATE TABLE IF NOT EXISTS pf_accounts (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  bank TEXT NOT NULL DEFAULT 'otro',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS pf_transactions (
+  id BIGSERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  account_id INTEGER REFERENCES pf_accounts (id) ON DELETE SET NULL,
+  occurred_on DATE NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  amount NUMERIC(16, 2) NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Sin categoría',
+  category_manual BOOLEAN NOT NULL DEFAULT false,
+  source TEXT NOT NULL DEFAULT 'manual',
+  external_key TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pf_transactions_dedupe ON pf_transactions (organization_id, external_key) WHERE external_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS pf_transactions_by_date ON pf_transactions (organization_id, occurred_on DESC);
+CREATE TABLE IF NOT EXISTS pf_budgets (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  amount NUMERIC(16, 2) NOT NULL DEFAULT 0,
+  PRIMARY KEY (organization_id, category)
+);
+CREATE TABLE IF NOT EXISTS pf_rules (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  pattern TEXT NOT NULL,
+  category TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE pf_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pf_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pf_budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pf_rules ENABLE ROW LEVEL SECURITY;

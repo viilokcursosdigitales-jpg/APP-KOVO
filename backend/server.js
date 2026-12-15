@@ -1379,6 +1379,9 @@ app.use(
   require('./routes/archivos').createArchivosRouter({ pool, verifyToken, scopeToOrganization, guard: presentacionesModule.founderOnly }),
 );
 
+// Espacio personal (Finanzas): solo el dueño de la herramienta y solo dentro de su espacio personal.
+app.use('/api/personal', require('./routes/personal')({ pool, verifyToken, scopeToOrganization }));
+
 // Presentaciones (HTML propios para compartir) y dominio propio para sus enlaces.
 app.use(
   '/api/presentaciones',
@@ -1599,6 +1602,8 @@ function issueToken(userId, organizationId) {
 const BUSINESS_MODELS = ['fisico', 'servicio', 'plataforma', 'coaching'];
 /** Variantes de productos físicos: cambia el grupo Inventario y compras del menú. */
 const PHYSICAL_VARIANTS = ['dropshipping', 'propio'];
+/** Espacio personal del dueño de la herramienta (Finanzas, más adelante Salud): no es una empresa ni se elige al crear una. */
+const PERSONAL_MODEL = 'personal';
 
 /** Lee modelo y variante del body. Sin modelo: productos físicos con producto propio (lo de siempre). */
 function parseBusinessModel(body) {
@@ -1660,7 +1665,8 @@ async function buildSessionPayload(userId, organizationId) {
       plan: org.plan,
       country_code: org.country_code || null,
       currency_code: org.currency_code || 'COP',
-      business_model: BUSINESS_MODELS.includes(org.business_model) ? org.business_model : 'fisico',
+      business_model:
+        BUSINESS_MODELS.includes(org.business_model) || org.business_model === PERSONAL_MODEL ? org.business_model : 'fisico',
       physical_variant: PHYSICAL_VARIANTS.includes(org.physical_variant) ? org.physical_variant : null,
       needs_setup: org.needs_setup === true,
       model_chosen: org.model_chosen === true,
@@ -3285,7 +3291,7 @@ const MAX_ORGANIZATIONS_PER_USER = 25;
 app.get('/api/organizations', verifyToken, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT o.id, o.name, o.logo_data_url, o.country_code, o.currency_code, o.needs_setup, m.role
+      `SELECT o.id, o.name, o.logo_data_url, o.country_code, o.currency_code, o.needs_setup, o.business_model, m.role
        FROM organization_members m
        JOIN organizations o ON o.id = m.organization_id
        WHERE m.user_id = $1 AND m.is_active = true AND o.deleted_at IS NULL
@@ -3303,6 +3309,7 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
         currency_code: r.currency_code || 'COP',
         role: r.role,
         needs_setup: r.needs_setup === true,
+        is_personal: r.business_model === PERSONAL_MODEL,
         can_access: !!access.canAccess,
         status: access.status || null,
       });
@@ -3508,6 +3515,62 @@ app.post('/api/organizations', verifyToken, async (req, res) => {
     if (e && (e.status === 404 || e.status === 400)) return res.status(e.status).json({ error: e.message });
     console.error('[organizations create]', e);
     return res.status(500).json({ error: 'No se pudo crear la empresa' });
+  }
+});
+
+/**
+ * Espacio personal del dueño de la herramienta: una organización con business_model = 'personal'
+ * (sin plan, sin integraciones de empresa). Es uno solo; si ya existe, simplemente entra en él.
+ */
+app.post('/api/personal-space', verifyToken, async (req, res) => {
+  try {
+    if (normalizeEmail(req.user.email) !== ADMIN_USERS_EMAIL) {
+      return res.status(403).json({ error: 'Este espacio aún no está disponible para tu cuenta.' });
+    }
+    const existing = (
+      await pool.query(
+        `SELECT o.id FROM organizations o
+           JOIN organization_members m ON m.organization_id = o.id AND m.user_id = $1 AND m.role = 'owner' AND m.is_active = true
+          WHERE o.business_model = $2 AND o.deleted_at IS NULL
+          ORDER BY o.id LIMIT 1`,
+        [req.user.userId, PERSONAL_MODEL],
+      )
+    ).rows[0];
+    let orgId = existing ? existing.id : null;
+    if (!orgId) {
+      const name = String(req.body?.name || '').trim() || 'Carlos Viloria';
+      if (name.length < 2 || name.length > 80) {
+        return res.status(400).json({ error: 'El nombre debe tener entre 2 y 80 caracteres' });
+      }
+      const slug = await uniqueSlug(pool, name);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const ins = await client.query(
+          `INSERT INTO organizations
+             (name, slug, plan, trial_started_at, subscription_status, country_code, currency_code,
+              business_model, physical_variant, model_chosen, needs_setup)
+           VALUES ($1, $2, 'free', NULL, 'expired', 'CO', 'COP', $3, NULL, true, false) RETURNING id`,
+          [name, slug, PERSONAL_MODEL],
+        );
+        orgId = ins.rows[0].id;
+        await client.query(
+          `INSERT INTO organization_members (user_id, organization_id, role, is_active) VALUES ($1, $2, 'owner', true)`,
+          [req.user.userId, orgId],
+        );
+        await client.query('COMMIT');
+      } catch (txErr) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
+      }
+    }
+    const session = await buildSessionPayload(req.user.userId, orgId);
+    return res.status(existing ? 200 : 201).json({ token: issueToken(req.user.userId, orgId), ...session });
+  } catch (e) {
+    console.error('[personal-space create]', e);
+    return res.status(500).json({ error: 'No se pudo crear tu espacio personal' });
   }
 });
 

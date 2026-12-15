@@ -74,6 +74,7 @@ type CollapsibleGroupId =
   | 'control'
   | 'finanzas'
   | 'herramientas'
+  | 'salud'
   | 'integraciones'
   | 'configuracion'
   | 'kovo';
@@ -90,6 +91,7 @@ const defaultExpandedState: CollapseState = {
   control: true,
   finanzas: true,
   herramientas: true,
+  salud: true,
   integraciones: true,
   configuracion: true,
   kovo: true,
@@ -97,6 +99,9 @@ const defaultExpandedState: CollapseState = {
 
 const FISICO: readonly BusinessModelId[] = ['fisico'];
 const NO_FISICO: readonly BusinessModelId[] = ['servicio', 'plataforma', 'coaching'];
+/** Las empresas de cualquier modelo (no el espacio personal): integraciones y equipo son de empresa. */
+const EMPRESA: readonly BusinessModelId[] = ['fisico', 'servicio', 'plataforma', 'coaching'];
+const PERSONAL: readonly BusinessModelId[] = ['personal'];
 
 /** Ítem de un módulo que aún no existe: abre /pronto/:slug. */
 function soonItem(slug: string, icon: React.ReactNode, models: readonly BusinessModelId[]): NavItem {
@@ -110,6 +115,7 @@ const OPERACION_LABEL: Record<BusinessModelId, string> = {
   servicio: 'Operación',
   plataforma: 'Usuarios',
   coaching: 'Alumnos',
+  personal: 'Operación',
 };
 
 function readCollapseState(): CollapseState {
@@ -230,7 +236,17 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/comision-ventas', label: 'Comisiones', icon: <IconUsers />, moduleId: 'comision_ventas', models: FISICO },
     { to: '/ganancia-diaria', label: 'Utilidad diaria estimada', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'] },
     soonItem('estado-resultados', <IconTrendingUp />, NO_FISICO),
+    // Espacio personal: el módulo Finanzas de «Carlos Viloria».
+    { to: '/personal/resumen', label: 'Resumen', icon: <IconLayout />, moduleId: null, models: PERSONAL, section: 'Panorama' },
+    { to: '/personal/movimientos', label: 'Movimientos', icon: <IconCart />, moduleId: null, models: PERSONAL, section: 'Panorama' },
+    { to: '/personal/presupuesto', label: 'Presupuesto', icon: <IconTarget />, moduleId: null, models: PERSONAL, section: 'Planeación' },
+    { to: '/personal/suscripciones', label: 'Gastos fijos y suscripciones', icon: <IconRefresh />, moduleId: null, models: PERSONAL, section: 'Planeación' },
+    { to: '/personal/plantillas', label: 'Plantillas de análisis', icon: <IconTrendingUp />, moduleId: null, models: PERSONAL, section: 'Análisis' },
+    { to: '/personal/cuentas', label: 'Cuentas e integraciones', icon: <IconShare />, moduleId: null, models: PERSONAL, section: 'Ajustes' },
+    { to: '/personal/reglas', label: 'Categorías y reglas', icon: <IconSettings />, moduleId: null, models: PERSONAL, section: 'Ajustes' },
   ];
+  // Espacio personal: Salud llegará como otro módulo, con su propio grupo.
+  const salud: NavItem[] = [soonItem('salud', <IconUser />, PERSONAL)];
   const control: NavItem[] = [
     { to: '/control/plan', label: 'Meta y presupuesto', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
     { to: '/control/costeo', label: 'Costeo de productos', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
@@ -251,14 +267,14 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/archivos', label: 'Archivos', icon: <IconLayout />, moduleId: null, founderOnly: true },
   ];
   const integraciones: NavItem[] = [
-    { to: '/canales?tab=shopify', label: 'Conexión Shopify', icon: <IconShare />, moduleId: 'canales' },
-    { to: '/conexion-meta', label: 'Conexión con Meta', icon: <IconMegaphone />, moduleId: 'meta_ads' },
-    { to: '/conexion-pancake', label: 'Conexión Pancake', icon: <IconShare />, moduleId: 'embudo_whatsapp' },
+    { to: '/canales?tab=shopify', label: 'Conexión Shopify', icon: <IconShare />, moduleId: 'canales', models: EMPRESA },
+    { to: '/conexion-meta', label: 'Conexión con Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: EMPRESA },
+    { to: '/conexion-pancake', label: 'Conexión Pancake', icon: <IconShare />, moduleId: 'embudo_whatsapp', models: EMPRESA },
   ];
   const configuracion: NavItem[] = [
     { to: '/profile', label: 'Cuenta', icon: <IconUser />, moduleId: null },
-    { to: '/settings', label: 'Empresa', icon: <IconSettings />, moduleId: null },
-    { to: '/permisos', label: 'Permisos', icon: <IconShield />, moduleId: null },
+    { to: '/settings', label: 'Empresa', icon: <IconSettings />, moduleId: null, models: EMPRESA },
+    { to: '/permisos', label: 'Permisos', icon: <IconShield />, moduleId: null, models: EMPRESA },
     { to: '/sistema', label: 'Estado del sistema', icon: <IconShield />, moduleId: null, kovoOrgOnly: true },
     { to: '/admin/dashboard-content', label: 'Contenido inicio', icon: <IconLayout />, moduleId: null, kovoOrgOnly: true },
   ];
@@ -282,6 +298,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const inventarioVisible = visibleByAccess(inventario);
   const operacionVisible = visibleByAccess(operacion);
   const herramientasVisible = visibleByAccess(herramientas);
+  const saludVisible = visibleByAccess(salud);
   const integracionesVisible = visibleByAccess(integraciones);
   const configuracionVisible = visibleByAccess(configuracion);
 
@@ -507,6 +524,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
       ['control', 'Control de gestión', <IconTarget />, controlVisible],
       ['finanzas', 'Finanzas', <IconTrendingUp />, finanzasVisible],
       ['herramientas', 'Herramientas', <IconCalculadora />, herramientasVisible],
+      ['salud', 'Salud', <IconUser />, saludVisible],
     ]
   ) as [CollapsibleGroupId, string, React.ReactNode, NavItem[]][];
 
@@ -738,8 +756,10 @@ export function AppShell() {
     return () => mq.removeEventListener('change', fn);
   }, []);
 
+  const isPersonalSpace = organization?.business_model === 'personal';
   useEffect(() => {
-    if (!getStoredToken()) return;
+    // El espacio personal no tiene Meta ni utilidad de empresa: no hay nada que precargar.
+    if (!getStoredToken() || isPersonalSpace) return;
     // Priorizar dato crítico para Inicio (utilidad / KPIs) desde el arranque.
     void apiFetch('/api/ganancia-diaria/series?meta_period=3d').catch(() => {
       /* warmup best-effort */
@@ -762,7 +782,7 @@ export function AppShell() {
     }
     const t = window.setTimeout(runWarmup, 900);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [isPersonalSpace]);
 
   useEffect(() => {
     if (!getStoredToken()) return;

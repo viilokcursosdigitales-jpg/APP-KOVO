@@ -34,6 +34,9 @@ const MoticoPage = lazy(() => import('./pages/MoticoPage'));
 function InicioPorModelo() {
   const { organization, moduleAccess } = useAuth();
   // Sin acceso a Marketing se queda en la bienvenida (evita un bucle con el guardián de módulos).
+  if (normalizeBusinessModel(organization?.business_model) === 'personal') {
+    return <Navigate to="/personal/resumen" replace />;
+  }
   if (normalizeBusinessModel(organization?.business_model) === 'fisico' && canAccessPath(moduleAccess, '/marketing/tablero')) {
     return <Navigate to="/marketing/tablero" replace />;
   }
@@ -94,6 +97,16 @@ const Settings = lazy(() => import('./pages/Settings'));
 const PermisosPage = lazy(() => import('./pages/PermisosPage'));
 const UnirsePage = lazy(() => import('./pages/UnirsePage'));
 const PanelPage = lazy(() => import('./pages/PanelPage'));
+// Espacio personal (Finanzas): cada pantalla se carga solo cuando se abre.
+const personalPage = (name: 'ResumenPage' | 'MovimientosPage' | 'PresupuestoPage' | 'SuscripcionesPage' | 'PlantillasPage' | 'CuentasPage' | 'ReglasPage') =>
+  lazy(() => import('./pages/personal/PersonalPages').then((m) => ({ default: m[name] })));
+const PersonalResumenPage = personalPage('ResumenPage');
+const PersonalMovimientosPage = personalPage('MovimientosPage');
+const PersonalPresupuestoPage = personalPage('PresupuestoPage');
+const PersonalSuscripcionesPage = personalPage('SuscripcionesPage');
+const PersonalPlantillasPage = personalPage('PlantillasPage');
+const PersonalCuentasPage = personalPage('CuentasPage');
+const PersonalReglasPage = personalPage('ReglasPage');
 const AdminMetaConnectPage = lazy(() => import('./pages/AdminMetaConnectPage'));
 
 function RootLandingRoute() {
@@ -163,6 +176,13 @@ export default function App() {
           <Route element={<AppShell />}>
             <Route element={<ModuleGuard />}>
               <Route path="/inicio" element={<InicioPorModelo />} />
+              <Route path="/personal/resumen" element={<RouteErrorBoundary><PersonalResumenPage /></RouteErrorBoundary>} />
+              <Route path="/personal/movimientos" element={<RouteErrorBoundary><PersonalMovimientosPage /></RouteErrorBoundary>} />
+              <Route path="/personal/presupuesto" element={<RouteErrorBoundary><PersonalPresupuestoPage /></RouteErrorBoundary>} />
+              <Route path="/personal/suscripciones" element={<RouteErrorBoundary><PersonalSuscripcionesPage /></RouteErrorBoundary>} />
+              <Route path="/personal/plantillas" element={<RouteErrorBoundary><PersonalPlantillasPage /></RouteErrorBoundary>} />
+              <Route path="/personal/cuentas" element={<RouteErrorBoundary><PersonalCuentasPage /></RouteErrorBoundary>} />
+              <Route path="/personal/reglas" element={<RouteErrorBoundary><PersonalReglasPage /></RouteErrorBoundary>} />
               <Route path="/dashboard" element={<InicioPorModelo />} />
               <Route path="/analisis-producto" element={<AnalisisProductoPage />} />
               <Route path="/analisis-producto/pedidos-por-variante" element={<PedidosPorVariantePage />} />

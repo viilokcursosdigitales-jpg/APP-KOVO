@@ -1,0 +1,541 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ds } from '../../design-system/ds';
+import { PageHeader } from '../../design-system/PageHeader';
+import { ImportDialog } from './ImportDialog';
+import {
+  BANK_LABEL, btn, btnPrimary, cop, copSigned, currentMonth, input, monthLabel, pf, td, th,
+  todayYmd, useLoad, type Account, type Analytics, type Tx,
+} from './personalApi';
+import { BarRow, Card, ErrorNote, Kpi, MonthPicker } from './personalShared';
+
+const SOURCE_LABEL: Record<string, string> = { manual: 'Manual', extracto: 'Extracto', correo: 'Correo' };
+const PALETTE = ['#1d5bd8', '#1d9e75', '#e08a1e', '#8a5cd6', '#d64b6b', '#2aa7c9', '#6b7a8f', '#b5a21c'];
+const colorOf = (i: number) => PALETTE[i % PALETTE.length];
+
+function useAnalytics(month: string) {
+  return useLoad<Analytics>(() => pf<Analytics>(`/analytics?month=${month}`), month);
+}
+
+/* ---------------------------------------------------------------- Resumen */
+export function ResumenPage() {
+  const [month, setMonth] = useState(currentMonth());
+  const { data, error } = useAnalytics(month);
+  const cur = data?.series[data.series.length - 1];
+  const prev = data?.series[data.series.length - 2];
+  const left = cur ? cur.income - cur.expense : 0;
+  const maxCat = Math.max(0, ...(data?.by_category.map((c) => c.amount) || [0]));
+  return (
+    <div>
+      <PageHeader title="Resumen" subtitle="Lo que entra, lo que sale y lo que te queda este mes." right={<MonthPicker month={month} onChange={setMonth} />} />
+      <ErrorNote message={error} />
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <Kpi label="Ingresos" value={cop(cur?.income || 0)} hint={prev ? `Mes anterior: ${cop(prev.income)}` : undefined} />
+        <Kpi label="Gastos" value={cop(cur?.expense || 0)} hint={cur && cur.income > 0 ? `${Math.round((cur.expense / cur.income) * 100)} % de los ingresos` : prev ? `Mes anterior: ${cop(prev.expense)}` : undefined} />
+        <Kpi label="Te queda" value={cop(left)} tone={left >= 0 ? 'good' : 'bad'} hint="Ingresos menos gastos del mes" />
+      </div>
+      <Card title="En qué gastas">
+        {data && data.by_category.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>
+            Aún no hay gastos en {monthLabel(month)}. <Link to="/personal/cuentas" style={{ color: ds.brand }}>Importa un extracto</Link> o <Link to="/personal/movimientos" style={{ color: ds.brand }}>añade un movimiento</Link>.
+          </p>
+        ) : (
+          data?.by_category.map((c, i) => <BarRow key={c.category} label={c.category} value={c.amount} max={maxCat} color={colorOf(i)} />)
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- Movimientos */
+type TxPayload = { month: string; transactions: Tx[]; totals: { income: number; expense: number }; categories: string[] };
+
+export function MovimientosPage() {
+  const [month, setMonth] = useState(currentMonth());
+  const [accountId, setAccountId] = useState('');
+  const [category, setCategory] = useState('');
+  const [q, setQ] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const accounts = useLoad(() => pf<{ accounts: Account[] }>('/accounts'), 'accounts');
+  const txs = useLoad(
+    () => pf<TxPayload>(`/transactions?month=${month}&account_id=${accountId}&category=${encodeURIComponent(category)}&q=${encodeURIComponent(q)}`),
+    `${month}|${accountId}|${category}|${q}`,
+  );
+  const cats = txs.data?.categories || [];
+  const list = accounts.data?.accounts || [];
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      txs.reload();
+      accounts.reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Movimientos"
+        subtitle="Todas tus cuentas en un solo listado."
+        right={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <MonthPicker month={month} onChange={setMonth} />
+            <button type="button" style={btn} onClick={() => setAdding((v) => !v)}>+ Añadir movimiento</button>
+            <button type="button" style={btnPrimary} disabled={!list.length} title={list.length ? '' : 'Primero crea una cuenta'} onClick={() => setImporting(true)}>Importar extracto</button>
+          </div>
+        }
+      />
+      <ErrorNote message={error || txs.error} />
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <Kpi label="Ingresos" value={cop(txs.data?.totals.income || 0)} />
+        <Kpi label="Gastos" value={cop(txs.data?.totals.expense || 0)} />
+        <Kpi label="Queda" value={cop((txs.data?.totals.income || 0) - (txs.data?.totals.expense || 0))} tone={(txs.data?.totals.income || 0) >= (txs.data?.totals.expense || 0) ? 'good' : 'bad'} />
+      </div>
+
+      {adding ? <AddForm accounts={list} categories={cats} onSaved={() => { setAdding(false); txs.reload(); accounts.reload(); }} /> : null}
+
+      <Card>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          <select value={accountId} onChange={(e) => setAccountId(e.target.value)} style={input} aria-label="Cuenta">
+            <option value="">Todas las cuentas</option>
+            {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <select value={category} onChange={(e) => setCategory(e.target.value)} style={input} aria-label="Categoría">
+            <option value="">Todas las categorías</option>
+            {[...cats, 'Sin categoría'].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por detalle" style={{ ...input, flex: '1 1 180px' }} aria-label="Buscar" />
+        </div>
+        {txs.data && txs.data.transactions.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>No hay movimientos con estos filtros en {monthLabel(month)}.</p>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
+              <thead>
+                <tr><th style={th}>Fecha</th><th style={th}>Detalle</th><th style={th}>Cuenta</th><th style={th}>Categoría</th><th style={th}>Origen</th><th style={{ ...th, textAlign: 'right' }}>Valor</th><th style={th} /></tr>
+              </thead>
+              <tbody>
+                {txs.data?.transactions.map((t) => (
+                  <tr key={t.id}>
+                    <td style={{ ...td, whiteSpace: 'nowrap', color: ds.textMuted }}>{t.occurred_on.slice(8, 10)}/{t.occurred_on.slice(5, 7)}</td>
+                    <td style={td}>{t.description}</td>
+                    <td style={td}>{t.account_name || '—'}</td>
+                    <td style={td}>
+                      <select value={t.category} aria-label="Categoría del movimiento" style={{ ...input, padding: '4px 6px' }} onChange={(e) => void run(() => pf(`/transactions/${t.id}`, { method: 'PUT', body: { category: e.target.value } }))}>
+                        {[...new Set([...cats, t.category])].map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </td>
+                    <td style={{ ...td, color: ds.textMuted }}>{SOURCE_LABEL[t.source] || t.source}</td>
+                    <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 600, color: t.amount < 0 ? ds.dangerText : ds.successText }}>{copSigned(t.amount)}</td>
+                    <td style={td}>
+                      <button type="button" aria-label="Borrar movimiento" title="Borrar" style={{ ...btn, padding: '3px 8px', color: ds.dangerText }} onClick={() => { if (window.confirm('¿Borrar este movimiento?')) void run(() => pf(`/transactions/${t.id}`, { method: 'DELETE' })); }}>×</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}>Si corriges la categoría de un comercio, crea una regla en «Categorías y reglas» para que se aplique a los siguientes.</p>
+      </Card>
+      {importing ? <ImportDialog accounts={list} onClose={() => setImporting(false)} onDone={() => { txs.reload(); accounts.reload(); }} /> : null}
+    </div>
+  );
+}
+
+function AddForm({ accounts, categories, onSaved }: { accounts: Account[]; categories: string[]; onSaved: () => void }) {
+  const [date, setDate] = useState(todayYmd());
+  const [description, setDescription] = useState('');
+  const [value, setValue] = useState('');
+  const [kind, setKind] = useState<'gasto' | 'ingreso'>('gasto');
+  const [accountId, setAccountId] = useState('');
+  const [category, setCategory] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const n = Number(String(value).replace(/\./g, '').replace(',', '.'));
+    if (!Number.isFinite(n) || n <= 0) return setError('Escribe el valor como un número mayor que cero');
+    setBusy(true);
+    setError(null);
+    try {
+      await pf('/transactions', { method: 'POST', body: { date, description, amount: kind === 'gasto' ? -n : n, account_id: accountId ? Number(accountId) : null, category } });
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="Nuevo movimiento">
+      <ErrorNote message={error} />
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={input} aria-label="Fecha" />
+        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Detalle (ej. Supermercado)" style={{ ...input, flex: '1 1 200px' }} aria-label="Detalle" />
+        <select value={kind} onChange={(e) => setKind(e.target.value as 'gasto' | 'ingreso')} style={input} aria-label="Tipo">
+          <option value="gasto">Gasto</option>
+          <option value="ingreso">Ingreso</option>
+        </select>
+        <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Valor" inputMode="decimal" style={{ ...input, width: 120 }} aria-label="Valor" />
+        <select value={accountId} onChange={(e) => setAccountId(e.target.value)} style={input} aria-label="Cuenta">
+          <option value="">Sin cuenta</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <select value={category} onChange={(e) => setCategory(e.target.value)} style={input} aria-label="Categoría">
+          <option value="">Categoría automática</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <button type="button" style={btnPrimary} disabled={busy} onClick={() => void save()}>Guardar</button>
+      </div>
+    </Card>
+  );
+}
+
+/* -------------------------------------------------------------- Presupuesto */
+export function PresupuestoPage() {
+  const [month, setMonth] = useState(currentMonth());
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const analytics = useAnalytics(month);
+  const budget = useLoad(() => pf<{ budget: { category: string; amount: number }[]; categories: string[] }>('/budget'), 'budget');
+  const spent = new Map(analytics.data?.by_category.map((c) => [c.category, c.amount]) || []);
+  const limits = new Map(budget.data?.budget.map((b) => [b.category, b.amount]) || []);
+  const cats = [...new Set([...(budget.data?.categories || []), ...spent.keys()])].filter((c) => c !== 'Ingreso');
+  const save = async (category: string, raw: string) => {
+    const n = Number(raw.replace(/\./g, '').replace(',', '.') || 0);
+    setError(null);
+    try {
+      await pf('/budget', { method: 'PUT', body: { category, amount: n } });
+      setSaved(category);
+      budget.reload();
+      analytics.reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return (
+    <div>
+      <PageHeader title="Presupuesto" subtitle="Cuánto quieres gastar al mes en cada categoría, frente a lo que llevas." right={<MonthPicker month={month} onChange={setMonth} />} />
+      <ErrorNote message={error || analytics.error || budget.error} />
+      <Card>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead><tr><th style={th}>Categoría</th><th style={th}>Presupuesto mensual</th><th style={th}>Llevas</th><th style={{ ...th, width: '30%' }}>Avance</th></tr></thead>
+          <tbody>
+            {cats.map((c) => {
+              const limit = limits.get(c) || 0;
+              const used = spent.get(c) || 0;
+              const pct = limit > 0 ? (used / limit) * 100 : 0;
+              return (
+                <tr key={c}>
+                  <td style={td}>{c}</td>
+                  <td style={td}>
+                    <input
+                      key={`${c}-${limit}`}
+                      defaultValue={limit ? String(limit) : ''}
+                      placeholder="Sin límite"
+                      inputMode="numeric"
+                      aria-label={`Presupuesto de ${c}`}
+                      style={{ ...input, width: 130 }}
+                      onBlur={(e) => { if (Number(e.target.value || 0) !== limit) void save(c, e.target.value); }}
+                    />
+                    {saved === c ? <span style={{ marginLeft: 8, fontSize: 12, color: ds.successText }}>Guardado</span> : null}
+                  </td>
+                  <td style={td}>{cop(used)}</td>
+                  <td style={td}>
+                    {limit > 0 ? (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ flex: 1, height: 12, background: ds.bgSubtle, borderRadius: 6, overflow: 'hidden' }}>
+                          <span style={{ display: 'block', height: '100%', width: `${Math.min(100, pct)}%`, background: pct > 100 ? ds.dangerText : pct > 80 ? ds.warningText : ds.successText }} />
+                        </span>
+                        <span style={{ width: 44, fontSize: 12, color: pct > 100 ? ds.dangerText : ds.textMuted }}>{Math.round(pct)} %</span>
+                      </span>
+                    ) : <span style={{ fontSize: 12, color: ds.textMuted }}>Escribe un límite</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------ Gastos fijos y suscripciones */
+export function SuscripcionesPage() {
+  const { data, error } = useAnalytics(currentMonth());
+  const list = data?.recurring || [];
+  const total = list.reduce((a, r) => a + r.monthly, 0);
+  return (
+    <div>
+      <PageHeader title="Gastos fijos y suscripciones" subtitle="Cobros que se repiten cada mes con un valor parecido. Se detectan solos con tus movimientos." />
+      <ErrorNote message={error} />
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <Kpi label="Gasto fijo estimado al mes" value={cop(total)} hint={`${list.length} cobros que se repiten`} />
+        <Kpi label="Al año" value={cop(total * 12)} />
+      </div>
+      <Card>
+        {list.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Todavía no hay cobros repetidos. Hacen falta al menos dos meses de movimientos del mismo comercio.</p>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr><th style={th}>Comercio</th><th style={th}>Categoría</th><th style={th}>Meses vistos</th><th style={{ ...th, textAlign: 'right' }}>Al mes</th></tr></thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.name}><td style={td}>{r.name}</td><td style={td}>{r.category}</td><td style={td}>{r.months_seen}</td><td style={{ ...td, textAlign: 'right', fontWeight: 600 }}>{cop(r.monthly)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------ Plantillas de análisis */
+const TEMPLATES = [
+  ['categoria', 'Gasto por categoría'],
+  ['ingresos', 'Ingresos vs gastos'],
+  ['presupuesto', 'Presupuesto vs real'],
+  ['suscripciones', 'Suscripciones'],
+  ['flujo', 'Flujo acumulado'],
+] as const;
+
+export function PlantillasPage() {
+  const [month, setMonth] = useState(currentMonth());
+  const [tpl, setTpl] = useState<(typeof TEMPLATES)[number][0]>('categoria');
+  const { data, error } = useAnalytics(month);
+  const maxCat = Math.max(0, ...(data?.by_category.map((c) => c.amount) || [0]));
+  const series = data?.series || [];
+  const maxSeries = Math.max(1, ...series.flatMap((s) => [s.income, s.expense]));
+  return (
+    <div>
+      <PageHeader title="Plantillas de análisis" subtitle="Elige una plantilla y se llena sola con tus movimientos." right={<MonthPicker month={month} onChange={setMonth} />} />
+      <ErrorNote message={error} />
+      <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+        {TEMPLATES.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tpl === id} onClick={() => setTpl(id)} style={tpl === id ? btnPrimary : btn}>{label}</button>
+        ))}
+      </div>
+
+      {tpl === 'categoria' ? (
+        <Card title={`Gasto por categoría · ${monthLabel(month)}`}>
+          {data?.by_category.length ? data.by_category.map((c, i) => <BarRow key={c.category} label={c.category} value={c.amount} max={maxCat} color={colorOf(i)} />) : <Empty />}
+        </Card>
+      ) : null}
+
+      {tpl === 'ingresos' ? (
+        <Card title="Ingresos vs gastos · últimos 6 meses">
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, height: 190, paddingTop: 10 }}>
+            {series.map((s) => (
+              <div key={s.month} style={{ flex: 1, textAlign: 'center', fontSize: 11, color: ds.textMuted }}>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end', justifyContent: 'center', height: 150 }}>
+                  <span title={`Ingresos ${cop(s.income)}`} style={{ width: 20, height: `${(s.income / maxSeries) * 100}%`, background: '#1d9e75', borderRadius: '4px 4px 0 0' }} />
+                  <span title={`Gastos ${cop(s.expense)}`} style={{ width: 20, height: `${(s.expense / maxSeries) * 100}%`, background: ds.brand, borderRadius: '4px 4px 0 0' }} />
+                </div>
+                <div style={{ marginTop: 6, textTransform: 'capitalize' }}>{monthLabel(s.month, true)}</div>
+                <div style={{ color: s.income - s.expense >= 0 ? ds.successText : ds.dangerText }}>{copSigned(s.income - s.expense)}</div>
+              </div>
+            ))}
+          </div>
+          <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}><span style={{ color: '#1d9e75' }}>■</span> Ingresos &nbsp; <span style={{ color: ds.brand }}>■</span> Gastos &nbsp; Debajo de cada mes: lo que quedó.</p>
+        </Card>
+      ) : null}
+
+      {tpl === 'presupuesto' ? (
+        <Card title={`Presupuesto vs real · ${monthLabel(month)}`}>
+          {data?.budget_vs_real.length ? (
+            data.budget_vs_real.map((b) => (
+              <BarRow key={b.category} label={b.category} value={b.spent} max={Math.max(b.budget, b.spent)} color={b.spent > b.budget ? ds.dangerText : ds.successText} right={`${cop(b.spent)} de ${cop(b.budget)}`} />
+            ))
+          ) : (
+            <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Aún no tienes presupuestos. Defínelos en <Link to="/personal/presupuesto" style={{ color: ds.brand }}>Presupuesto</Link>.</p>
+          )}
+        </Card>
+      ) : null}
+
+      {tpl === 'suscripciones' ? (
+        <Card title="Suscripciones y gastos fijos detectados">
+          {data?.recurring.length ? data.recurring.map((r, i) => <BarRow key={r.name} label={r.name} value={r.monthly} max={data.recurring[0].monthly} color={colorOf(i)} />) : <Empty />}
+        </Card>
+      ) : null}
+
+      {tpl === 'flujo' ? (
+        <Card title="Flujo acumulado · últimos 6 meses">
+          <FlowChart values={series.map((s) => s.cumulative)} labels={series.map((s) => monthLabel(s.month, true))} />
+          <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}>Es la suma de ingresos menos gastos mes a mes. No es el saldo de tus cuentas, porque los bancos no entregan el saldo al importar movimientos.</p>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function Empty() {
+  return <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Todavía no hay datos para esta plantilla en el periodo elegido.</p>;
+}
+
+function FlowChart({ values, labels }: { values: number[]; labels: string[] }) {
+  if (!values.length) return <Empty />;
+  const w = 560;
+  const h = 170;
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  const span = max - min || 1;
+  const x = (i: number) => 30 + (i * (w - 60)) / Math.max(1, values.length - 1);
+  const y = (v: number) => 14 + ((max - v) / span) * (h - 44);
+  const path = values.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', maxWidth: 640 }} role="img" aria-label="Flujo acumulado">
+      <line x1={30} x2={w - 30} y1={y(0)} y2={y(0)} stroke={ds.borderRow} strokeDasharray="4 4" />
+      <path d={path} fill="none" stroke={ds.brand} strokeWidth={2.5} />
+      {values.map((v, i) => (
+        <g key={labels[i] + i}>
+          <circle cx={x(i)} cy={y(v)} r={4} fill={ds.brand} />
+          <text x={x(i)} y={h - 8} textAnchor="middle" fontSize={11} fill="currentColor" style={{ textTransform: 'capitalize' }}>{labels[i]}</text>
+          <text x={x(i)} y={y(v) - 9} textAnchor="middle" fontSize={10} fill="currentColor">{cop(v)}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------ Cuentas e integraciones */
+const BANK_PRESETS: { bank: string; label: string }[] = [
+  { bank: 'nequi', label: 'Nequi' },
+  { bank: 'nu', label: 'Nu' },
+  { bank: 'bancolombia', label: 'Bancolombia' },
+];
+
+export function CuentasPage() {
+  const { data, error, reload } = useLoad(() => pf<{ accounts: Account[] }>('/accounts'), 'accounts');
+  const [importFor, setImportFor] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [otherName, setOtherName] = useState('');
+  const accounts = data?.accounts || [];
+  const act = async (fn: () => Promise<unknown>) => {
+    setErr(null);
+    try {
+      await fn();
+      reload();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <div>
+      <PageHeader title="Cuentas e integraciones" subtitle="Añade tus cuentas y trae sus movimientos." />
+      <ErrorNote message={err || error} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 14, marginBottom: 16 }}>
+        {accounts.map((a) => (
+          <div key={a.id} style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: '16px 18px' }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>{a.name}</div>
+            <div style={{ fontSize: 12, color: ds.textMuted, margin: '2px 0 8px' }}>{BANK_LABEL[a.bank] || a.bank}</div>
+            <div style={{ fontSize: 13, color: ds.textSecondary }}>{a.movements ? `${a.movements} movimientos · último ${a.last_date ? String(a.last_date).slice(0, 10) : ''}` : 'Sin movimientos todavía'}</div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              <button type="button" style={btnPrimary} onClick={() => setImportFor(a.id)}>Importar extracto</button>
+              <button type="button" style={{ ...btn, color: ds.dangerText }} onClick={() => { if (window.confirm(`¿Quitar la cuenta ${a.name}? Sus movimientos se conservan sin cuenta.`)) void act(() => pf(`/accounts/${a.id}`, { method: 'DELETE' })); }}>Quitar</button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <Card title="Añadir cuenta">
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {BANK_PRESETS.map((p) => (
+            <button key={p.bank} type="button" style={btn} disabled={accounts.some((a) => a.bank === p.bank)} onClick={() => void act(() => pf('/accounts', { method: 'POST', body: { name: p.label, bank: p.bank } }))}>
+              + {p.label}
+            </button>
+          ))}
+          <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Otra cuenta (nombre)" style={{ ...input, width: 190 }} aria-label="Nombre de otra cuenta" />
+          <button type="button" style={btn} disabled={otherName.trim().length < 2} onClick={() => void act(async () => { await pf('/accounts', { method: 'POST', body: { name: otherName.trim(), bank: 'otro' } }); setOtherName(''); })}>Añadir</button>
+        </div>
+      </Card>
+
+      <Card title="Cómo entran los movimientos">
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead><tr><th style={th}>Vía</th><th style={th}>Qué hace</th><th style={th}>Estado</th></tr></thead>
+          <tbody>
+            <Via name="Extracto" what="Subes el CSV o el Excel que descargas de tu banco; KOVO lo lee y lo categoriza." state="Disponible" ok />
+            <Via name="Entrada manual" what="Añades un gasto en segundos desde Movimientos." state="Disponible" ok />
+            <Via name="Correos de aviso" what="KOVO leería los avisos de compra y transferencia de tu correo y registraría el movimiento al instante." state="Pronto: falta confirmar qué avisos envía cada banco" />
+            <Via name="Conexión directa del banco" what="Sin subir nada. Depende de las finanzas abiertas obligatorias en Colombia." state="Más adelante" />
+          </tbody>
+        </table>
+      </Card>
+      {importFor !== null ? <ImportDialog accounts={accounts} accountId={importFor} onClose={() => setImportFor(null)} onDone={reload} /> : null}
+    </div>
+  );
+}
+
+function Via({ name, what, state, ok }: { name: string; what: string; state: string; ok?: boolean }) {
+  return (
+    <tr>
+      <td style={{ ...td, fontWeight: 600, width: '22%' }}>{name}</td>
+      <td style={td}>{what}</td>
+      <td style={{ ...td, width: '26%' }}>
+        <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 7, background: ok ? ds.successBg : ds.bgSubtle, color: ok ? ds.successText : ds.textSecondary }}>{state}</span>
+      </td>
+    </tr>
+  );
+}
+
+/* ------------------------------------------------------ Categorías y reglas */
+export function ReglasPage() {
+  const { data, error, reload } = useLoad(() => pf<{ rules: { id: number; pattern: string; category: string }[]; categories: string[] }>('/rules'), 'rules');
+  const [pattern, setPattern] = useState('');
+  const [category, setCategory] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const cats = (data?.categories || []).filter((c) => c !== 'Ingreso');
+  const act = async (fn: () => Promise<unknown>) => {
+    setErr(null);
+    setNote(null);
+    try {
+      await fn();
+      reload();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <div>
+      <PageHeader title="Categorías y reglas" subtitle="Si el detalle de un movimiento contiene una palabra, se le pone esa categoría." />
+      <ErrorNote message={err || error} />
+      <Card title="Nueva regla">
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 13 }}>Si el detalle contiene</span>
+          <input value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="ej. rappi" style={{ ...input, width: 170 }} aria-label="Palabra" />
+          <span style={{ fontSize: 13 }}>la categoría es</span>
+          <select value={category} onChange={(e) => setCategory(e.target.value)} style={input} aria-label="Categoría">
+            <option value="">Elige…</option>
+            {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <button type="button" style={btnPrimary} disabled={pattern.trim().length < 2 || !category} onClick={() => void act(async () => { await pf('/rules', { method: 'POST', body: { pattern, category } }); setPattern(''); })}>Guardar</button>
+        </div>
+      </Card>
+      <Card title="Tus reglas" right={<button type="button" style={btn} onClick={() => void act(async () => { const r = await pf<{ changed: number }>('/rules/apply', { method: 'POST' }); setNote(`${r.changed} movimientos recategorizados.`); })}>Aplicar a mis movimientos</button>}>
+        {note ? <p style={{ margin: '0 0 10px', fontSize: 13, color: ds.successText }}>{note}</p> : null}
+        {data && data.rules.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Aún no tienes reglas propias. KOVO ya reconoce comercios comunes (Netflix, Uber, supermercados…); tus reglas siempre tienen prioridad.</p>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <tbody>
+              {data?.rules.map((r) => (
+                <tr key={r.id}>
+                  <td style={td}>Contiene «{r.pattern}»</td>
+                  <td style={td}>{r.category}</td>
+                  <td style={{ ...td, textAlign: 'right' }}><button type="button" style={{ ...btn, color: ds.dangerText, padding: '3px 8px' }} aria-label="Quitar regla" onClick={() => void act(() => pf(`/rules/${r.id}`, { method: 'DELETE' }))}>×</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p style={{ margin: '12px 0 0', fontSize: 12, color: ds.textMuted }}>Las categorías que corriges a mano en Movimientos no se tocan al aplicar reglas.</p>
+      </Card>
+    </div>
+  );
+}

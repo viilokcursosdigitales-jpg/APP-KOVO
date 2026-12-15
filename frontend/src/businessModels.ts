@@ -4,7 +4,10 @@
  * Ids alineados con el backend (BUSINESS_MODELS en server.js).
  */
 export const BUSINESS_MODEL_IDS = ['fisico', 'servicio', 'plataforma', 'coaching'] as const;
-export type BusinessModelId = (typeof BUSINESS_MODEL_IDS)[number];
+export type CompanyModelId = (typeof BUSINESS_MODEL_IDS)[number];
+/** Espacio personal (Finanzas, más adelante Salud): no es una empresa y no sale al crear una. */
+export const PERSONAL_MODEL = 'personal' as const;
+export type BusinessModelId = CompanyModelId | typeof PERSONAL_MODEL;
 
 export const DEFAULT_BUSINESS_MODEL: BusinessModelId = 'fisico';
 export const ALL_MODELS: readonly BusinessModelId[] = BUSINESS_MODEL_IDS;
@@ -32,6 +35,11 @@ export const BUSINESS_MODELS: Record<
     label: 'Coaching y cursos',
     description: 'Infoproductos, mentorías y programas que se venden por lanzamiento o por llamada.',
     starMetric: 'Ingreso por lanzamiento o por llamada',
+  },
+  personal: {
+    label: 'Espacio personal',
+    description: 'Tus finanzas personales y, más adelante, tu salud.',
+    starMetric: 'Lo que te queda cada mes',
   },
 };
 
@@ -64,6 +72,7 @@ export function isBusinessModelChoiceComplete(choice: BusinessModelChoice | null
 }
 
 export function normalizeBusinessModel(value: unknown): BusinessModelId {
+  if (value === PERSONAL_MODEL) return PERSONAL_MODEL;
   return (BUSINESS_MODEL_IDS as readonly string[]).includes(String(value))
     ? (value as BusinessModelId)
     : DEFAULT_BUSINESS_MODEL;
@@ -180,6 +189,12 @@ export const UPCOMING_MODULES: Record<string, UpcomingModule> = {
     label: 'Calculadora LTV / CAC',
     description: 'Cuánto deja un cliente frente a lo que cuesta conseguirlo.',
     shows: ['Valor de vida del cliente', 'Costo de adquisición', 'Meses para recuperar la inversión'],
+  },
+  salud: {
+    slug: 'salud',
+    label: 'Salud',
+    description: 'Tus hábitos, sueño, entrenos y chequeos en un solo lugar.',
+    shows: ['Hábitos del día', 'Sueño y entrenos', 'Citas y chequeos médicos'],
   },
   'calculadora-lanzamiento': {
     slug: 'calculadora-lanzamiento',

@@ -21,6 +21,8 @@ type OrgItem = {
   status: string | null;
   /** Creada desde el Panel y aún sin nombre ni modelo (se completa después de pagar). */
   needs_setup?: boolean;
+  /** Espacio personal del dueño de la herramienta (Finanzas, más adelante Salud): no es una empresa. */
+  is_personal?: boolean;
 };
 
 type SessionWithToken = { token: string; module_access?: string[] | null; error?: string };
@@ -362,6 +364,23 @@ export function OrganizationsPanel() {
     }
   };
 
+  // El espacio personal solo existe para el dueño de la herramienta y es uno solo.
+  const isFounder = String(user?.email || '').trim().toLowerCase() === 'cavimo25@gmail.com';
+  const hasPersonal = Boolean(orgs?.some((o) => o.is_personal));
+  const createPersonal = async () => {
+    setBusyId(0);
+    setError(null);
+    try {
+      const r = await apiFetch('/api/personal-space', { method: 'POST', body: JSON.stringify({}) });
+      const j = (await r.json().catch(() => ({}))) as SessionWithToken;
+      if (!r.ok || !j.token) throw new Error(j.error || 'No se pudo crear tu espacio personal');
+      enterOrganization(j, '/personal/resumen');
+    } catch (e) {
+      setError((e as Error).message);
+      setBusyId(null);
+    }
+  };
+
   // Primero se paga y después se escriben los datos. Si quedó una sin terminar, se sigue con ella.
   const addCompany = async () => {
     const pending = (orgs || []).find((o) => o.needs_setup && o.role === 'owner');
@@ -408,6 +427,11 @@ export function OrganizationsPanel() {
         >
           <IconPlus size={16} /> Agregar empresa
         </button>
+        {isFounder && orgs !== null && !hasPersonal ? (
+          <button type="button" disabled={busyId != null} onClick={() => void createPersonal()} style={toolbarBtn}>
+            <IconPlus size={16} /> Crear espacio personal
+          </button>
+        ) : null}
         <Link to="/unirse" style={toolbarBtn}>
           <IconKey size={16} /> Unirme con código
         </Link>
@@ -487,11 +511,13 @@ export function OrganizationsPanel() {
                 {o.needs_setup ? 'Empresa sin terminar' : o.name}
               </div>
               <div style={{ fontSize: 12, color: ds.textMuted }}>
-                {o.role === 'owner' ? 'Propietario' : o.role === 'admin' ? 'Administrador' : 'Miembro'}
+                {o.is_personal ? 'Espacio personal' : o.role === 'owner' ? 'Propietario' : o.role === 'admin' ? 'Administrador' : 'Miembro'}
                 {isCurrent ? ' · Abierta' : ''}
               </div>
-              <div style={{ fontSize: 12, color: o.can_access ? ds.textSecondary : ds.warningText }}>
-                {o.needs_setup ? 'Falta terminar' : o.can_access ? (o.status === 'trial' ? 'En prueba' : 'Plan activo') : 'Sin plan activo'}
+              <div style={{ fontSize: 12, color: o.can_access || o.is_personal ? ds.textSecondary : ds.warningText }}>
+                {o.is_personal
+                  ? 'Finanzas · Salud pronto'
+                  : o.needs_setup ? 'Falta terminar' : o.can_access ? (o.status === 'trial' ? 'En prueba' : 'Plan activo') : 'Sin plan activo'}
               </div>
               <button
                 type="button"
