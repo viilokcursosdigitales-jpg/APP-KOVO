@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, Page } from '../../control/ui';
 import { ds } from '../../design-system/ds';
 import { buttonSt, td, th, useFmt } from '../../fisico/format';
 import { Grid, Notice, Pill, Stat } from '../../fisico/ui';
 import { area, input } from '../../marketing/shared';
 import { DateInput, Field, Header } from '../../marketing/ui';
+import { useBoardDrag } from '../../marketing/useBoardDrag';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import {
   createProject,
@@ -304,8 +305,6 @@ export default function ProyectosPage() {
   const [stageFilter, setStageFilter] = useState('activos');
   const [selId, setSelId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
-  const [dragId, setDragId] = useState<number | null>(null);
-  const [overCol, setOverCol] = useState<number | null>(null);
   const [rules, setRules] = useState<PayRules>({});
   const { conn, data } = useWhopData();
   const fx = useDisplayCurrency(data?.summary.currency || 'USD');
@@ -359,72 +358,7 @@ export default function ProyectosPage() {
     [projects, canEdit],
   );
 
-  // Arrastre con el dedo: se mantiene pulsada la tarjeta y se suelta sobre otra columna.
-  const board = useRef<HTMLDivElement>(null);
-  const moveRef = useRef(move);
-  useEffect(() => {
-    moveRef.current = move;
-  }, [move]);
-  useEffect(() => {
-    const el = board.current;
-    if (!el || view !== 'tablero' || !canEdit) return undefined;
-    let timer: number | undefined;
-    let active: number | null = null;
-    let col: number | null = null;
-    let sx = 0;
-    let sy = 0;
-    const reset = () => {
-      window.clearTimeout(timer);
-      active = null;
-      col = null;
-      setDragId(null);
-      setOverCol(null);
-    };
-    const start = (e: TouchEvent) => {
-      const card = (e.target as HTMLElement).closest<HTMLElement>('[data-card]');
-      if (!card) return;
-      sx = e.touches[0].clientX;
-      sy = e.touches[0].clientY;
-      timer = window.setTimeout(() => {
-        active = Number(card.dataset.card);
-        setDragId(active);
-      }, 350);
-    };
-    const mv = (e: TouchEvent) => {
-      const t0 = e.touches[0];
-      if (active == null) {
-        if (Math.abs(t0.clientX - sx) > 8 || Math.abs(t0.clientY - sy) > 8) window.clearTimeout(timer);
-        return;
-      }
-      e.preventDefault();
-      const c = document.elementFromPoint(t0.clientX, t0.clientY)?.closest<HTMLElement>('[data-col]');
-      col = c ? Number(c.dataset.col) : null;
-      setOverCol(col);
-    };
-    const end = () => {
-      if (active != null && col != null) void moveRef.current(active, col);
-      reset();
-    };
-    el.addEventListener('touchstart', start, { passive: true });
-    el.addEventListener('touchmove', mv, { passive: false });
-    el.addEventListener('touchend', end);
-    el.addEventListener('touchcancel', reset);
-    return () => {
-      window.clearTimeout(timer);
-      el.removeEventListener('touchstart', start);
-      el.removeEventListener('touchmove', mv);
-      el.removeEventListener('touchend', end);
-      el.removeEventListener('touchcancel', reset);
-    };
-  }, [view, canEdit]);
-
-  const onDrop = (e: DragEvent, stage: number) => {
-    e.preventDefault();
-    const id = Number(e.dataTransfer.getData('text/plain')) || dragId;
-    setOverCol(null);
-    setDragId(null);
-    if (id) void move(id, stage);
-  };
+  const { board, dragId, overCol } = useBoardDrag({ enabled: view === 'tablero' && canEdit, onMove: (id, col) => void move(id, Number(col)) });
 
   const head = (
     <Header
@@ -561,15 +495,7 @@ export default function ProyectosPage() {
                       <div
                         key={s}
                         data-col={n}
-                        onDragOver={(e) => {
-                          if (canEdit) {
-                            e.preventDefault();
-                            setOverCol(n);
-                          }
-                        }}
-                        onDragLeave={() => setOverCol((c) => (c === n ? null : c))}
-                        onDrop={(e) => onDrop(e, n)}
-                        style={{ background: overCol === n ? '#e3ecfd' : ds.bgSubtle, outline: overCol === n ? `2px dashed ${ds.brand}` : 'none', borderRadius: 10, padding: 8, minHeight: 140 }}
+                        style={{ background: overCol === String(n) ? '#e3ecfd' : ds.bgSubtle, outline: overCol === String(n) ? `2px dashed ${ds.brand}` : 'none', borderRadius: 10, padding: 8, minHeight: 140 }}
                       >
                         <div style={{ fontSize: 11, fontWeight: 700, color: ds.textSecondary, textTransform: 'uppercase', marginBottom: 6 }}>
                           {stageLabel(n)} · {cards.length}
@@ -581,16 +507,6 @@ export default function ProyectosPage() {
                               key={p.id}
                               className="kv-drag-card"
                               data-card={p.id}
-                              draggable={canEdit}
-                              onDragStart={(e) => {
-                                e.dataTransfer.setData('text/plain', String(p.id));
-                                e.dataTransfer.effectAllowed = 'move';
-                                setDragId(p.id);
-                              }}
-                              onDragEnd={() => {
-                                setDragId(null);
-                                setOverCol(null);
-                              }}
                               onClick={() => setSelId(p.id)}
                               style={{ background: ds.bgCard, border: `1px solid ${p.id === selId ? ds.brand : ds.borderCard}`, borderRadius: 8, padding: '8px 10px', marginBottom: 6, fontSize: 12.5, cursor: canEdit ? 'grab' : 'pointer', opacity: dragId === p.id ? 0.4 : 1, userSelect: 'none' }}
                             >

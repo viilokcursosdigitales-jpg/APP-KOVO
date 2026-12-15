@@ -1,5 +1,5 @@
 /** Lectura y guardado para «Marketing» de empresas de servicios. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson } from '../control/api';
 import { sendJson } from '../fisico/data';
 
@@ -112,6 +112,26 @@ export function useRows<T extends { id: number }>(name: string) {
     },
     [name],
   );
+  const rowsRef = useRef(rows);
+  useEffect(() => {
+    rowsRef.current = rows;
+  });
+  /** Cambia la fila al instante en pantalla y la guarda por detrás; si falla, la devuelve a como estaba. */
+  const patch = useCallback(
+    async (id: number, body: Partial<T>) => {
+      const prev = rowsRef.current?.find((r) => r.id === id);
+      setRows((cur) => (cur || []).map((r) => (r.id === id ? { ...r, ...body } : r)));
+      try {
+        const row = await changeRow<T>(name, id, body);
+        setRows((cur) => (cur || []).map((r) => (r.id === id ? row : r)));
+        return row;
+      } catch (e) {
+        if (prev) setRows((cur) => (cur || []).map((r) => (r.id === id ? prev : r)));
+        throw e;
+      }
+    },
+    [name],
+  );
   const remove = useCallback(
     async (id: number) => {
       await removeRow(name, id);
@@ -120,5 +140,5 @@ export function useRows<T extends { id: number }>(name: string) {
     [name],
   );
   const reload = useCallback(() => loadList<T>(name).then(setRows), [name]);
-  return { rows, error, add, change, remove, reload };
+  return { rows, error, add, change, patch, remove, reload };
 }

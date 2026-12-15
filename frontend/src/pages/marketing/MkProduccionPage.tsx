@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { Card, Page } from '../../control/ui';
 import { ds } from '../../design-system/ds';
 import { buttonSt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
 import { ANGLES, STAGE_LABEL, STAGES, TYPE_LABEL, useRows, type Funnel, type Lead, type MkType, type Piece, type Slide, type Stage } from '../../marketing/api';
+import { useBoardDrag } from '../../marketing/useBoardDrag';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { DateInput, Field, Header, Loading } from '../../marketing/ui';
 import { area, input } from '../../marketing/shared';
@@ -193,8 +194,6 @@ export default function MkProduccionPage() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [err, setErr] = useState('');
-  const [dragId, setDragId] = useState<number | null>(null);
-  const [overStage, setOverStage] = useState<Stage | null>(null);
   const leadsBy = useMemo(() => {
     const m = new Map<number, number>();
     for (const l of leads.rows || []) if (l.piece_id) m.set(l.piece_id, (m.get(l.piece_id) || 0) + 1);
@@ -218,78 +217,12 @@ export default function MkProduccionPage() {
     if (!p || p.stage === next || !canEdit) return;
     setErr('');
     try {
-      await pieces.change(p.id, { stage: next });
+      await pieces.patch(p.id, { stage: next });
     } catch (e) {
       setErr((e as Error).message);
     }
   };
-  const onDrop = (e: DragEvent, st: Stage) => {
-    e.preventDefault();
-    const id = Number(e.dataTransfer.getData('text/plain')) || dragId;
-    setDragId(null);
-    setOverStage(null);
-    if (id) void moveTo(id, st);
-  };
-
-  // Arrastre con el dedo: se mantiene pulsada la tarjeta y se suelta sobre otra columna.
-  const ready = pieces.rows !== null;
-  const board = useRef<HTMLDivElement>(null);
-  const moveRef = useRef(moveTo);
-  useEffect(() => {
-    moveRef.current = moveTo;
-  });
-  useEffect(() => {
-    const el = board.current;
-    if (!el || !canEdit) return undefined;
-    let timer: number | undefined;
-    let active: number | null = null;
-    let col: Stage | null = null;
-    let sx = 0;
-    let sy = 0;
-    const reset = () => {
-      window.clearTimeout(timer);
-      active = null;
-      col = null;
-      setDragId(null);
-      setOverStage(null);
-    };
-    const start = (e: TouchEvent) => {
-      const card = (e.target as HTMLElement).closest<HTMLElement>('[data-card]');
-      if (!card) return;
-      sx = e.touches[0].clientX;
-      sy = e.touches[0].clientY;
-      timer = window.setTimeout(() => {
-        active = Number(card.dataset.card);
-        setDragId(active);
-      }, 350);
-    };
-    const mv = (e: TouchEvent) => {
-      const t0 = e.touches[0];
-      if (active == null) {
-        if (Math.abs(t0.clientX - sx) > 8 || Math.abs(t0.clientY - sy) > 8) window.clearTimeout(timer);
-        return;
-      }
-      e.preventDefault();
-      const c = document.elementFromPoint(t0.clientX, t0.clientY)?.closest<HTMLElement>('[data-col]');
-      col = c ? (c.dataset.col as Stage) : null;
-      setOverStage(col);
-    };
-    const end = () => {
-      if (active != null && col != null) void moveRef.current(active, col);
-      reset();
-    };
-    el.addEventListener('touchstart', start, { passive: true });
-    el.addEventListener('touchmove', mv, { passive: false });
-    el.addEventListener('touchend', end);
-    el.addEventListener('touchcancel', reset);
-    return () => {
-      window.clearTimeout(timer);
-      el.removeEventListener('touchstart', start);
-      el.removeEventListener('touchmove', mv);
-      el.removeEventListener('touchend', end);
-      el.removeEventListener('touchcancel', reset);
-    };
-  }, [canEdit, ready]);
+  const { board, dragId, overCol: overStage } = useBoardDrag({ enabled: canEdit && pieces.rows !== null, onMove: (id, col) => void moveTo(id, col as Stage) });
 
   return (
     <Page>
@@ -311,14 +244,6 @@ export default function MkProduccionPage() {
               <div
                 key={st}
                 data-col={st}
-                onDragOver={(e) => {
-                  if (canEdit) {
-                    e.preventDefault();
-                    setOverStage(st);
-                  }
-                }}
-                onDragLeave={() => setOverStage((c) => (c === st ? null : c))}
-                onDrop={(e) => onDrop(e, st)}
                 style={{ background: overStage === st ? '#e3ecfd' : ds.bgSubtle, outline: overStage === st ? `2px dashed ${ds.brand}` : 'none', borderRadius: 12, padding: 10, minHeight: 120 }}
               >
                 <div style={{ fontSize: 12, fontWeight: 700, color: ds.textSecondary, marginBottom: 8 }}>
@@ -330,16 +255,6 @@ export default function MkProduccionPage() {
                       key={p.id}
                       className="kv-drag-card"
                       data-card={p.id}
-                      draggable={canEdit}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/plain', String(p.id));
-                        e.dataTransfer.effectAllowed = 'move';
-                        setDragId(p.id);
-                      }}
-                      onDragEnd={() => {
-                        setDragId(null);
-                        setOverStage(null);
-                      }}
                       style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 }}
                     >
                       <button type="button" onClick={() => setOpenId(p.id)} style={{ all: 'unset', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
