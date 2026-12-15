@@ -187,12 +187,18 @@ const SPECS = {
   },
 };
 
+/** Fecha de la base como YYYY-MM-DD: el controlador la crea a medianoche local; otros, a medianoche UTC. */
+function ymdOf(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  if (d.getHours() === 0 && d.getMinutes() === 0) return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+}
+
 /** Fila de la base lista para enviar: fechas en YYYY-MM-DD y números como número. */
 function out(row) {
   const r = { ...row };
   for (const k of ['due_on', 'published_on', 'created_on', 'tested_on']) {
-    // pg crea las fechas a medianoche local: se leen con los métodos locales para no correr un día.
-    if (r[k] instanceof Date) r[k] = `${r[k].getFullYear()}-${String(r[k].getMonth() + 1).padStart(2, '0')}-${String(r[k].getDate()).padStart(2, '0')}`;
+    if (r[k] instanceof Date) r[k] = ymdOf(r[k]);
   }
   if (r.amount !== undefined) r.amount = Number(r.amount) || 0;
   return r;

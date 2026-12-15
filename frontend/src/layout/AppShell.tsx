@@ -187,7 +187,12 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const ventas: NavItem[] = [
     { to: '/pedidos', label: 'Pedidos', icon: <IconCart />, moduleId: 'pedidos', models: FISICO },
     soonItem('agenda', <IconCalendar />, ['servicio']),
-    soonItem('propuestas', <IconPencil />, ['servicio']),
+    { to: '/venta/servicios', label: 'Venta · Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/venta/servicios/pipeline', label: '1 · Pipeline', icon: <IconFunnel />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/venta/servicios/seguimiento', label: '2 · Seguimiento', icon: <IconCalendar />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/venta/servicios/propuestas', label: '3 · Propuestas y cierre', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/venta/servicios/objeciones', label: '4 · Objeciones y guion', icon: <IconUsers />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/venta/servicios/resultados', label: '5 · Resultados de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/cobros-proyectos', label: 'Cobros de proyectos', icon: <IconTrendingUp />, moduleId: null, models: ['servicio'] },
     { to: '/suscripciones', label: 'Suscripciones e ingresos', icon: <IconRefresh />, moduleId: null, models: ['plataforma'] },
     { to: '/ventas-cursos', label: 'Ventas de cursos', icon: <IconUsers />, moduleId: null, models: ['coaching'] },

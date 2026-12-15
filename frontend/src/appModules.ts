@@ -139,6 +139,7 @@ export function pathToModuleId(pathname: string): AppModuleId | null {
   if (p === '/planeacion-ventas' || p.startsWith('/planeacion-ventas/')) return 'planeacion_ventas';
   if (p.startsWith('/pedidos/')) return 'pedidos';
   if (p === '/marketing/servicios' || p.startsWith('/marketing/servicios/')) return 'embudos_venta';
+  if (p === '/venta/servicios' || p.startsWith('/venta/servicios/')) return 'embudos_venta';
   return null;
 }
 

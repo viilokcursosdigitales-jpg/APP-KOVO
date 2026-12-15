@@ -1094,3 +1094,61 @@ ALTER TABLE mk_leads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mk_tests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mk_intel ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mk_spend ENABLE ROW LEVEL SECURITY;
+
+-- Venta para empresas de servicios: oportunidades, tareas de seguimiento, objeciones y cadencia.
+CREATE TABLE IF NOT EXISTS vt_deals (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  company TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  service TEXT NOT NULL DEFAULT '',
+  amount NUMERIC(16, 2) NOT NULL DEFAULT 0,
+  stage TEXT NOT NULL DEFAULT 'conversacion',
+  reached INTEGER NOT NULL DEFAULT 0,
+  lead_id INTEGER REFERENCES mk_leads (id) ON DELETE SET NULL,
+  piece_id INTEGER REFERENCES mk_pieces (id) ON DELETE SET NULL,
+  mk_type TEXT NOT NULL DEFAULT 'pago',
+  angle TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL DEFAULT '',
+  next_step TEXT NOT NULL DEFAULT '',
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  valid_until DATE,
+  lost_reason TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  stage_changed_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  closed_on DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS vt_deals_by_org ON vt_deals (organization_id, stage);
+CREATE TABLE IF NOT EXISTS vt_tasks (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  deal_id INTEGER REFERENCES vt_deals (id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT '',
+  due_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  done BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS vt_tasks_by_org ON vt_tasks (organization_id, done, due_on);
+CREATE TABLE IF NOT EXISTS vt_objections (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  answer TEXT NOT NULL DEFAULT '',
+  times INTEGER NOT NULL DEFAULT 0,
+  won INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS vt_settings (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  cadence JSONB NOT NULL DEFAULT '[]'::jsonb,
+  script TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE vt_deals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE vt_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE vt_objections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE vt_settings ENABLE ROW LEVEL SECURITY;

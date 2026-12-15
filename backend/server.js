@@ -1430,6 +1430,12 @@ app.use(
   require('./routes/marketing')({ pool, verifyToken, scopeToOrganization, requireRole, fetchCampaignSpend: controlCampaignSpend }),
 );
 
+// Venta para empresas de servicios: pipeline, seguimiento, propuestas, objeciones y resultados.
+app.use(
+  '/api/venta',
+  require('./routes/venta')({ pool, verifyToken, scopeToOrganization, requireRole, fetchCampaignSpend: controlCampaignSpend }),
+);
+
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
 app.use(
   '/api/fisico',
