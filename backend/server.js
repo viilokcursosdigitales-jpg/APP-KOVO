@@ -1424,6 +1424,12 @@ app.use(
   require('./routes/controlGestion')({ pool, verifyToken, scopeToOrganization, requireRole, fetchCampaignSpend: controlCampaignSpend }),
 );
 
+// Marketing para empresas de servicios: estrategia, producción, leads, pruebas y resultados.
+app.use(
+  '/api/marketing',
+  require('./routes/marketing')({ pool, verifyToken, scopeToOrganization, requireRole, fetchCampaignSpend: controlCampaignSpend }),
+);
+
 // Productos físicos: gastos fijos, logística manual y complementaria, resumen para Panel CEO.
 app.use(
   '/api/fisico',

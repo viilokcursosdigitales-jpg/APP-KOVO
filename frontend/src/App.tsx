@@ -50,6 +50,13 @@ const FinanzasTableroPage = lazy(() => import('./pages/fisico/FinanzasTableroPag
 const CosteoPage = lazy(() => import('./pages/control/CosteoPage'));
 const PlanPage = lazy(() => import('./pages/control/PlanPage'));
 const EquilibrioPage = lazy(() => import('./pages/control/EquilibrioPage'));
+const MkInicioPage = lazy(() => import('./pages/marketing/MkInicioPage'));
+const MkEstrategiaPage = lazy(() => import('./pages/marketing/MkEstrategiaPage'));
+const MkInteligenciaPage = lazy(() => import('./pages/marketing/MkInteligenciaPage'));
+const MkProduccionPage = lazy(() => import('./pages/marketing/MkProduccionPage'));
+const MkResultadosPage = lazy(() => import('./pages/marketing/MkResultadosPage'));
+const MkPruebasPage = lazy(() => import('./pages/marketing/MkPruebasPage'));
+const MkTraspasoPage = lazy(() => import('./pages/marketing/MkTraspasoPage'));
 const GastosPage = lazy(() => import('./pages/control/GastosPage'));
 const AvancePage = lazy(() => import('./pages/control/AvancePage'));
 const ResultadosPage = lazy(() => import('./pages/control/ResultadosPage'));
@@ -250,6 +257,13 @@ export default function App() {
               <Route path="/finanzas/tablero" element={<RouteErrorBoundary><FinanzasTableroPage /></RouteErrorBoundary>} />
               <Route path="/control/plan" element={<RouteErrorBoundary><PlanPage /></RouteErrorBoundary>} />
               <Route path="/control/equilibrio" element={<RouteErrorBoundary><EquilibrioPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios" element={<RouteErrorBoundary><MkInicioPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/estrategia" element={<RouteErrorBoundary><MkEstrategiaPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/inteligencia" element={<RouteErrorBoundary><MkInteligenciaPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/produccion" element={<RouteErrorBoundary><MkProduccionPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/resultados" element={<RouteErrorBoundary><MkResultadosPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/pruebas" element={<RouteErrorBoundary><MkPruebasPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/traspaso" element={<RouteErrorBoundary><MkTraspasoPage /></RouteErrorBoundary>} />
               <Route path="/control/gastos" element={<RouteErrorBoundary><GastosPage /></RouteErrorBoundary>} />
               <Route path="/control/avance" element={<RouteErrorBoundary><AvancePage /></RouteErrorBoundary>} />
               <Route path="/control/resultados" element={<RouteErrorBoundary><ResultadosPage /></RouteErrorBoundary>} />

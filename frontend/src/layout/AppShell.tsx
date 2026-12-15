@@ -198,6 +198,13 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   // Productos físicos: un tablero por canal de venta; el detalle (campañas, ciclos de venta, productos) se abre desde ahí.
   const marketing: NavItem[] = [
     { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
+    { to: '/marketing/servicios', label: 'Marketing · Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/estrategia', label: '1 · Estrategia', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/inteligencia', label: '2 · Inteligencia de mercado', icon: <IconFunnel />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/produccion', label: '3 · Producción', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/resultados', label: '4 · Resultados', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/pruebas', label: '5 · Pruebas y aprendizajes', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/traspaso', label: '6 · Traspaso a Venta', icon: <IconUsers />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: NO_FISICO },
     { to: '/embudos', label: 'Ciclos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: NO_FISICO },
     soonItem('adquisicion', <IconTarget />, ['plataforma']),

@@ -1009,3 +1009,88 @@ ALTER TABLE pf_categories ADD COLUMN IF NOT EXISTS parent TEXT;
 UPDATE pf_categories SET parent = name WHERE parent IS NULL;
 INSERT INTO pf_category_groups (organization_id, name, position)
   SELECT organization_id, parent, MIN(position) FROM pf_categories GROUP BY organization_id, parent ON CONFLICT DO NOTHING;
+
+-- Marketing para empresas de servicios: estrategia, piezas de contenido, leads, pruebas, inteligencia de mercado y gasto manual.
+CREATE TABLE IF NOT EXISTS mk_strategy (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  step TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendiente',
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, step)
+);
+CREATE TABLE IF NOT EXISTS mk_pieces (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'reel',
+  stage TEXT NOT NULL DEFAULT 'idea',
+  segment TEXT NOT NULL DEFAULT '',
+  angle TEXT NOT NULL DEFAULT '',
+  mk_type TEXT NOT NULL DEFAULT 'organico',
+  funnel_stage TEXT NOT NULL DEFAULT 'atraer',
+  script TEXT NOT NULL DEFAULT '',
+  slides JSONB NOT NULL DEFAULT '[]'::jsonb,
+  due_on DATE,
+  published_on DATE,
+  link TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mk_pieces_by_org ON mk_pieces (organization_id, stage);
+CREATE TABLE IF NOT EXISTS mk_leads (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  contact TEXT NOT NULL DEFAULT '',
+  mk_type TEXT NOT NULL DEFAULT 'pago',
+  piece_id INTEGER REFERENCES mk_pieces (id) ON DELETE SET NULL,
+  campaign TEXT NOT NULL DEFAULT '',
+  service TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'nuevo',
+  created_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  responded_min INTEGER,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mk_leads_by_date ON mk_leads (organization_id, created_on DESC);
+CREATE TABLE IF NOT EXISTS mk_tests (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  tested_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  change_text TEXT NOT NULL,
+  expected TEXT NOT NULL DEFAULT '',
+  result TEXT NOT NULL DEFAULT '',
+  decision TEXT NOT NULL DEFAULT 'seguir',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mk_intel (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'anuncio',
+  competitor TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  days_active INTEGER NOT NULL DEFAULT 0,
+  angle TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'prueba',
+  offer TEXT NOT NULL DEFAULT '',
+  steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mk_spend (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  month CHAR(7) NOT NULL,
+  mk_type TEXT NOT NULL DEFAULT 'hibrido',
+  amount NUMERIC(16, 2) NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE mk_strategy ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mk_pieces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mk_leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mk_tests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mk_intel ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mk_spend ENABLE ROW LEVEL SECURITY;
