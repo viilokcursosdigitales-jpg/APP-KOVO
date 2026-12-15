@@ -250,6 +250,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const control: NavItem[] = [
     { to: '/control/plan', label: 'Meta y presupuesto', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
     { to: '/control/costeo', label: 'Costeo de productos', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
+    { to: '/control/equilibrio', label: 'Punto de equilibrio', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
     { to: '/control/gastos', label: 'Gastos fijos y administración', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
     { to: '/control/pedidos', label: 'Base de pedidos', icon: <IconCart />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Registro de operaciones' },
     { to: '/control/avance', label: 'Avance y rentabilidad', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Control presupuestal' },
