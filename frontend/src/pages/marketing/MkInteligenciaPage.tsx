@@ -54,7 +54,7 @@ export default function MkInteligenciaPage() {
         mk_type: 'organico',
         notes: `Inspirada en ${r.competitor}.${r.offer ? ` Oferta: ${r.offer}.` : ''}${r.url ? ` ${r.url}` : ''}`,
       });
-      setMsg('Idea creada. Está en la columna «Idea» de Producción.');
+      setMsg('Idea creada. Está en la columna «Idea» de Producción creativa.');
     });
 
   return (

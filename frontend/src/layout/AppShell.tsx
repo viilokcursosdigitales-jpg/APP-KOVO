@@ -206,7 +206,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/marketing/servicios', label: 'Marketing · Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/estrategia', label: '1 · Estrategia', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/inteligencia', label: '2 · Inteligencia de mercado', icon: <IconFunnel />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/marketing/servicios/produccion', label: '3 · Producción', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/produccion', label: '3 · Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/resultados', label: '4 · Resultados', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/pruebas', label: '5 · Pruebas y aprendizajes', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/traspaso', label: '6 · Traspaso a Venta', icon: <IconUsers />, moduleId: 'embudos_venta', models: ['servicio'] },

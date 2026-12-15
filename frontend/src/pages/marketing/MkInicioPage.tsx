@@ -13,7 +13,7 @@ const BASE = '/marketing/servicios';
 const CYCLE: [string, string][] = [
   ['Estrategia', 'estrategia'],
   ['Mercado', 'inteligencia'],
-  ['Producción', 'produccion'],
+  ['Producción creativa', 'produccion'],
   ['Resultados', 'resultados'],
   ['Pruebas', 'pruebas'],
   ['Venta', 'traspaso'],
@@ -75,7 +75,7 @@ export default function MkInicioPage() {
         {!ready ? (
           <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary }}>Cargando…</p>
         ) : list.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary }}>Todo al día. Agrega ideas en Producción o registra leads para ver recomendaciones.</p>
+          <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary }}>Todo al día. Agrega ideas en Producción creativa o registra leads para ver recomendaciones.</p>
         ) : (
           <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {list.map((x, i) => (
