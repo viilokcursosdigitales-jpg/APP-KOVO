@@ -6,7 +6,7 @@ import { Notice, Pill } from '../../fisico/ui';
 import { ANGLES, STAGE_LABEL, STAGES, TYPE_LABEL, useRows, type Funnel, type Lead, type MkType, type Piece, type Slide, type Stage } from '../../marketing/api';
 import { useBoardDrag } from '../../marketing/useBoardDrag';
 import { useCanEdit } from '../../marketing/useCanEdit';
-import { DateInput, Field, Header, Loading } from '../../marketing/ui';
+import { DateInput, DropSlot, Field, Header, Loading } from '../../marketing/ui';
 import { area, input } from '../../marketing/shared';
 
 const KINDS: [string, string][] = [
@@ -237,7 +237,7 @@ export default function MkProduccionPage() {
           </div>
         ) : null}
         {err ? <Notice tone="bad">{err}</Notice> : null}
-        <div ref={board} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, alignItems: 'start' }}>
+        <div ref={board} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
           {STAGES.map((st) => {
             const col = (pieces.rows || []).filter((p) => p.stage === st);
             return (
@@ -267,6 +267,7 @@ export default function MkProduccionPage() {
                       </div>
                     </div>
                   ))}
+                  {dragId != null ? <DropSlot active={overStage === st} /> : null}
                 </div>
               </div>
             );

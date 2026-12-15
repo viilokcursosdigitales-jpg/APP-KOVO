@@ -64,3 +64,26 @@ export function DateInput({
     />
   );
 }
+
+/** Hueco del tamaño de una tarjeta al final de cada columna mientras se arrastra: da margen para soltar. */
+export function DropSlot({ active }: { active: boolean }) {
+  return (
+    <div
+      aria-hidden
+      style={{
+        minHeight: 76,
+        borderRadius: 10,
+        border: `2px dashed ${active ? 'var(--color-brand)' : 'rgba(100, 116, 139, 0.45)'}`,
+        background: active ? 'rgba(29, 91, 216, 0.10)' : 'transparent',
+        color: active ? 'var(--color-brand)' : ds.textMuted,
+        display: 'grid',
+        placeItems: 'center',
+        fontSize: 12,
+        fontWeight: 600,
+        transition: 'background 0.12s ease, border-color 0.12s ease',
+      }}
+    >
+      Suelta aquí
+    </div>
+  );
+}

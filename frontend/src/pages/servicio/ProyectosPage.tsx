@@ -4,7 +4,7 @@ import { ds } from '../../design-system/ds';
 import { buttonSt, td, th, useFmt } from '../../fisico/format';
 import { Grid, Notice, Pill, Stat } from '../../fisico/ui';
 import { area, input } from '../../marketing/shared';
-import { DateInput, Field, Header } from '../../marketing/ui';
+import { DateInput, DropSlot, Field, Header } from '../../marketing/ui';
 import { useBoardDrag } from '../../marketing/useBoardDrag';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import {
@@ -518,6 +518,7 @@ export default function ProyectosPage() {
                             </div>
                           );
                         })}
+                        {dragId != null ? <DropSlot active={overCol === String(n)} /> : null}
                       </div>
                     );
                   })}
