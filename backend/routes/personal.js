@@ -56,6 +56,8 @@ const BUILTIN_RULES = [
   ['Ahorro e inversión', ['cdt', 'fondo de inversion', 'ahorro', 'bolsillo', 'meta de ahorro']],
 ];
 
+/** Importes con dos decimales, sin redondear a pesos enteros. */
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 
 function fold(s) {
@@ -116,7 +118,7 @@ function detectRecurring(expenses) {
     out.push({
       name: g.label,
       category: g.category,
-      monthly: Math.round(avg),
+      monthly: round2(avg),
       months_seen: g.months.size,
       last_month: [...g.months.keys()].sort().pop(),
     });
@@ -500,7 +502,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         await pool.query(
           `INSERT INTO pf_budgets (organization_id, month, category, amount) VALUES ($1, $2, $3, $4)
            ON CONFLICT (organization_id, month, category) DO UPDATE SET amount = EXCLUDED.amount`,
-          [org(req), month, category, Math.round(amount)],
+          [org(req), month, category, round2(amount)],
         );
       }
       res.json({ ok: true });
@@ -554,7 +556,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         current_month: currentMonth(),
         categories: [...cats],
         budget: budgets,
-        spent: spent.map((r) => ({ ...r, amount: Math.round(r.amount) })),
+        spent: spent.map((r) => ({ ...r, amount: round2(r.amount) })),
       });
     } catch (e) {
       fail(res, 'budget year')(e);
@@ -594,21 +596,21 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
       let running = 0;
       for (const s of series) {
         running += s.income - s.expense;
-        s.cumulative = Math.round(running);
-        s.income = Math.round(s.income);
-        s.expense = Math.round(s.expense);
+        s.cumulative = round2(running);
+        s.income = round2(s.income);
+        s.expense = round2(s.expense);
       }
       const budgets = (
         await pool.query('SELECT category, amount::float8 AS amount FROM pf_budgets WHERE organization_id = $1 AND month = $2', [org(req), month])
       ).rows;
       const budgetVsReal = budgets
-        .map((b) => ({ category: b.category, budget: b.amount, spent: Math.round(byCategory[b.category] || 0) }))
+        .map((b) => ({ category: b.category, budget: b.amount, spent: round2(byCategory[b.category] || 0) }))
         .sort((a, b) => b.budget - a.budget);
       res.json({
         month,
         series,
         by_category: Object.entries(byCategory)
-          .map(([category, amount]) => ({ category, amount: Math.round(amount) }))
+          .map(([category, amount]) => ({ category, amount: round2(amount) }))
           .sort((a, b) => b.amount - a.amount),
         budget_vs_real: budgetVsReal,
         recurring: detectRecurring(expenses),

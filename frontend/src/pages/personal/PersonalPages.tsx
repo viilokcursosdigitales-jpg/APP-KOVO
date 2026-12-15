@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { ds } from '../../design-system/ds';
 import { PageHeader } from '../../design-system/PageHeader';
 import { ImportDialog } from './ImportDialog';
+import { parseAmount } from './personalImport';
 import {
-  BANK_LABEL, btn, btnPrimary, cop, copSigned, currentMonth, input, mill, monthLabel, pf, td, th,
+  BANK_LABEL, btn, btnPrimary, cop, copSigned, currentMonth, input, monthLabel, num2, pf, td, th,
   todayYmd, useLoad, type Account, type Analytics, type Tx,
 } from './personalApi';
 import { BarRow, Card, ErrorNote, Kpi, MonthPicker } from './personalShared';
@@ -158,7 +159,7 @@ function AddForm({ accounts, categories, onSaved }: { accounts: Account[]; categ
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    const n = Number(String(value).replace(/\./g, '').replace(',', '.'));
+    const n = parseAmount(value) ?? NaN;
     if (!Number.isFinite(n) || n <= 0) return setError('Escribe el valor como un número mayor que cero');
     setBusy(true);
     setError(null);
@@ -180,7 +181,7 @@ function AddForm({ accounts, categories, onSaved }: { accounts: Account[]; categ
           <option value="gasto">Gasto</option>
           <option value="ingreso">Ingreso</option>
         </select>
-        <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Valor" inputMode="decimal" style={{ ...input, width: 120 }} aria-label="Valor" />
+        <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Valor (ej. 45.000,00)" inputMode="decimal" style={{ ...input, width: 170 }} aria-label="Valor" />
         <select value={accountId} onChange={(e) => setAccountId(e.target.value)} style={input} aria-label="Cuenta">
           <option value="">Sin cuenta</option>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -253,7 +254,8 @@ export function PresupuestoPage() {
 
 /** Columna «Total año»: nunca cuenta como mes futuro. */
 const TOTAL_COL = '0000-00';
-const parseMoney = (raw: string) => Number(raw.replace(/\./g, '').replace(',', '.') || 0);
+/** Acepta «110.000,00», «110000» o «110000.50». Vacío = 0 (quita el límite). */
+const parseMoney = (raw: string) => (raw.trim() === '' ? 0 : parseAmount(raw) ?? 0);
 
 function BudgetMonthView({ month }: { month: string }) {
   const [error, setError] = useState<string | null>(null);
@@ -323,11 +325,12 @@ function BudgetMonthView({ month }: { month: string }) {
                   <td style={td}>
                     <input
                       key={`${month}-${c}-${limit}`}
-                      defaultValue={limit ? String(limit) : ''}
-                      placeholder="Sin límite"
+                      defaultValue={limit ? num2(limit) : ''}
+                      placeholder="0,00"
                       inputMode="numeric"
                       aria-label={`Presupuesto de ${c}`}
                       style={{ ...input, width: 130 }}
+                      onFocus={(e) => e.target.select()}
                       onBlur={(e) => { if (parseMoney(e.target.value) !== limit) void save(c, e.target.value); }}
                     />
                     {saved === c ? <span style={{ marginLeft: 8, fontSize: 12, color: ds.successText }}>Guardado</span> : null}
@@ -373,17 +376,17 @@ function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: 
     const future = m > now;
     const over = budget > 0 && real > budget;
     const color = over ? ds.dangerText : undefined;
-    if (view === 'real') return <span style={{ color }}>{future || !real ? '—' : mill(real)}</span>;
-    if (view === 'presupuesto') return <span>{budget ? mill(budget) : '—'}</span>;
+    if (view === 'real') return <span style={{ color }}>{future || !real ? '—' : num2(real)}</span>;
+    if (view === 'presupuesto') return <span>{budget ? num2(budget) : '—'}</span>;
     if (view === 'diferencia') {
       if (future || !budget) return <span style={{ color: ds.textMuted }}>—</span>;
       const d = budget - real;
-      return <span style={{ color: d < 0 ? ds.dangerText : ds.successText, fontWeight: 600 }}>{d < 0 ? '-' : '+'}{mill(Math.abs(d))}</span>;
+      return <span style={{ color: d < 0 ? ds.dangerText : ds.successText, fontWeight: 600 }}>{d < 0 ? '-' : '+'}{num2(Math.abs(d))}</span>;
     }
     return (
       <span style={{ color }}>
-        {future || !real ? '—' : mill(real)}
-        {budget ? <span style={{ display: 'block', fontSize: 10, color: ds.textMuted, fontWeight: 400 }}>de {mill(budget)}</span> : null}
+        {future || !real ? '—' : num2(real)}
+        {budget ? <span style={{ display: 'block', fontSize: 10, color: ds.textMuted, fontWeight: 400 }}>de {num2(budget)}</span> : null}
       </span>
     );
   };
@@ -412,7 +415,7 @@ function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: 
           <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Todavía no hay presupuestos ni gastos en {year}. Define el presupuesto de un mes en la pestaña «Mes».</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1500 }}>
               <thead>
                 <tr>
                   <th style={th}>Categoría</th>
@@ -451,7 +454,7 @@ function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: 
             </table>
           </div>
         )}
-        <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}>M = millones de pesos. Pulsa un mes para abrirlo y editar su presupuesto. Los meses que aún no llegan muestran solo el presupuesto. En rojo, lo que se pasó del límite.</p>
+        <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}>Valores en pesos colombianos (COP). Pulsa un mes para abrirlo y editar su presupuesto. Los meses que aún no llegan muestran solo el presupuesto. En rojo, lo que se pasó del límite.</p>
       </Card>
     </>
   );

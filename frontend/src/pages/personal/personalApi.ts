@@ -43,9 +43,14 @@ export function useLoad<T>(loader: () => Promise<T>, key: string) {
   return { data, error, reload };
 }
 
-const copFmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-export const cop = (n: number) => copFmt.format(Math.round(n));
-export const copSigned = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${copFmt.format(Math.abs(Math.round(n)))}`;
+// Pesos colombianos: punto para los miles, coma para los decimales y siempre dos decimales ($ 1.100.000,00).
+const copOpts = { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as const;
+const copFmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', ...copOpts });
+const numFmt = new Intl.NumberFormat('es-CO', copOpts);
+export const cop = (n: number) => copFmt.format(n);
+/** Solo el número, sin el signo $ (para tablas anchas y casillas de texto). */
+export const num2 = (n: number) => numFmt.format(n);
+export const copSigned = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${copFmt.format(Math.abs(n))}`;
 
 export function currentMonth() {
   const d = new Date();
@@ -120,5 +125,3 @@ export type Analytics = {
   recurring: { name: string; category: string; monthly: number; months_seen: number; last_month: string }[];
 };
 
-/** Millones con coma: 1.100.000 → «1,10 M». Para tablas anchas donde no caben todas las cifras. */
-export const mill = (n: number) => `${(n / 1_000_000).toFixed(2).replace('.', ',')} M`;
