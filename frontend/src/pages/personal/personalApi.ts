@@ -125,3 +125,26 @@ export type Analytics = {
   recurring: { name: string; category: string; monthly: number; months_seen: number; last_month: string }[];
 };
 
+
+/** Fila de una tabla agrupada: una categoría (suma de sus gastos) o un gasto. */
+export type Entry = { kind: 'group' | 'item'; name: string; items: string[]; indent: boolean };
+/**
+ * Ordena los gastos por categoría. Una categoría con un solo gasto del mismo nombre se muestra como una fila simple
+ * (así quedan las categorías de siempre).
+ */
+export function buildEntries(items: string[], parents: Record<string, string>): Entry[] {
+  const order: string[] = [];
+  const by = new Map<string, string[]>();
+  for (const i of items) {
+    const g = parents[i] || i;
+    if (!by.has(g)) { by.set(g, []); order.push(g); }
+    by.get(g)!.push(i);
+  }
+  return order.flatMap((g): Entry[] => {
+    const list = by.get(g)!;
+    if (list.length === 1 && list[0] === g) return [{ kind: 'item', name: g, items: list, indent: false }];
+    return [{ kind: 'group', name: g, items: list, indent: false }, ...list.map((n): Entry => ({ kind: 'item', name: n, items: [n], indent: true }))];
+  });
+}
+/** Cómo se ve un gasto en una lista: «Alimentación › Mercado», o solo el nombre si la categoría se llama igual. */
+export const itemLabel = (name: string, parents?: Record<string, string>) => (parents && parents[name] && parents[name] !== name ? `${parents[name]} › ${name}` : name);

@@ -179,20 +179,37 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
     return res.status(500).json({ error: 'No se pudo completar la acción' });
   };
 
-  /** Categorías de gasto propias (se siembran con las de siempre la primera vez). «Ingreso» va siempre al final. */
-  async function expenseCategories(orgId) {
-    let { rows } = await pool.query('SELECT name FROM pf_categories WHERE organization_id = $1 ORDER BY position, name', [orgId]);
-    if (!rows.length) {
+  /**
+   * Categorías en dos niveles: grupos (Alimentación) con sus gastos dentro (Mercado, Comidas rápidas).
+   * Los movimientos y presupuestos guardan el nombre del gasto. Se siembra con las de siempre la primera vez
+   * (cada una es un grupo con un gasto del mismo nombre). «Ingreso» va aparte.
+   */
+  async function loadTree(orgId) {
+    const read = async () => ({
+      g: (await pool.query('SELECT name FROM pf_category_groups WHERE organization_id = $1 ORDER BY position, name', [orgId])).rows,
+      it: (await pool.query('SELECT name, parent FROM pf_categories WHERE organization_id = $1 ORDER BY position, name', [orgId])).rows,
+    });
+    let { g, it } = await read();
+    if (!g.length && !it.length) {
       const defaults = DEFAULT_CATEGORIES.filter((c) => c !== INCOME);
       await pool.query(
-        `INSERT INTO pf_categories (organization_id, name, position)
+        `INSERT INTO pf_category_groups (organization_id, name, position)
          SELECT $1::int, n, i::int FROM unnest($2::text[]) WITH ORDINALITY AS t(n, i) ON CONFLICT DO NOTHING`,
         [orgId, defaults],
       );
-      rows = (await pool.query('SELECT name FROM pf_categories WHERE organization_id = $1 ORDER BY position, name', [orgId])).rows;
+      await pool.query(
+        `INSERT INTO pf_categories (organization_id, name, position, parent)
+         SELECT $1::int, n, i::int, n FROM unnest($2::text[]) WITH ORDINALITY AS t(n, i) ON CONFLICT DO NOTHING`,
+        [orgId, defaults],
+      );
+      ({ g, it } = await read());
     }
-    return rows.map((r) => r.name);
+    const names = g.map((x) => x.name);
+    for (const i of it) if (i.parent && !names.includes(i.parent)) names.push(i.parent);
+    const groups = names.map((name) => ({ name, items: it.filter((i) => (i.parent || i.name) === name).map((i) => i.name) }));
+    return { groups, items: groups.flatMap((x) => x.items), parents: Object.fromEntries(it.map((i) => [i.name, i.parent || i.name])) };
   }
+  const expenseCategories = async (orgId) => (await loadTree(orgId)).items;
   const allCategories = async (orgId) => [...(await expenseCategories(orgId)), INCOME];
   /** Si la categoría sugerida ya no existe (la renombraste o quitaste), cae en «Otros» o «Sin categoría». */
   const validCategory = (cat, cats) => (cat === INCOME || cat === UNCATEGORIZED || cats.includes(cat) ? cat : cats.includes('Otros') ? 'Otros' : UNCATEGORIZED);
@@ -305,7 +322,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         },
         { income: 0, expense: 0 },
       );
-      res.json({ month, transactions: rows, totals, categories: await allCategories(org(req)) });
+      res.json({ month, transactions: rows, totals, categories: await allCategories(org(req)), parents: (await loadTree(org(req))).parents });
     } catch (e) {
       fail(res, 'transactions')(e);
     }
@@ -433,20 +450,34 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
     }
   });
 
-  /* ---------- Categorías propias ---------- */
+  /* ---------- Categorías propias (grupos y gastos) ---------- */
   const catName = (v) => str(v, 40).replace(/\s+/g, ' ');
   const reserved = (name) => name.toLowerCase() === INCOME.toLowerCase() || name.toLowerCase() === UNCATEGORIZED.toLowerCase();
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+  async function usageOf(orgId, name) {
+    const r = await pool.query(
+      `SELECT (SELECT COUNT(*) FROM pf_transactions WHERE organization_id = $1 AND category = $2)::int AS movements,
+              (SELECT COUNT(*) FROM pf_budgets WHERE organization_id = $1 AND category = $2)::int AS budgets,
+              (SELECT COUNT(*) FROM pf_rules WHERE organization_id = $1 AND category = $2)::int AS rules`,
+      [orgId, name],
+    );
+    return r.rows[0];
+  }
 
   router.get('/categories', async (req, res) => {
     try {
       const orgId = org(req);
-      const names = await expenseCategories(orgId);
-      const count = async (table, col = 'category') => new Map((await pool.query(`SELECT ${col} AS c, COUNT(*)::int AS n FROM ${table} WHERE organization_id = $1 GROUP BY 1`, [orgId])).rows.map((r) => [r.c, r.n]));
+      const tree = await loadTree(orgId);
+      const count = async (table) => new Map((await pool.query(`SELECT category AS c, COUNT(*)::int AS n FROM ${table} WHERE organization_id = $1 GROUP BY 1`, [orgId])).rows.map((r) => [r.c, r.n]));
       const tx = await count('pf_transactions');
       const bud = await count('pf_budgets');
       const rul = await count('pf_rules');
       res.json({
-        categories: names.map((name) => ({ name, movements: tx.get(name) || 0, budgets: bud.get(name) || 0, rules: rul.get(name) || 0 })),
+        groups: tree.groups.map((g) => ({
+          name: g.name,
+          items: g.items.map((name) => ({ name, movements: tx.get(name) || 0, budgets: bud.get(name) || 0, rules: rul.get(name) || 0 })),
+        })),
         fixed: [
           { name: INCOME, movements: tx.get(INCOME) || 0 },
           { name: UNCATEGORIZED, movements: tx.get(UNCATEGORIZED) || 0 },
@@ -457,37 +488,62 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
     }
   });
 
+  /** Crea una categoría (grupo) vacía. */
   router.post('/categories', async (req, res) => {
     try {
       const name = catName(req.body && req.body.name);
       if (!name) return res.status(400).json({ error: 'Escribe el nombre de la categoría' });
       if (reserved(name)) return res.status(400).json({ error: `«${name}» es una categoría fija del sistema` });
-      const names = await expenseCategories(org(req));
-      if (names.some((n) => n.toLowerCase() === name.toLowerCase())) return res.status(409).json({ error: 'Ya tienes una categoría con ese nombre' });
-      await pool.query('INSERT INTO pf_categories (organization_id, name, position) VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM pf_categories WHERE organization_id = $1))', [org(req), name]);
+      const tree = await loadTree(org(req));
+      if (tree.groups.some((g) => same(g.name, name))) return res.status(409).json({ error: 'Ya tienes una categoría con ese nombre' });
+      await pool.query('INSERT INTO pf_category_groups (organization_id, name, position) VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM pf_category_groups WHERE organization_id = $1))', [org(req), name]);
       res.status(201).json({ name });
     } catch (e) {
       fail(res, 'category create')(e);
     }
   });
 
-  /** Cambia el nombre y lo propaga a movimientos, presupuestos y reglas. */
+  /** Crea un gasto dentro de una categoría. */
+  router.post('/categories/item', async (req, res) => {
+    try {
+      const group = catName(req.body && req.body.group);
+      const name = catName(req.body && req.body.name);
+      if (!name) return res.status(400).json({ error: 'Escribe el nombre del gasto' });
+      if (reserved(name)) return res.status(400).json({ error: `«${name}» es una categoría fija del sistema` });
+      const tree = await loadTree(org(req));
+      if (!tree.groups.some((g) => g.name === group)) return res.status(404).json({ error: 'Categoría no encontrada' });
+      if (tree.items.some((n) => same(n, name))) return res.status(409).json({ error: 'Ya tienes un gasto con ese nombre' });
+      await pool.query('INSERT INTO pf_categories (organization_id, name, parent, position) VALUES ($1, $2, $3, (SELECT COALESCE(MAX(position), 0) + 1 FROM pf_categories WHERE organization_id = $1))', [org(req), name, group]);
+      res.status(201).json({ name });
+    } catch (e) {
+      fail(res, 'category item create')(e);
+    }
+  });
+
+  /** Cambia el nombre de una categoría (`kind: 'group'`) o de un gasto (`kind: 'item'`). Un gasto se propaga a movimientos, presupuestos y reglas. */
   router.post('/categories/rename', async (req, res) => {
     const client = await pool.connect();
     try {
       const orgId = org(req);
+      const kind = req.body && req.body.kind === 'group' ? 'group' : 'item';
       const from = catName(req.body && req.body.from);
       const to = catName(req.body && req.body.to);
       if (!from || !to) return res.status(400).json({ error: 'Escribe el nombre nuevo' });
       if (reserved(to)) return res.status(400).json({ error: `«${to}» es una categoría fija del sistema` });
-      const names = await expenseCategories(orgId);
-      if (!names.includes(from)) return res.status(404).json({ error: 'Categoría no encontrada' });
+      const tree = await loadTree(orgId);
+      const list = kind === 'group' ? tree.groups.map((g) => g.name) : tree.items;
+      if (!list.includes(from)) return res.status(404).json({ error: 'No encontrado' });
       if (from === to) return res.json({ ok: true });
-      if (names.some((n) => n !== from && n.toLowerCase() === to.toLowerCase())) return res.status(409).json({ error: 'Ya tienes una categoría con ese nombre' });
+      if (list.some((n) => n !== from && same(n, to))) return res.status(409).json({ error: kind === 'group' ? 'Ya tienes una categoría con ese nombre' : 'Ya tienes un gasto con ese nombre' });
       await client.query('BEGIN');
-      for (const t of ['pf_categories SET name', 'pf_transactions SET category', 'pf_budgets SET category', 'pf_rules SET category']) {
-        const col = t.endsWith('name') ? 'name' : 'category';
-        await client.query(`UPDATE ${t} = $3 WHERE organization_id = $1 AND ${col} = $2`, [orgId, from, to]);
+      if (kind === 'group') {
+        await client.query('UPDATE pf_category_groups SET name = $3 WHERE organization_id = $1 AND name = $2', [orgId, from, to]);
+        await client.query('UPDATE pf_categories SET parent = $3 WHERE organization_id = $1 AND parent = $2', [orgId, from, to]);
+      } else {
+        await client.query('UPDATE pf_categories SET name = $3 WHERE organization_id = $1 AND name = $2', [orgId, from, to]);
+        for (const table of ['pf_transactions', 'pf_budgets', 'pf_rules']) {
+          await client.query(`UPDATE ${table} SET category = $3 WHERE organization_id = $1 AND category = $2`, [orgId, from, to]);
+        }
       }
       await client.query('COMMIT');
       res.json({ ok: true });
@@ -499,42 +555,46 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
     }
   });
 
-  /** Quita una categoría; sus movimientos, presupuestos y reglas pasan a `move_to` (los presupuestos del mismo mes se suman). */
+  /** Quita un gasto de la tabla pasando sus movimientos, reglas y presupuestos (que se suman por mes) a `target`. */
+  async function dropItem(client, orgId, name, target) {
+    await client.query('UPDATE pf_transactions SET category = $3 WHERE organization_id = $1 AND category = $2', [orgId, name, target]);
+    await client.query('UPDATE pf_rules SET category = $3 WHERE organization_id = $1 AND category = $2', [orgId, name, target]);
+    if (target !== UNCATEGORIZED) {
+      await client.query(
+        `INSERT INTO pf_budgets (organization_id, month, category, amount)
+         SELECT organization_id, month, $3::text, amount FROM pf_budgets WHERE organization_id = $1 AND category = $2
+         ON CONFLICT (organization_id, month, category) DO UPDATE SET amount = pf_budgets.amount + EXCLUDED.amount`,
+        [orgId, name, target],
+      );
+    }
+    await client.query('DELETE FROM pf_budgets WHERE organization_id = $1 AND category = $2', [orgId, name]);
+    await client.query('DELETE FROM pf_categories WHERE organization_id = $1 AND name = $2', [orgId, name]);
+  }
+
+  /** Quita un gasto (`kind: 'item'`) o una categoría entera con sus gastos (`kind: 'group'`). Si algo tiene datos hay que decir a qué gasto pasarlos. */
   router.post('/categories/remove', async (req, res) => {
     const client = await pool.connect();
     try {
       const orgId = org(req);
+      const kind = req.body && req.body.kind === 'group' ? 'group' : 'item';
       const name = catName(req.body && req.body.name);
       const target = catName(req.body && req.body.move_to);
-      const names = await expenseCategories(orgId);
-      if (!names.includes(name)) return res.status(404).json({ error: 'Categoría no encontrada' });
-      const used = (
-        await pool.query(
-          `SELECT (SELECT COUNT(*) FROM pf_transactions WHERE organization_id = $1 AND category = $2)
-                + (SELECT COUNT(*) FROM pf_budgets WHERE organization_id = $1 AND category = $2)
-                + (SELECT COUNT(*) FROM pf_rules WHERE organization_id = $1 AND category = $2) AS n`,
-          [orgId, name],
-        )
-      ).rows[0].n;
-      if (Number(used) > 0) {
-        if (!target) return res.status(400).json({ error: 'Elige a qué categoría pasar sus datos' });
-        if (target === name || !(names.includes(target) || target === UNCATEGORIZED)) return res.status(400).json({ error: 'Categoría de destino no válida' });
+      const tree = await loadTree(orgId);
+      const group = kind === 'group' ? tree.groups.find((g) => g.name === name) : null;
+      const doomed = kind === 'group' ? (group ? group.items : null) : tree.items.includes(name) ? [name] : null;
+      if (!doomed) return res.status(404).json({ error: 'No encontrado' });
+      let used = 0;
+      for (const n of doomed) {
+        const u = await usageOf(orgId, n);
+        used += u.movements + u.budgets + u.rules;
+      }
+      if (used > 0) {
+        if (!target) return res.status(400).json({ error: 'Elige a qué gasto pasar sus datos' });
+        if (doomed.includes(target) || !(tree.items.includes(target) || target === UNCATEGORIZED)) return res.status(400).json({ error: 'Gasto de destino no válido' });
       }
       await client.query('BEGIN');
-      if (Number(used) > 0) {
-        await client.query('UPDATE pf_transactions SET category = $3 WHERE organization_id = $1 AND category = $2', [orgId, name, target]);
-        await client.query('UPDATE pf_rules SET category = $3 WHERE organization_id = $1 AND category = $2', [orgId, name, target]);
-        if (target !== UNCATEGORIZED) {
-          await client.query(
-            `INSERT INTO pf_budgets (organization_id, month, category, amount)
-             SELECT organization_id, month, $3::text, amount FROM pf_budgets WHERE organization_id = $1 AND category = $2
-             ON CONFLICT (organization_id, month, category) DO UPDATE SET amount = pf_budgets.amount + EXCLUDED.amount`,
-            [orgId, name, target],
-          );
-        }
-        await client.query('DELETE FROM pf_budgets WHERE organization_id = $1 AND category = $2', [orgId, name]);
-      }
-      await client.query('DELETE FROM pf_categories WHERE organization_id = $1 AND name = $2', [orgId, name]);
+      for (const n of doomed) await dropItem(client, orgId, n, used > 0 ? target : n);
+      if (kind === 'group') await client.query('DELETE FROM pf_category_groups WHERE organization_id = $1 AND name = $2', [orgId, name]);
       await client.query('COMMIT');
       res.json({ ok: true });
     } catch (e) {
@@ -548,7 +608,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
   /* ---------- Reglas de categoría ---------- */
   router.get('/rules', async (req, res) => {
     try {
-      res.json({ rules: await loadRules(org(req)), categories: await allCategories(org(req)) });
+      res.json({ rules: await loadRules(org(req)), categories: await allCategories(org(req)), parents: (await loadTree(org(req))).parents });
     } catch (e) {
       fail(res, 'rules')(e);
     }
@@ -614,6 +674,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         budget: rows.filter((r) => r.month === month).map(({ category, amount }) => ({ category, amount })),
         previous: rows.filter((r) => r.month !== month).map(({ category, amount }) => ({ category, amount })),
         categories: await expenseCategories(org(req)),
+        parents: (await loadTree(org(req))).parents,
       });
     } catch (e) {
       fail(res, 'budget')(e);
@@ -681,10 +742,12 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
           [org(req), `${year}-01-01`, `${Number(year) + 1}-01-01`],
         )
       ).rows;
-      const cats = new Set(await expenseCategories(org(req)));
+      const tree = await loadTree(org(req));
+      const cats = new Set(tree.items);
       for (const r of [...budgets, ...spent]) cats.add(r.category);
       res.json({
         year: Number(year),
+        parents: tree.parents,
         current_month: currentMonth(),
         categories: [...cats],
         budget: budgets,

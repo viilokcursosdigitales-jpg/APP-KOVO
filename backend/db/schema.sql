@@ -995,3 +995,17 @@ CREATE TABLE IF NOT EXISTS pf_categories (
   PRIMARY KEY (organization_id, name)
 );
 ALTER TABLE pf_categories ENABLE ROW LEVEL SECURITY;
+
+-- Finanzas personales: categorías en dos niveles (categoría → gastos). Cada categoría de siempre pasa a ser
+-- un grupo con un gasto del mismo nombre.
+CREATE TABLE IF NOT EXISTS pf_category_groups (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (organization_id, name)
+);
+ALTER TABLE pf_category_groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pf_categories ADD COLUMN IF NOT EXISTS parent TEXT;
+UPDATE pf_categories SET parent = name WHERE parent IS NULL;
+INSERT INTO pf_category_groups (organization_id, name, position)
+  SELECT organization_id, parent, MIN(position) FROM pf_categories GROUP BY organization_id, parent ON CONFLICT DO NOTHING;

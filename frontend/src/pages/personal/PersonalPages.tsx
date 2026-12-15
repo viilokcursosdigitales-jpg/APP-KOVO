@@ -6,12 +6,11 @@ import { CategoriesManager } from './CategoriesManager';
 import { ImportDialog } from './ImportDialog';
 import { parseAmount } from './personalImport';
 import {
-  BANK_LABEL, btn, btnPrimary, cop, copSigned, currentMonth, input, monthLabel, num2, pf, td, th,
+  BANK_LABEL, btn, buildEntries, itemLabel, btnPrimary, cop, copSigned, currentMonth, input, monthLabel, num2, pf, td, th,
   todayYmd, useLoad, type Account, type Analytics, type Tx,
 } from './personalApi';
 import { BarRow, Card, ErrorNote, Kpi, MonthPicker } from './personalShared';
 
-const NEW_CATEGORY = '__nueva__';
 const SOURCE_LABEL: Record<string, string> = { manual: 'Manual', extracto: 'Extracto', correo: 'Correo' };
 const PALETTE = ['#1d5bd8', '#1d9e75', '#e08a1e', '#8a5cd6', '#d64b6b', '#2aa7c9', '#6b7a8f', '#b5a21c'];
 const colorOf = (i: number) => PALETTE[i % PALETTE.length];
@@ -51,7 +50,7 @@ export function ResumenPage() {
 }
 
 /* ------------------------------------------------------------- Movimientos */
-type TxPayload = { month: string; transactions: Tx[]; totals: { income: number; expense: number }; categories: string[] };
+type TxPayload = { month: string; transactions: Tx[]; totals: { income: number; expense: number }; categories: string[]; parents?: Record<string, string> };
 
 export function MovimientosPage() {
   const [month, setMonth] = useState(currentMonth());
@@ -100,7 +99,7 @@ export function MovimientosPage() {
         <Kpi label="Queda" value={cop((txs.data?.totals.income || 0) - (txs.data?.totals.expense || 0))} tone={(txs.data?.totals.income || 0) >= (txs.data?.totals.expense || 0) ? 'good' : 'bad'} />
       </div>
 
-      {adding ? <AddForm accounts={list} categories={cats} onSaved={() => { setAdding(false); txs.reload(); accounts.reload(); }} /> : null}
+      {adding ? <AddForm accounts={list} categories={cats} parents={txs.data?.parents} onSaved={() => { setAdding(false); txs.reload(); accounts.reload(); }} /> : null}
 
       <Card>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -110,7 +109,7 @@ export function MovimientosPage() {
           </select>
           <select value={category} onChange={(e) => setCategory(e.target.value)} style={input} aria-label="Categoría">
             <option value="">Todas las categorías</option>
-            {[...cats, 'Sin categoría'].map((c) => <option key={c} value={c}>{c}</option>)}
+            {[...cats, 'Sin categoría'].map((c) => <option key={c} value={c}>{itemLabel(c, txs.data?.parents)}</option>)}
           </select>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por detalle" style={{ ...input, flex: '1 1 180px' }} aria-label="Buscar" />
         </div>
@@ -146,18 +145,8 @@ export function MovimientosPage() {
                     </td>
                     <td style={td}>{t.account_name || '—'}</td>
                     <td style={td}>
-                      <select value={t.category} aria-label="Categoría del movimiento" style={{ ...input, padding: '4px 6px' }} onChange={(e) => void run(async () => {
-                        let next = e.target.value;
-                        if (next === NEW_CATEGORY) {
-                          const name = (window.prompt('Nombre de la nueva categoría') || '').trim();
-                          if (!name) return;
-                          await pf('/categories', { method: 'POST', body: { name } });
-                          next = name;
-                        }
-                        await pf(`/transactions/${t.id}`, { method: 'PUT', body: { category: next } });
-                      })}>
-                        {[...new Set([...cats, t.category])].map((c) => <option key={c} value={c}>{c}</option>)}
-                        <option value={NEW_CATEGORY}>+ Nueva categoría…</option>
+                      <select value={t.category} aria-label="Categoría del movimiento" style={{ ...input, padding: '4px 6px' }} onChange={(e) => void run(() => pf(`/transactions/${t.id}`, { method: 'PUT', body: { category: e.target.value } }))}>
+                        {[...new Set([...cats, t.category])].map((c) => <option key={c} value={c}>{itemLabel(c, txs.data?.parents)}</option>)}
                       </select>
                     </td>
                     <td style={{ ...td, color: ds.textMuted }}>{SOURCE_LABEL[t.source] || t.source}</td>
@@ -178,7 +167,7 @@ export function MovimientosPage() {
   );
 }
 
-function AddForm({ accounts, categories, onSaved }: { accounts: Account[]; categories: string[]; onSaved: () => void }) {
+function AddForm({ accounts, categories, parents, onSaved }: { accounts: Account[]; categories: string[]; parents?: Record<string, string>; onSaved: () => void }) {
   const [date, setDate] = useState(todayYmd());
   const [description, setDescription] = useState('');
   const [value, setValue] = useState('');
@@ -217,7 +206,7 @@ function AddForm({ accounts, categories, onSaved }: { accounts: Account[]; categ
         </select>
         <select value={category} onChange={(e) => setCategory(e.target.value)} style={input} aria-label="Categoría">
           <option value="">Categoría automática</option>
-          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          {categories.map((c) => <option key={c} value={c}>{itemLabel(c, parents)}</option>)}
         </select>
         <button type="button" style={btnPrimary} disabled={busy} onClick={() => void save()}>Guardar</button>
       </div>
@@ -226,11 +215,12 @@ function AddForm({ accounts, categories, onSaved }: { accounts: Account[]; categ
 }
 
 /* -------------------------------------------------------------- Presupuesto */
-type BudgetMonth = { month: string; budget: { category: string; amount: number }[]; previous: { category: string; amount: number }[]; categories: string[] };
+type BudgetMonth = { month: string; budget: { category: string; amount: number }[]; previous: { category: string; amount: number }[]; categories: string[]; parents?: Record<string, string> };
 type BudgetYear = {
   year: number;
   current_month: string;
   categories: string[];
+  parents?: Record<string, string>;
   budget: { month: string; category: string; amount: number }[];
   spent: { month: string; category: string; amount: number }[];
 };
@@ -289,13 +279,14 @@ const parseMoney = (raw: string) => (raw.trim() === '' ? 0 : parseAmount(raw) ??
 function BudgetMonthView({ month }: { month: string }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [newCat, setNewCat] = useState('');
   const analytics = useAnalytics(month);
   const budget = useLoad(() => pf<BudgetMonth>(`/budget?month=${month}`), `budget-${month}`);
   const spent = new Map(analytics.data?.by_category.map((c) => [c.category, c.amount]) || []);
   const limits = new Map(budget.data?.budget.map((b) => [b.category, b.amount]) || []);
   const before = new Map(budget.data?.previous.map((b) => [b.category, b.amount]) || []);
   const cats = [...new Set([...(budget.data?.categories || []), ...spent.keys()])].filter((c) => c !== 'Ingreso');
+  const entries = buildEntries(cats, budget.data?.parents || {});
+  const sum = (m: Map<string, number>, names: string[]) => names.reduce((a, n) => a + (m.get(n) || 0), 0);
   const totalBudget = [...limits.values()].reduce((a, b) => a + b, 0);
   const totalSpent = [...spent.values()].reduce((a, b) => a + b, 0);
   const refresh = () => {
@@ -307,16 +298,6 @@ function BudgetMonthView({ month }: { month: string }) {
     try {
       await pf('/budget', { method: 'PUT', body: { month, category, amount: parseMoney(raw) } });
       setSaved(category);
-      refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  const addCategory = async () => {
-    setError(null);
-    try {
-      await pf('/categories', { method: 'POST', body: { name: newCat } });
-      setNewCat('');
       refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -355,13 +336,28 @@ function BudgetMonthView({ month }: { month: string }) {
             <tr><th style={th}>Categoría</th><th style={th}>Presupuesto de {monthLabel(month)}</th><th style={th}>Llevas</th><th style={{ ...th, width: '28%' }}>Avance</th><th style={{ ...th, textAlign: 'right' }}>Mes anterior</th></tr>
           </thead>
           <tbody>
-            {cats.map((c) => {
+            {entries.map((e) => {
+              if (e.kind === 'group') {
+                const gl = sum(limits, e.items);
+                const gu = sum(spent, e.items);
+                const gp = gl > 0 ? (gu / gl) * 100 : 0;
+                return (
+                  <tr key={`g:${e.name}`} style={{ background: ds.bgSubtle }}>
+                    <td style={{ ...td, fontWeight: 700 }}>{e.name}</td>
+                    <td style={{ ...td, fontWeight: 700 }}>{gl ? cop(gl) : '—'}</td>
+                    <td style={{ ...td, fontWeight: 700 }}>{cop(gu)}</td>
+                    <td style={td}>{gl > 0 ? <span style={{ fontSize: 12, color: gp > 100 ? ds.dangerText : ds.textMuted }}>{Math.round(gp)} %</span> : null}</td>
+                    <td style={{ ...td, textAlign: 'right', color: ds.textMuted }}>{sum(before, e.items) ? cop(sum(before, e.items)) : '—'}</td>
+                  </tr>
+                );
+              }
+              const c = e.name;
               const limit = limits.get(c) || 0;
               const used = spent.get(c) || 0;
               const pct = limit > 0 ? (used / limit) * 100 : 0;
               return (
                 <tr key={c}>
-                  <td style={td}>{c}</td>
+                  <td style={{ ...td, paddingLeft: e.indent ? 28 : undefined, color: e.indent ? ds.textSecondary : undefined }}>{c}</td>
                   <td style={td}>
                     <input
                       key={`${month}-${c}-${limit}`}
@@ -392,11 +388,7 @@ function BudgetMonthView({ month }: { month: string }) {
             })}
           </tbody>
         </table>
-        <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Nombre de la nueva categoría" maxLength={40} style={{ ...input, width: 220 }} aria-label="Nueva categoría" />
-          <button type="button" style={btn} disabled={!newCat.trim()} onClick={() => void addCategory()}>+ Añadir</button>
-          <Link to="/personal/reglas" style={{ marginLeft: 'auto', fontSize: 12, color: ds.brand }}>Cambiar nombres o quitar → Categorías y reglas</Link>
-        </div>
+        <p style={{ margin: '12px 0 0', fontSize: 12, color: ds.textMuted }}>Las categorías y los gastos se añaden, cambian y quitan en <Link to="/personal/reglas" style={{ color: ds.brand }}>Categorías y reglas</Link>.</p>
       </Card>
     </>
   );
@@ -410,6 +402,8 @@ function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: 
   const spentOf = new Map(data?.spent.map((b) => [`${b.month}|${b.category}`, b.amount]) || []);
   const cats = (data?.categories || []).filter((c) => months.some((m) => budgetOf.has(`${m}|${c}`) || spentOf.has(`${m}|${c}`)));
   const now = data?.current_month || currentMonth();
+  const entries = buildEntries(cats, data?.parents || {});
+  const sumOf = (map: Map<string, number>, m: string, names: string[]) => names.reduce((a, n) => a + (map.get(`${m}|${n}`) || 0), 0);
   const monthTotal = (m: string, map: Map<string, number>) => cats.reduce((a, c) => a + (map.get(`${m}|${c}`) || 0), 0);
   const yearBudget = months.reduce((a, m) => a + monthTotal(m, budgetOf), 0);
   const yearSpent = months.reduce((a, m) => a + monthTotal(m, spentOf), 0);
@@ -473,14 +467,14 @@ function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: 
                 </tr>
               </thead>
               <tbody>
-                {cats.map((c) => {
-                  const tb = months.reduce((a, m) => a + (budgetOf.get(`${m}|${c}`) || 0), 0);
-                  const tr = months.reduce((a, m) => a + (spentOf.get(`${m}|${c}`) || 0), 0);
+                {entries.map((e) => {
+                  const tb = months.reduce((a, m) => a + sumOf(budgetOf, m, e.items), 0);
+                  const tr = months.reduce((a, m) => a + sumOf(spentOf, m, e.items), 0);
                   return (
-                    <tr key={c}>
-                      <td style={td}>{c}</td>
+                    <tr key={`${e.kind}:${e.name}`} style={e.kind === 'group' ? { background: ds.bgSubtle } : undefined}>
+                      <td style={{ ...td, fontWeight: e.kind === 'group' ? 700 : undefined, paddingLeft: e.indent ? 28 : undefined, color: e.indent ? ds.textSecondary : undefined }}>{e.name}</td>
                       {months.map((m) => (
-                        <td key={m} style={cellStyle(m)} onClick={() => onOpenMonth(m)}>{cell(m, budgetOf.get(`${m}|${c}`) || 0, spentOf.get(`${m}|${c}`) || 0)}</td>
+                        <td key={m} style={cellStyle(m)} onClick={() => onOpenMonth(m)}>{cell(m, sumOf(budgetOf, m, e.items), sumOf(spentOf, m, e.items))}</td>
                       ))}
                       <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700 }}>{cell(TOTAL_COL, tb, tr)}</td>
                     </tr>
@@ -725,7 +719,7 @@ function Via({ name, what, state, ok }: { name: string; what: string; state: str
 
 /* ------------------------------------------------------ Categorías y reglas */
 export function ReglasPage() {
-  const { data, error, reload } = useLoad(() => pf<{ rules: { id: number; pattern: string; category: string }[]; categories: string[] }>('/rules'), 'rules');
+  const { data, error, reload } = useLoad(() => pf<{ rules: { id: number; pattern: string; category: string }[]; categories: string[]; parents?: Record<string, string> }>('/rules'), 'rules');
   const [pattern, setPattern] = useState('');
   const [category, setCategory] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -753,7 +747,7 @@ export function ReglasPage() {
           <span style={{ fontSize: 13 }}>la categoría es</span>
           <select value={category} onChange={(e) => setCategory(e.target.value)} style={input} aria-label="Categoría">
             <option value="">Elige…</option>
-            {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+            {cats.map((c) => <option key={c} value={c}>{itemLabel(c, data?.parents)}</option>)}
           </select>
           <button type="button" style={btnPrimary} disabled={pattern.trim().length < 2 || !category} onClick={() => void act(async () => { await pf('/rules', { method: 'POST', body: { pattern, category } }); setPattern(''); })}>Guardar</button>
         </div>
