@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ds } from '../../design-system/ds';
 import { PageHeader } from '../../design-system/PageHeader';
+import { BudgetCharts } from './BudgetCharts';
 import { CategoriesManager } from './CategoriesManager';
 import { ImportDialog } from './ImportDialog';
 import { parseAmount } from './personalImport';
 import {
-  BANK_LABEL, btn, buildEntries, itemLabel, btnPrimary, cop, copSigned, currentMonth, input, monthLabel, num2, pf, td, th,
+  BANK_LABEL, btn, buildEntries, itemLabel, shiftMonth, btnPrimary, cop, copSigned, currentMonth, input, monthLabel, num2, pf, td, th,
   todayYmd, useLoad, type Account, type Analytics, type Tx,
 } from './personalApi';
 import { BarRow, Card, ErrorNote, Kpi, MonthPicker } from './personalShared';
@@ -285,12 +286,16 @@ function BudgetMonthView({ month }: { month: string }) {
   const budget = useLoad(() => pf<BudgetMonth>(`/budget?month=${month}`), `budget-${month}`);
   const spent = new Map(analytics.data?.by_category.map((c) => [c.category, c.amount]) || []);
   const limits = new Map(budget.data?.budget.map((b) => [b.category, b.amount]) || []);
-  const before = new Map(budget.data?.previous.map((b) => [b.category, b.amount]) || []);
   const cats = [...new Set([...(budget.data?.categories || []), ...spent.keys()])].filter((c) => c !== 'Ingreso');
   const entries = buildEntries(cats, budget.data?.parents || {});
   const sum = (m: Map<string, number>, names: string[]) => names.reduce((a, n) => a + (m.get(n) || 0), 0);
   const totalBudget = [...limits.values()].reduce((a, b) => a + b, 0);
   const totalSpent = [...spent.values()].reduce((a, b) => a + b, 0);
+  const prevSpent = new Map(analytics.data?.prev_by_category?.map((c) => [c.category, c.amount]) || []);
+  const prevTotal = analytics.data?.series.find((x) => x.month === shiftMonth(month, -1))?.expense || 0;
+  const chartGroups = buildEntries(cats, budget.data?.parents || {})
+    .filter((e) => e.kind === 'group' || !e.indent)
+    .map((e) => ({ name: e.name, budget: sum(limits, e.items), spent: sum(spent, e.items), prev: sum(prevSpent, e.items) }));
   const refresh = () => {
     budget.reload();
     analytics.reload();
@@ -323,6 +328,8 @@ function BudgetMonthView({ month }: { month: string }) {
         <Kpi label="Llevas gastado" value={cop(totalSpent)} hint={totalBudget > 0 ? `${Math.round((totalSpent / totalBudget) * 100)} % del presupuesto` : undefined} />
         <Kpi label="Te queda por gastar" value={cop(totalBudget - totalSpent)} tone={totalBudget - totalSpent >= 0 ? 'good' : 'bad'} />
       </div>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+      <div style={{ flex: '1 1 460px', maxWidth: 620, minWidth: 0 }}>
       <Card
         right={
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
@@ -335,28 +342,24 @@ function BudgetMonthView({ month }: { month: string }) {
         <p style={{ margin: '0 0 8px', fontSize: 12, color: ds.textMuted }}>Los cambios se guardan al salir de cada casilla.</p>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
-            <tr><th style={th}>Categoría</th><th style={th}>Presupuesto de {monthLabel(month)}</th><th style={th}>Llevas</th><th style={{ ...th, width: '28%' }}>Avance</th><th style={{ ...th, textAlign: 'right' }}>Mes anterior</th></tr>
+            <tr><th style={th}>Categoría</th><th style={th}>Presupuesto de {monthLabel(month)}</th><th style={{ ...th, textAlign: 'right' }}>Llevas</th></tr>
           </thead>
           <tbody>
             {entries.map((e) => {
               if (e.kind === 'group') {
                 const gl = sum(limits, e.items);
                 const gu = sum(spent, e.items);
-                const gp = gl > 0 ? (gu / gl) * 100 : 0;
                 return (
                   <tr key={`g:${e.name}`} style={{ background: ds.bgSubtle }}>
                     <td style={{ ...tdc, fontWeight: 700 }}>{e.name}</td>
                     <td style={{ ...tdc, fontWeight: 700 }}>{gl ? cop(gl) : '—'}</td>
-                    <td style={{ ...tdc, fontWeight: 700 }}>{cop(gu)}</td>
-                    <td style={tdc}>{gl > 0 ? <span style={{ fontSize: 12, color: gp > 100 ? ds.dangerText : ds.textMuted }}>{Math.round(gp)} %</span> : null}</td>
-                    <td style={{ ...tdc, textAlign: 'right', color: ds.textMuted }}>{sum(before, e.items) ? cop(sum(before, e.items)) : '—'}</td>
+                    <td style={{ ...tdc, fontWeight: 700, textAlign: 'right', color: gl > 0 && gu > gl ? ds.dangerText : undefined }}>{cop(gu)}</td>
                   </tr>
                 );
               }
               const c = e.name;
               const limit = limits.get(c) || 0;
               const used = spent.get(c) || 0;
-              const pct = limit > 0 ? (used / limit) * 100 : 0;
               return (
                 <tr key={c}>
                   <td style={{ ...tdc, paddingLeft: e.indent ? 28 : undefined, color: e.indent ? ds.textSecondary : undefined }}>{c}</td>
@@ -373,18 +376,7 @@ function BudgetMonthView({ month }: { month: string }) {
                     />
                     {saved === c ? <span style={{ marginLeft: 8, fontSize: 12, color: ds.successText }}>Guardado</span> : null}
                   </td>
-                  <td style={tdc}>{cop(used)}</td>
-                  <td style={tdc}>
-                    {limit > 0 ? (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ flex: 1, height: 10, background: ds.bgSubtle, borderRadius: 6, overflow: 'hidden' }}>
-                          <span style={{ display: 'block', height: '100%', width: `${Math.min(100, pct)}%`, background: pct > 100 ? ds.dangerText : pct > 80 ? ds.warningText : ds.successText }} />
-                        </span>
-                        <span style={{ width: 44, fontSize: 12, color: pct > 100 ? ds.dangerText : ds.textMuted }}>{Math.round(pct)} %</span>
-                      </span>
-                    ) : <span style={{ fontSize: 12, color: ds.textMuted }}>Escribe un límite</span>}
-                  </td>
-                  <td style={{ ...tdc, textAlign: 'right', color: ds.textMuted }}>{before.has(c) ? cop(before.get(c) || 0) : '—'}</td>
+                  <td style={{ ...tdc, textAlign: 'right', color: limit > 0 && used > limit ? ds.dangerText : undefined }}>{cop(used)}</td>
                 </tr>
               );
             })}
@@ -392,6 +384,9 @@ function BudgetMonthView({ month }: { month: string }) {
         </table>
         <p style={{ margin: '12px 0 0', fontSize: 12, color: ds.textMuted }}>Las categorías y los gastos se añaden, cambian y quitan en <Link to="/personal/reglas" style={{ color: ds.brand }}>Categorías y reglas</Link>.</p>
       </Card>
+      </div>
+      <BudgetCharts month={month} groups={chartGroups} totalBudget={totalBudget} totalSpent={totalSpent} prevTotal={prevTotal} prevMonth={shiftMonth(month, -1)} daily={analytics.data?.daily || []} />
+      </div>
     </>
   );
 }

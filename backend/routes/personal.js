@@ -775,6 +775,9 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
       for (let i = 0; i < 6; i += 1) months.push(addMonths(first, i));
       const series = months.map((m) => ({ month: m, income: 0, expense: 0 }));
       const byCategory = {};
+      const prevByCategory = {};
+      const daily = {};
+      const prevMonth = addMonths(month, -1);
       const expenses = [];
       for (const t of rows) {
         const m = t.occurred_on.slice(0, 7);
@@ -784,7 +787,13 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         else {
           s.expense += -t.amount;
           expenses.push({ occurred_on: t.occurred_on, description: t.description, amount: -t.amount, category: t.category });
-          if (m === month) byCategory[t.category] = (byCategory[t.category] || 0) + -t.amount;
+          if (m === month) {
+            byCategory[t.category] = (byCategory[t.category] || 0) + -t.amount;
+            const d = parseInt(t.occurred_on.slice(8, 10), 10);
+            daily[d] = (daily[d] || 0) + -t.amount;
+          } else if (m === prevMonth) {
+            prevByCategory[t.category] = (prevByCategory[t.category] || 0) + -t.amount;
+          }
         }
       }
       // Flujo acumulado: suma de ingresos menos gastos desde el primer mes. No es el saldo del banco.
@@ -808,6 +817,8 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
           .map(([category, amount]) => ({ category, amount: round2(amount) }))
           .sort((a, b) => b.amount - a.amount),
         budget_vs_real: budgetVsReal,
+        prev_by_category: Object.entries(prevByCategory).map(([category, amount]) => ({ category, amount: round2(amount) })),
+        daily: Object.entries(daily).map(([day, amount]) => ({ day: Number(day), amount: round2(amount) })).sort((a, b) => a.day - b.day),
         recurring: detectRecurring(expenses),
       });
     } catch (e) {

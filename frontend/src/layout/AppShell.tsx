@@ -5,7 +5,7 @@ import { financeFallback, financeHidden } from '../finanzas';
 import { apiFetch, getStoredToken } from '../auth/api';
 import SystemBell from '../components/SystemBell';
 import SubscriptionBanner, { type SubscriptionStatusPayload } from '../components/SubscriptionBanner';
-import { OrgAvatar } from '../components/OrgLogo';
+import { OrgAvatar, PhotoBadge } from '../components/OrgLogo';
 import { BusinessSetup, NEW_COMPANY_KEY } from '../components/BusinessSetup';
 import { CompanyCreated } from '../components/CompanyCreated';
 import { ActivateCompany } from '../components/ActivateCompany';
@@ -592,9 +592,12 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
         <button type="button" onClick={toggleCollapsed} title="Abrir menú" aria-label="Abrir menú" style={toggleBtn}>
           »
         </button>
-        <NavLink to="/inicio" title={organization?.name || 'Inicio'} style={{ margin: '10px 0 12px', textDecoration: 'none' }}>
-          <OrgAvatar logo={branding?.logo_data_url} name={organization?.name} size={44} />
-        </NavLink>
+        <div style={{ position: 'relative', margin: '10px 0 12px' }}>
+          <NavLink to="/inicio" title={organization?.name || 'Inicio'} style={{ textDecoration: 'none', display: 'block' }}>
+            <OrgAvatar logo={branding?.logo_data_url} name={organization?.name} size={44} />
+          </NavLink>
+          {organization?.business_model === 'personal' ? <PhotoBadge hasPhoto={Boolean(branding?.has_own_logo)} style={{ right: -10, bottom: -10 }} /> : null}
+        </div>
         {mini({ to: '/panel', label: 'Panel', icon: <IconLayout />, moduleId: null })}
         {group1Visible.map((it) => mini(it))}
         {groups
@@ -670,32 +673,35 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
           «
         </button>
       </div>
-      <NavLink
-        to="/inicio"
-        title={organization?.name || 'Inicio'}
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 10,
-          padding: '4px 14px 20px',
-          textDecoration: 'none',
-        }}
-      >
-        <OrgAvatar logo={branding?.logo_data_url} name={organization?.name} size={64} />
-        <span
+      <div style={{ position: 'relative' }}>
+        <NavLink
+          to="/inicio"
+          title={organization?.name || 'Inicio'}
           style={{
-            fontSize: 14,
-            fontWeight: 600,
-            color: ds.textPrimary,
-            textAlign: 'center',
-            lineHeight: 1.3,
-            wordBreak: 'break-word',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 10,
+            padding: '4px 14px 20px',
+            textDecoration: 'none',
           }}
         >
-          {organization?.name || 'Mi empresa'}
-        </span>
-      </NavLink>
+          <OrgAvatar logo={branding?.logo_data_url} name={organization?.name} size={64} />
+          <span
+            style={{
+              fontSize: 14,
+              fontWeight: 600,
+              color: ds.textPrimary,
+              textAlign: 'center',
+              lineHeight: 1.3,
+              wordBreak: 'break-word',
+            }}
+          >
+            {organization?.name || 'Mi empresa'}
+          </span>
+        </NavLink>
+        {organization?.business_model === 'personal' ? <PhotoBadge hasPhoto={Boolean(branding?.has_own_logo)} style={{ top: 50, left: 'calc(50% + 18px)' }} /> : null}
+      </div>
       {panelLink}
       </>
       )}

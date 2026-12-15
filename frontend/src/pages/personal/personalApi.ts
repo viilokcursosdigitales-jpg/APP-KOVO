@@ -122,6 +122,8 @@ export type Analytics = {
   series: { month: string; income: number; expense: number; cumulative: number }[];
   by_category: { category: string; amount: number }[];
   budget_vs_real: { category: string; budget: number; spent: number }[];
+  prev_by_category?: { category: string; amount: number }[];
+  daily?: { day: number; amount: number }[];
   recurring: { name: string; category: string; monthly: number; months_seen: number; last_month: string }[];
 };
 

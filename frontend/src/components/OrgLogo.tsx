@@ -116,3 +116,66 @@ export function OrgLogoUploader({ organizationId, name }: { organizationId: numb
     </div>
   );
 }
+
+/** Cámara sobre la foto del espacio personal: elegir, cambiar o quitar la foto. Va posicionada sobre el avatar. */
+export function PhotoBadge({ hasPhoto, style }: { hasPhoto: boolean; style?: React.CSSProperties }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (logo: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await apiFetch('/api/organization/logo', { method: 'PUT', body: JSON.stringify({ logo_data_url: logo }) });
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) throw new Error(j.error || 'No se pudo guardar la foto');
+      window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT));
+      setOpen(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      setError('Usa una imagen PNG, JPG o WebP.');
+      return;
+    }
+    try {
+      await save(await resizeLogoFile(file));
+    } catch {
+      setError('No se pudo leer la imagen.');
+    }
+  };
+  const item: React.CSSProperties = { display: 'block', width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', background: 'transparent', borderRadius: 6, fontSize: 13, fontFamily: ds.font, cursor: 'pointer', color: ds.textPrimary };
+
+  return (
+    <div style={{ position: 'absolute', zIndex: 5, ...style }}>
+      <button
+        type="button"
+        aria-label={hasPhoto ? 'Cambiar o quitar la foto' : 'Añadir foto'}
+        title={hasPhoto ? 'Cambiar o quitar la foto' : 'Añadir foto'}
+        disabled={busy}
+        onClick={() => (hasPhoto ? setOpen((v) => !v) : fileRef.current?.click())}
+        style={{ width: 24, height: 24, borderRadius: '50%', background: ds.brand, border: '2px solid #fff', color: '#fff', display: 'grid', placeItems: 'center', cursor: busy ? 'wait' : 'pointer', padding: 0, boxShadow: '0 1px 3px rgba(15,23,42,.25)' }}
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      </button>
+      {open ? (
+        <div style={{ position: 'absolute', top: 28, left: -40, width: 150, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, boxShadow: '0 6px 18px rgba(15,47,107,.18)', padding: 4 }}>
+          <button type="button" style={item} onClick={() => fileRef.current?.click()}>Cambiar foto</button>
+          <button type="button" style={{ ...item, color: ds.dangerText }} onClick={() => void save(null)}>Quitar foto</button>
+        </div>
+      ) : null}
+      {error ? <div role="alert" style={{ position: 'absolute', top: 28, left: -60, width: 170, background: ds.bgCard, border: `1px solid ${ds.dangerText}`, borderRadius: 8, padding: '6px 8px', fontSize: 12, color: ds.dangerText }}>{error}</div> : null}
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
+  );
+}
