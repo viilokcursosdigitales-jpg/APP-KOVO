@@ -986,3 +986,12 @@ UPDATE pf_budgets SET month = to_char(now() AT TIME ZONE 'America/Bogota', 'YYYY
 ALTER TABLE pf_budgets ALTER COLUMN month SET NOT NULL;
 ALTER TABLE pf_budgets DROP CONSTRAINT IF EXISTS pf_budgets_pkey;
 CREATE UNIQUE INDEX IF NOT EXISTS pf_budgets_month_category ON pf_budgets (organization_id, month, category);
+
+-- Finanzas personales: categorías de gasto propias (renombrar, añadir, quitar)
+CREATE TABLE IF NOT EXISTS pf_categories (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (organization_id, name)
+);
+ALTER TABLE pf_categories ENABLE ROW LEVEL SECURITY;

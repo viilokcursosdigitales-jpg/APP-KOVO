@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ds } from '../../design-system/ds';
 import { PageHeader } from '../../design-system/PageHeader';
+import { CategoriesManager } from './CategoriesManager';
 import { ImportDialog } from './ImportDialog';
 import { parseAmount } from './personalImport';
 import {
@@ -10,6 +11,7 @@ import {
 } from './personalApi';
 import { BarRow, Card, ErrorNote, Kpi, MonthPicker } from './personalShared';
 
+const NEW_CATEGORY = '__nueva__';
 const SOURCE_LABEL: Record<string, string> = { manual: 'Manual', extracto: 'Extracto', correo: 'Correo' };
 const PALETTE = ['#1d5bd8', '#1d9e75', '#e08a1e', '#8a5cd6', '#d64b6b', '#2aa7c9', '#6b7a8f', '#b5a21c'];
 const colorOf = (i: number) => PALETTE[i % PALETTE.length];
@@ -124,11 +126,38 @@ export function MovimientosPage() {
                 {txs.data?.transactions.map((t) => (
                   <tr key={t.id}>
                     <td style={{ ...td, whiteSpace: 'nowrap', color: ds.textMuted }}>{t.occurred_on.slice(8, 10)}/{t.occurred_on.slice(5, 7)}</td>
-                    <td style={td}>{t.description}</td>
+                    <td style={td}>
+                      <input
+                        key={`${t.id}-${t.description}`}
+                        defaultValue={t.description}
+                        maxLength={200}
+                        aria-label="Nombre del movimiento"
+                        style={{ ...input, width: '100%', minWidth: 160, padding: '4px 8px', border: '1px solid transparent', background: 'transparent' }}
+                        onFocus={(e) => { e.target.style.border = `1px solid ${ds.borderCard}`; e.target.style.background = '#fff'; }}
+                        onBlur={(e) => {
+                          e.target.style.border = '1px solid transparent';
+                          e.target.style.background = 'transparent';
+                          const d = e.target.value.trim();
+                          if (!d) { e.target.value = t.description; return; }
+                          if (d !== t.description) void run(() => pf(`/transactions/${t.id}`, { method: 'PUT', body: { description: d } }));
+                        }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = t.description; e.currentTarget.blur(); } }}
+                      />
+                    </td>
                     <td style={td}>{t.account_name || '—'}</td>
                     <td style={td}>
-                      <select value={t.category} aria-label="Categoría del movimiento" style={{ ...input, padding: '4px 6px' }} onChange={(e) => void run(() => pf(`/transactions/${t.id}`, { method: 'PUT', body: { category: e.target.value } }))}>
+                      <select value={t.category} aria-label="Categoría del movimiento" style={{ ...input, padding: '4px 6px' }} onChange={(e) => void run(async () => {
+                        let next = e.target.value;
+                        if (next === NEW_CATEGORY) {
+                          const name = (window.prompt('Nombre de la nueva categoría') || '').trim();
+                          if (!name) return;
+                          await pf('/categories', { method: 'POST', body: { name } });
+                          next = name;
+                        }
+                        await pf(`/transactions/${t.id}`, { method: 'PUT', body: { category: next } });
+                      })}>
                         {[...new Set([...cats, t.category])].map((c) => <option key={c} value={c}>{c}</option>)}
+                        <option value={NEW_CATEGORY}>+ Nueva categoría…</option>
                       </select>
                     </td>
                     <td style={{ ...td, color: ds.textMuted }}>{SOURCE_LABEL[t.source] || t.source}</td>
@@ -142,7 +171,7 @@ export function MovimientosPage() {
             </table>
           </div>
         )}
-        <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}>Si corriges la categoría de un comercio, crea una regla en «Categorías y reglas» para que se aplique a los siguientes.</p>
+        <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}>Pulsa un detalle para cambiarle el nombre. Si corriges la categoría de un comercio, crea una regla en «Categorías y reglas» para que se aplique a los siguientes.</p>
       </Card>
       {importing ? <ImportDialog accounts={list} onClose={() => setImporting(false)} onDone={() => { txs.reload(); accounts.reload(); }} /> : null}
     </div>
@@ -260,6 +289,7 @@ const parseMoney = (raw: string) => (raw.trim() === '' ? 0 : parseAmount(raw) ??
 function BudgetMonthView({ month }: { month: string }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [newCat, setNewCat] = useState('');
   const analytics = useAnalytics(month);
   const budget = useLoad(() => pf<BudgetMonth>(`/budget?month=${month}`), `budget-${month}`);
   const spent = new Map(analytics.data?.by_category.map((c) => [c.category, c.amount]) || []);
@@ -277,6 +307,16 @@ function BudgetMonthView({ month }: { month: string }) {
     try {
       await pf('/budget', { method: 'PUT', body: { month, category, amount: parseMoney(raw) } });
       setSaved(category);
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const addCategory = async () => {
+    setError(null);
+    try {
+      await pf('/categories', { method: 'POST', body: { name: newCat } });
+      setNewCat('');
       refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -352,6 +392,11 @@ function BudgetMonthView({ month }: { month: string }) {
             })}
           </tbody>
         </table>
+        <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Nombre de la nueva categoría" maxLength={40} style={{ ...input, width: 220 }} aria-label="Nueva categoría" />
+          <button type="button" style={btn} disabled={!newCat.trim()} onClick={() => void addCategory()}>+ Añadir</button>
+          <Link to="/personal/reglas" style={{ marginLeft: 'auto', fontSize: 12, color: ds.brand }}>Cambiar nombres o quitar → Categorías y reglas</Link>
+        </div>
       </Card>
     </>
   );
@@ -698,8 +743,9 @@ export function ReglasPage() {
   };
   return (
     <div>
-      <PageHeader title="Categorías y reglas" subtitle="Si el detalle de un movimiento contiene una palabra, se le pone esa categoría." />
+      <PageHeader title="Categorías y reglas" subtitle="Tus categorías y las palabras que las asignan solas." />
       <ErrorNote message={err || error} />
+      <CategoriesManager onChanged={reload} />
       <Card title="Nueva regla">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <span style={{ fontSize: 13 }}>Si el detalle contiene</span>

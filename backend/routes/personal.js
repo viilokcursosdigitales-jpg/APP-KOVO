@@ -179,6 +179,24 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
     return res.status(500).json({ error: 'No se pudo completar la acción' });
   };
 
+  /** Categorías de gasto propias (se siembran con las de siempre la primera vez). «Ingreso» va siempre al final. */
+  async function expenseCategories(orgId) {
+    let { rows } = await pool.query('SELECT name FROM pf_categories WHERE organization_id = $1 ORDER BY position, name', [orgId]);
+    if (!rows.length) {
+      const defaults = DEFAULT_CATEGORIES.filter((c) => c !== INCOME);
+      await pool.query(
+        `INSERT INTO pf_categories (organization_id, name, position)
+         SELECT $1::int, n, i::int FROM unnest($2::text[]) WITH ORDINALITY AS t(n, i) ON CONFLICT DO NOTHING`,
+        [orgId, defaults],
+      );
+      rows = (await pool.query('SELECT name FROM pf_categories WHERE organization_id = $1 ORDER BY position, name', [orgId])).rows;
+    }
+    return rows.map((r) => r.name);
+  }
+  const allCategories = async (orgId) => [...(await expenseCategories(orgId)), INCOME];
+  /** Si la categoría sugerida ya no existe (la renombraste o quitaste), cae en «Otros» o «Sin categoría». */
+  const validCategory = (cat, cats) => (cat === INCOME || cat === UNCATEGORIZED || cats.includes(cat) ? cat : cats.includes('Otros') ? 'Otros' : UNCATEGORIZED);
+
   async function loadRules(orgId) {
     return (await pool.query('SELECT id, pattern, category FROM pf_rules WHERE organization_id = $1 ORDER BY id', [orgId])).rows;
   }
@@ -197,7 +215,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
           ORDER BY a.id`,
         [org(req)],
       );
-      res.json({ accounts: rows, categories: DEFAULT_CATEGORIES });
+      res.json({ accounts: rows, categories: await allCategories(org(req)) });
     } catch (e) {
       fail(res, 'accounts')(e);
     }
@@ -287,7 +305,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         },
         { income: 0, expense: 0 },
       );
-      res.json({ month, transactions: rows, totals, categories: DEFAULT_CATEGORIES });
+      res.json({ month, transactions: rows, totals, categories: await allCategories(org(req)) });
     } catch (e) {
       fail(res, 'transactions')(e);
     }
@@ -311,7 +329,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
       if (!description) return res.status(400).json({ error: 'Escribe el detalle' });
       if (!(await accountBelongs(org(req), accountId))) return res.status(400).json({ error: 'Cuenta no válida' });
       const chosen = str(b.category, 60);
-      const category = chosen || categorize(description, amount, await loadRules(org(req)));
+      const category = chosen || validCategory(categorize(description, amount, await loadRules(org(req))), await allCategories(org(req)));
       const { rows } = await pool.query(
         `INSERT INTO pf_transactions (organization_id, account_id, occurred_on, description, amount, category, category_manual, source)
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual') RETURNING id`,
@@ -333,6 +351,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
       if (rowsIn.length > MAX_IMPORT_ROWS) return res.status(400).json({ error: `Máximo ${MAX_IMPORT_ROWS} movimientos por archivo` });
       const source = b.source === 'correo' ? 'correo' : 'extracto';
       const rules = await loadRules(org(req));
+      const cats = await allCategories(org(req));
       const seen = new Map();
       let added = 0;
       let skipped = 0;
@@ -357,7 +376,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
             `INSERT INTO pf_transactions (organization_id, account_id, occurred_on, description, amount, category, source, external_key)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
              ON CONFLICT (organization_id, external_key) WHERE external_key IS NOT NULL DO NOTHING`,
-            [org(req), accountId, date, description, amount, categorize(description, amount, rules), source, key],
+            [org(req), accountId, date, description, amount, validCategory(categorize(description, amount, rules), cats), source, key],
           );
           if (ins.rowCount) added += 1;
           else skipped += 1;
@@ -414,10 +433,122 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
     }
   });
 
+  /* ---------- Categorías propias ---------- */
+  const catName = (v) => str(v, 40).replace(/\s+/g, ' ');
+  const reserved = (name) => name.toLowerCase() === INCOME.toLowerCase() || name.toLowerCase() === UNCATEGORIZED.toLowerCase();
+
+  router.get('/categories', async (req, res) => {
+    try {
+      const orgId = org(req);
+      const names = await expenseCategories(orgId);
+      const count = async (table, col = 'category') => new Map((await pool.query(`SELECT ${col} AS c, COUNT(*)::int AS n FROM ${table} WHERE organization_id = $1 GROUP BY 1`, [orgId])).rows.map((r) => [r.c, r.n]));
+      const tx = await count('pf_transactions');
+      const bud = await count('pf_budgets');
+      const rul = await count('pf_rules');
+      res.json({
+        categories: names.map((name) => ({ name, movements: tx.get(name) || 0, budgets: bud.get(name) || 0, rules: rul.get(name) || 0 })),
+        fixed: [
+          { name: INCOME, movements: tx.get(INCOME) || 0 },
+          { name: UNCATEGORIZED, movements: tx.get(UNCATEGORIZED) || 0 },
+        ],
+      });
+    } catch (e) {
+      fail(res, 'categories')(e);
+    }
+  });
+
+  router.post('/categories', async (req, res) => {
+    try {
+      const name = catName(req.body && req.body.name);
+      if (!name) return res.status(400).json({ error: 'Escribe el nombre de la categoría' });
+      if (reserved(name)) return res.status(400).json({ error: `«${name}» es una categoría fija del sistema` });
+      const names = await expenseCategories(org(req));
+      if (names.some((n) => n.toLowerCase() === name.toLowerCase())) return res.status(409).json({ error: 'Ya tienes una categoría con ese nombre' });
+      await pool.query('INSERT INTO pf_categories (organization_id, name, position) VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM pf_categories WHERE organization_id = $1))', [org(req), name]);
+      res.status(201).json({ name });
+    } catch (e) {
+      fail(res, 'category create')(e);
+    }
+  });
+
+  /** Cambia el nombre y lo propaga a movimientos, presupuestos y reglas. */
+  router.post('/categories/rename', async (req, res) => {
+    const client = await pool.connect();
+    try {
+      const orgId = org(req);
+      const from = catName(req.body && req.body.from);
+      const to = catName(req.body && req.body.to);
+      if (!from || !to) return res.status(400).json({ error: 'Escribe el nombre nuevo' });
+      if (reserved(to)) return res.status(400).json({ error: `«${to}» es una categoría fija del sistema` });
+      const names = await expenseCategories(orgId);
+      if (!names.includes(from)) return res.status(404).json({ error: 'Categoría no encontrada' });
+      if (from === to) return res.json({ ok: true });
+      if (names.some((n) => n !== from && n.toLowerCase() === to.toLowerCase())) return res.status(409).json({ error: 'Ya tienes una categoría con ese nombre' });
+      await client.query('BEGIN');
+      for (const t of ['pf_categories SET name', 'pf_transactions SET category', 'pf_budgets SET category', 'pf_rules SET category']) {
+        const col = t.endsWith('name') ? 'name' : 'category';
+        await client.query(`UPDATE ${t} = $3 WHERE organization_id = $1 AND ${col} = $2`, [orgId, from, to]);
+      }
+      await client.query('COMMIT');
+      res.json({ ok: true });
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      fail(res, 'category rename')(e);
+    } finally {
+      client.release();
+    }
+  });
+
+  /** Quita una categoría; sus movimientos, presupuestos y reglas pasan a `move_to` (los presupuestos del mismo mes se suman). */
+  router.post('/categories/remove', async (req, res) => {
+    const client = await pool.connect();
+    try {
+      const orgId = org(req);
+      const name = catName(req.body && req.body.name);
+      const target = catName(req.body && req.body.move_to);
+      const names = await expenseCategories(orgId);
+      if (!names.includes(name)) return res.status(404).json({ error: 'Categoría no encontrada' });
+      const used = (
+        await pool.query(
+          `SELECT (SELECT COUNT(*) FROM pf_transactions WHERE organization_id = $1 AND category = $2)
+                + (SELECT COUNT(*) FROM pf_budgets WHERE organization_id = $1 AND category = $2)
+                + (SELECT COUNT(*) FROM pf_rules WHERE organization_id = $1 AND category = $2) AS n`,
+          [orgId, name],
+        )
+      ).rows[0].n;
+      if (Number(used) > 0) {
+        if (!target) return res.status(400).json({ error: 'Elige a qué categoría pasar sus datos' });
+        if (target === name || !(names.includes(target) || target === UNCATEGORIZED)) return res.status(400).json({ error: 'Categoría de destino no válida' });
+      }
+      await client.query('BEGIN');
+      if (Number(used) > 0) {
+        await client.query('UPDATE pf_transactions SET category = $3 WHERE organization_id = $1 AND category = $2', [orgId, name, target]);
+        await client.query('UPDATE pf_rules SET category = $3 WHERE organization_id = $1 AND category = $2', [orgId, name, target]);
+        if (target !== UNCATEGORIZED) {
+          await client.query(
+            `INSERT INTO pf_budgets (organization_id, month, category, amount)
+             SELECT organization_id, month, $3::text, amount FROM pf_budgets WHERE organization_id = $1 AND category = $2
+             ON CONFLICT (organization_id, month, category) DO UPDATE SET amount = pf_budgets.amount + EXCLUDED.amount`,
+            [orgId, name, target],
+          );
+        }
+        await client.query('DELETE FROM pf_budgets WHERE organization_id = $1 AND category = $2', [orgId, name]);
+      }
+      await client.query('DELETE FROM pf_categories WHERE organization_id = $1 AND name = $2', [orgId, name]);
+      await client.query('COMMIT');
+      res.json({ ok: true });
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      fail(res, 'category remove')(e);
+    } finally {
+      client.release();
+    }
+  });
+
   /* ---------- Reglas de categoría ---------- */
   router.get('/rules', async (req, res) => {
     try {
-      res.json({ rules: await loadRules(org(req)), categories: DEFAULT_CATEGORIES });
+      res.json({ rules: await loadRules(org(req)), categories: await allCategories(org(req)) });
     } catch (e) {
       fail(res, 'rules')(e);
     }
@@ -449,13 +580,14 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
   router.post('/rules/apply', async (req, res) => {
     try {
       const rules = await loadRules(org(req));
+      const cats = await allCategories(org(req));
       const { rows } = await pool.query(
         'SELECT id, description, amount::float8 AS amount, category FROM pf_transactions WHERE organization_id = $1 AND category_manual = false',
         [org(req)],
       );
       let changed = 0;
       for (const t of rows) {
-        const next = categorize(t.description, t.amount, rules);
+        const next = validCategory(categorize(t.description, t.amount, rules), cats);
         if (next !== t.category) {
           await pool.query('UPDATE pf_transactions SET category = $2 WHERE id = $1', [t.id, next]);
           changed += 1;
@@ -481,7 +613,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         month,
         budget: rows.filter((r) => r.month === month).map(({ category, amount }) => ({ category, amount })),
         previous: rows.filter((r) => r.month !== month).map(({ category, amount }) => ({ category, amount })),
-        categories: DEFAULT_CATEGORIES.filter((c) => c !== INCOME),
+        categories: await expenseCategories(org(req)),
       });
     } catch (e) {
       fail(res, 'budget')(e);
@@ -549,7 +681,7 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
           [org(req), `${year}-01-01`, `${Number(year) + 1}-01-01`],
         )
       ).rows;
-      const cats = new Set(DEFAULT_CATEGORIES.filter((c) => c !== INCOME));
+      const cats = new Set(await expenseCategories(org(req)));
       for (const r of [...budgets, ...spent]) cats.add(r.category);
       res.json({
         year: Number(year),
