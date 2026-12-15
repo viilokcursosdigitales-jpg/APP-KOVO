@@ -5,7 +5,7 @@ import { sendJson } from '../fisico/data';
 
 export type MkType = 'organico' | 'pago' | 'hibrido' | 'referido';
 export type Stage = 'idea' | 'guion' | 'edicion' | 'revision' | 'publicada';
-export type Funnel = 'atraer' | 'nutrir' | 'cerrar';
+export type Funnel = 'atraer' | 'nutrir' | 'cerrar' | 'conectar';
 export type Slide = { title: string; body: string };
 
 export type Piece = {
@@ -17,6 +17,8 @@ export type Piece = {
   angle: string;
   mk_type: MkType;
   funnel_stage: Funnel;
+  network: string;
+  owner_user_id: number | null;
   script: string;
   slides: Slide[];
   due_on: string | null;
@@ -141,4 +143,21 @@ export function useRows<T extends { id: number }>(name: string) {
   );
   const reload = useCallback(() => loadList<T>(name).then(setRows), [name]);
   return { rows, error, add, change, patch, remove, reload };
+}
+
+export type TeamMember = { id: number; name: string; job_title: string; photo: string | null };
+
+/** Personas del equipo (foto, nombre y cargo) para elegir responsable en las tarjetas. */
+export function useTeam() {
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  useEffect(() => {
+    let live = true;
+    getJson<{ team: TeamMember[] }>('/api/marketing/team')
+      .then((r) => live && setTeam(r.team || []))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  return team;
 }

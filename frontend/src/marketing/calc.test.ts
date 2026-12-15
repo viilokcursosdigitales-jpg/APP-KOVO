@@ -3,7 +3,7 @@ import type { Lead, Piece, StrategyStep } from './api';
 import { countdown, todos } from './calc';
 
 const piece = (o: Partial<Piece>): Piece => ({
-  id: 1, title: 'Reel', kind: 'reel', stage: 'publicada', segment: '', angle: 'Dolor', mk_type: 'organico', funnel_stage: 'atraer', script: '', slides: [], due_on: null, published_on: null, link: '', notes: '', ...o,
+  id: 1, title: 'Reel', kind: 'reel', stage: 'publicada', segment: '', angle: 'Dolor', mk_type: 'organico', funnel_stage: 'atraer', network: '', owner_user_id: null, script: '', slides: [], due_on: null, published_on: null, link: '', notes: '', ...o,
 });
 const lead = (o: Partial<Lead>): Lead => ({
   id: 1, name: 'Ana', contact: '', mk_type: 'organico', piece_id: null, campaign: '', service: '', status: 'nuevo', created_on: '2026-12-01', responded_min: null, notes: '', ...o,

@@ -5716,7 +5716,7 @@ app.get(
     try {
       const members = (
         await pool.query(
-          `SELECT u.id, u.name, u.email, m.role, (m.is_active AND u.is_active) AS is_active, u.created_at
+          `SELECT u.id, u.name, u.email, m.role, (m.is_active AND u.is_active) AS is_active, u.created_at, m.job_title
            FROM organization_members m JOIN users u ON u.id = m.user_id
            WHERE m.organization_id = $1 ORDER BY u.id`,
           [req.organizationId],

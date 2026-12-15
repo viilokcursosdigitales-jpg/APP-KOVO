@@ -21,7 +21,8 @@ const STEP_STATUS = ['pendiente', 'en_curso', 'listo'];
 const TYPES = ['organico', 'pago', 'hibrido', 'referido'];
 const KINDS = ['reel', 'carrusel', 'historia', 'anuncio', 'pagina', 'video', 'otro'];
 const STAGES = ['idea', 'guion', 'edicion', 'revision', 'publicada'];
-const FUNNEL = ['atraer', 'nutrir', 'cerrar'];
+const FUNNEL = ['atraer', 'nutrir', 'cerrar', 'conectar'];
+const NETWORKS = ['instagram', 'facebook', 'tiktok', 'youtube'];
 const LEAD_STATUS = ['nuevo', 'calificado', 'no_encaja'];
 const DECISIONS = ['seguir', 'adoptar', 'descartar'];
 const INTEL_KINDS = ['anuncio', 'embudo'];
@@ -70,7 +71,7 @@ const SPECS = {
   pieces: {
     table: 'mk_pieces',
     order: 'created_at DESC',
-    cols: ['title', 'kind', 'stage', 'segment', 'angle', 'mk_type', 'funnel_stage', 'script', 'slides', 'due_on', 'published_on', 'link', 'notes'],
+    cols: ['title', 'kind', 'stage', 'segment', 'angle', 'mk_type', 'funnel_stage', 'network', 'owner_user_id', 'script', 'slides', 'due_on', 'published_on', 'link', 'notes'],
     json: ['slides'],
     clean(b, current) {
       const c = current || {};
@@ -87,6 +88,8 @@ const SPECS = {
           angle: str(b.angle !== undefined ? b.angle : c.angle, 80),
           mk_type: oneOf(b.mk_type !== undefined ? b.mk_type : c.mk_type, TYPES, 'organico'),
           funnel_stage: oneOf(b.funnel_stage !== undefined ? b.funnel_stage : c.funnel_stage, FUNNEL, 'atraer'),
+          network: oneOf(b.network !== undefined ? b.network : c.network, NETWORKS, ''),
+          owner_user_id: intIn(b.owner_user_id !== undefined ? b.owner_user_id : c.owner_user_id, 1, 2147483647),
           script: str(b.script !== undefined ? b.script : c.script, 20000),
           slides: JSON.stringify(b.slides !== undefined ? cleanSlides(b.slides) : cleanSlides(c.slides)),
           due_on: b.due_on !== undefined ? dateOrNull(b.due_on) : c.due_on || null,
@@ -248,6 +251,39 @@ module.exports = function createMarketingRouter({ pool, verifyToken, scopeToOrga
     }
   });
 
+  /* ------------------------------ equipo (responsables) ------------------------------ */
+  const isMember = async (orgId, userId) =>
+    (await pool.query('SELECT 1 FROM organization_members WHERE organization_id=$1 AND user_id=$2 AND is_active', [orgId, userId])).rowCount > 0;
+
+  /** Personas del equipo con su foto y cargo, para elegir responsable en las tarjetas. */
+  router.get('/team', async (req, res) => {
+    try {
+      const q = await pool.query(
+        `SELECT u.id, u.name, m.job_title, u.photo_data_url
+           FROM organization_members m JOIN users u ON u.id = m.user_id
+          WHERE m.organization_id=$1 AND m.is_active ORDER BY u.name`,
+        [req.organizationId],
+      );
+      res.json({ team: q.rows.map((r) => ({ id: r.id, name: r.name, job_title: r.job_title || '', photo: r.photo_data_url || null })) });
+    } catch (e) {
+      fail(res, 'team GET', e, 'No se pudo leer el equipo');
+    }
+  });
+
+  /** Cargo de una persona del equipo (por ejemplo «Gerente de Redes Sociales»). */
+  router.put('/team/:id/title', admin, async (req, res) => {
+    try {
+      const id = intIn(req.params.id, 1, 2147483647);
+      if (!id) return res.status(400).json({ error: 'Persona no válida' });
+      const title = str(req.body && req.body.job_title, 80);
+      const q = await pool.query('UPDATE organization_members SET job_title=$3 WHERE organization_id=$1 AND user_id=$2', [req.organizationId, id, title]);
+      if (!q.rowCount) return res.status(404).json({ error: 'Esa persona no es del equipo' });
+      res.json({ id, job_title: title });
+    } catch (e) {
+      fail(res, 'team PUT', e, 'No se pudo guardar el cargo');
+    }
+  });
+
   /* ------------------------- altas, cambios y bajas ------------------------ */
   for (const [name, spec] of Object.entries(SPECS)) {
     router.get(`/${name}`, async (req, res) => {
@@ -263,6 +299,9 @@ module.exports = function createMarketingRouter({ pool, verifyToken, scopeToOrga
       try {
         const { value, error } = spec.clean(req.body || {}, null);
         if (error) return res.status(400).json({ error });
+        if (name === 'pieces' && value.owner_user_id && !(await isMember(req.organizationId, value.owner_user_id))) {
+          return res.status(400).json({ error: 'Ese responsable no es del equipo' });
+        }
         const cols = spec.cols;
         const marks = cols.map((c, i) => (spec.json.includes(c) ? `$${i + 2}::jsonb` : `$${i + 2}`));
         const q = await pool.query(
@@ -283,6 +322,9 @@ module.exports = function createMarketingRouter({ pool, verifyToken, scopeToOrga
         if (!cur.rows[0]) return res.status(404).json({ error: 'No existe' });
         const { value, error } = spec.clean(req.body || {}, out(cur.rows[0]));
         if (error) return res.status(400).json({ error });
+        if (name === 'pieces' && value.owner_user_id && !(await isMember(req.organizationId, value.owner_user_id))) {
+          return res.status(400).json({ error: 'Ese responsable no es del equipo' });
+        }
         const sets = spec.cols.map((c, i) => `${c}=${spec.json.includes(c) ? `$${i + 3}::jsonb` : `$${i + 3}`}`);
         const q = await pool.query(
           `UPDATE ${spec.table} SET ${sets.join(', ')} WHERE id=$1 AND organization_id=$2 RETURNING *`,

@@ -26,7 +26,7 @@ import { PageHeader } from '../design-system/PageHeader';
 
 type CatalogEntry = { id: string; label: string; group: string };
 type RoleRow = { slug: string; label: string; full_access: boolean; modules: string[]; locked?: boolean };
-type Member = { id: number; name: string; email: string; role: string; is_active: boolean | number };
+type Member = { id: number; name: string; email: string; role: string; is_active: boolean | number; job_title?: string };
 type Invite = { id: number; email: string; role: string; expires_at: string };
 type Personal = { user_id: number; full_access: boolean; modules: string[] };
 type CustomRole = { id: number; slug: string; label: string; base_role: 'admin' | 'member' };
@@ -543,6 +543,7 @@ export default function PermisosPage() {
                                       >
                                         {m.email}
                                       </span>
+                                      <JobTitleInput member={m} />
                                     </span>
                                   </div>
                                 </td>
@@ -1064,3 +1065,43 @@ function AgregarNuevoModal({
   );
 }
 
+
+/** Cargo de la persona (se ve en las tarjetas de Producción creativa). Se guarda al salir del campo. */
+function JobTitleInput({ member }: { member: Member }) {
+  const [value, setValue] = useState(member.job_title || '');
+  const [saved, setSaved] = useState(member.job_title || '');
+  const [msg, setMsg] = useState('');
+  const save = async () => {
+    const next = value.trim();
+    if (next === saved) return;
+    setMsg('');
+    try {
+      const res = await apiFetch(`/api/marketing/team/${member.id}/title`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_title: next }),
+      });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || 'No se pudo guardar');
+      setSaved(next);
+      setValue(next);
+      setMsg('✓ Guardado');
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3 }}>
+      <input
+        value={value}
+        maxLength={80}
+        placeholder="Cargo (opcional)"
+        aria-label={`Cargo de ${member.name}`}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => void save()}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        style={{ width: 170, fontSize: 12, padding: '2px 6px', border: `1px solid ${ds.borderCard}`, borderRadius: 6, background: ds.bgCard, color: ds.textPrimary }}
+      />
+      {msg ? <span role="status" style={{ fontSize: 11, color: msg.startsWith('✓') ? ds.successText : ds.dangerText }}>{msg}</span> : null}
+    </span>
+  );
+}

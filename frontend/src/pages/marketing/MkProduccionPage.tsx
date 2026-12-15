@@ -3,7 +3,9 @@ import { Card, Page } from '../../control/ui';
 import { ds } from '../../design-system/ds';
 import { buttonSt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
-import { ANGLES, STAGE_LABEL, STAGES, TYPE_LABEL, useRows, type Funnel, type Lead, type MkType, type Piece, type Slide, type Stage } from '../../marketing/api';
+import { ANGLES, STAGE_LABEL, STAGES, TYPE_LABEL, useRows, useTeam, type Funnel, type Lead, type MkType, type Piece, type Slide, type Stage } from '../../marketing/api';
+import { Avatar, FunnelTag, NetworkLogo } from '../../marketing/CardBits';
+import { FUNNEL_INFO, NETWORKS } from '../../marketing/cards';
 import { useBoardDrag } from '../../marketing/useBoardDrag';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { DateInput, DropSlot, Field, Header, Loading } from '../../marketing/ui';
@@ -18,11 +20,7 @@ const KINDS: [string, string][] = [
   ['video', 'Vídeo largo'],
   ['otro', 'Otro'],
 ];
-const FUNNELS: [Funnel, string][] = [
-  ['atraer', 'Atraer'],
-  ['nutrir', 'Nutrir'],
-  ['cerrar', 'Cerrar'],
-];
+const FUNNELS: [Funnel, string][] = (Object.keys(FUNNEL_INFO) as Funnel[]).map((k) => [k, FUNNEL_INFO[k].label]);
 
 /** Vista previa de las láminas con la marca de Raizko: fondo azul noche, acento cian en la última. */
 function SlidePreview({ slides }: { slides: Slide[] }) {
@@ -58,6 +56,7 @@ function SlidePreview({ slides }: { slides: Slide[] }) {
 
 function PieceEditor({ piece, onSave, onDelete, onClose }: { piece: Piece; onSave: (p: Partial<Piece>) => Promise<void>; onDelete: () => Promise<void>; onClose: () => void }) {
   const canEdit = useCanEdit();
+  const team = useTeam();
   const [f, setF] = useState<Piece>(piece);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,11 +109,40 @@ function PieceEditor({ piece, onSave, onDelete, onClose }: { piece: Piece; onSav
             ))}
           </select>
         </Field>
-        <Field label="Etapa del embudo">
+        <Field label="Tipo de contenido">
           <select style={input} value={f.funnel_stage} disabled={!canEdit} onChange={(e) => set('funnel_stage', e.target.value as Funnel)}>
             {FUNNELS.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Red social">
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {NETWORKS.map(([v, l]) => (
+              <button
+                key={v}
+                type="button"
+                title={l}
+                aria-label={l}
+                aria-pressed={f.network === v}
+                disabled={!canEdit}
+                onClick={() => set('network', f.network === v ? '' : v)}
+                style={{ width: 36, height: 36, borderRadius: 9, display: 'grid', placeItems: 'center', background: ds.bgCard, cursor: canEdit ? 'pointer' : 'default', border: `1.5px solid ${f.network === v ? ds.brand : ds.borderCard}`, boxShadow: f.network === v ? `0 0 0 2px ${ds.brandBg}` : 'none' }}
+              >
+                <NetworkLogo network={v} size={24} />
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Responsable">
+          <select style={input} value={f.owner_user_id ?? ''} disabled={!canEdit} onChange={(e) => set('owner_user_id', e.target.value ? Number(e.target.value) : null)}>
+            <option value="">Sin responsable</option>
+            {team.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+                {m.job_title ? ` · ${m.job_title}` : ''}
               </option>
             ))}
           </select>
@@ -190,6 +218,8 @@ function PieceEditor({ piece, onSave, onDelete, onClose }: { piece: Piece; onSav
 export default function MkProduccionPage() {
   const pieces = useRows<Piece>('pieces');
   const leads = useRows<Lead>('leads');
+  const team = useTeam();
+  const people = useMemo(() => new Map(team.map((m) => [m.id, m])), [team]);
   const canEdit = useCanEdit();
   const [openId, setOpenId] = useState<number | null>(null);
   const [adding, setAdding] = useState<Stage | null>(null);
@@ -244,23 +274,40 @@ export default function MkProduccionPage() {
                   {STAGE_LABEL[st].toUpperCase()} · {col.length}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {col.map((p) => (
-                    <div
-                      key={p.id}
-                      className="kv-drag-card"
-                      data-card={p.id}
-                      style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 }}
-                    >
-                      <button type="button" onClick={() => setOpenId(p.id)} style={{ all: 'unset', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: ds.textPrimary }}>
-                        {p.title}
-                      </button>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        <Pill tone="info">{KINDS.find(([v]) => v === p.kind)?.[1] || p.kind}</Pill>
-                        {p.angle ? <Pill>{p.angle}</Pill> : null}
-                        {leadsBy.get(p.id) ? <Pill tone="good">{leadsBy.get(p.id)} leads</Pill> : null}
+                  {col.map((p) => {
+                    const fi = FUNNEL_INFO[p.funnel_stage] || FUNNEL_INFO.atraer;
+                    const who = p.owner_user_id ? people.get(p.owner_user_id) : undefined;
+                    return (
+                      <div
+                        key={p.id}
+                        className="kv-drag-card"
+                        data-card={p.id}
+                        style={{ background: fi.bg, border: `1.5px solid ${fi.border}`, borderLeft: `5px solid ${fi.bar}`, borderRadius: 12, padding: '10px 11px', display: 'flex', flexDirection: 'column', gap: 7, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 }}
+                      >
+                        <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
+                          {p.network ? <NetworkLogo network={p.network} size={28} /> : null}
+                          <button type="button" onClick={() => setOpenId(p.id)} style={{ all: 'unset', cursor: 'pointer', fontSize: 13, fontWeight: 700, lineHeight: 1.25, color: ds.textPrimary, flex: 1, minWidth: 0 }}>
+                            {p.title}
+                          </button>
+                        </div>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                          <FunnelTag funnel={p.funnel_stage} />
+                          <Pill tone="info">{KINDS.find(([v]) => v === p.kind)?.[1] || p.kind}</Pill>
+                          {p.angle ? <Pill>{p.angle}</Pill> : null}
+                          {leadsBy.get(p.id) ? <Pill tone="good">{leadsBy.get(p.id)} leads</Pill> : null}
+                        </div>
+                        {who ? (
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <Avatar id={who.id} name={who.name} photo={who.photo} size={30} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: ds.textPrimary, lineHeight: 1.15 }}>{who.name}</div>
+                              {who.job_title ? <div style={{ fontSize: 10.5, color: ds.textMuted, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{who.job_title}</div> : null}
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {dragId != null ? <DropSlot active={overStage === st} /> : null}
                   {canEdit && dragId == null ? (
                     adding === st ? (
