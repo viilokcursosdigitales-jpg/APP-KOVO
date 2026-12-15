@@ -118,16 +118,27 @@ function Detail({ p, cobro, onSave, onDelete, onClose, fmtMoney }: { p: PjProjec
   const canEdit = useCanEdit();
   const [f, setF] = useState({ name: p.name, service: p.service, contact: p.contact, owner: p.owner, amount: String(p.amount), due_on: p.due_on || '', hours_est: String(p.hours_est), notes: p.notes });
   const [err, setErr] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [newTask, setNewTask] = useState('');
   const [hrs, setHrs] = useState({ on: today(), h: '', note: '' });
   const set = (k: keyof typeof f, v: string) => setF((c) => ({ ...c, [k]: v }));
   const run = async (fn: () => Promise<void>) => {
     setErr('');
+    setSaved(false);
     try {
       await fn();
+      return true;
     } catch (e) {
-      setErr((e as Error).message);
+      setErr((e as Error).message || 'No se pudo guardar');
+      return false;
     }
+  };
+  const saveFields = async () => {
+    setBusy(true);
+    const ok = await run(() => onSave({ name: f.name, service: f.service, contact: f.contact, owner: f.owner, amount: num(f.amount), due_on: f.due_on || null, hours_est: num(f.hours_est), notes: f.notes }));
+    setBusy(false);
+    setSaved(ok);
   };
   const [cl, tone] = COBRO[cobro.state];
   const used = hoursUsed(p);
@@ -136,7 +147,6 @@ function Detail({ p, cobro, onSave, onDelete, onClose, fmtMoney }: { p: PjProjec
       <p style={{ ...small, margin: '0 0 10px' }}>
         {p.service || 'Sin servicio'} · {stageLabel(p.stage)}
       </p>
-      {err ? <p style={{ color: ds.dangerText, fontSize: 13, margin: '0 0 8px' }}>{err}</p> : null}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
         <Field label="Etapa">
           <select style={input} value={p.stage} disabled={!canEdit} onChange={(e) => void run(() => onSave({ stage: Number(e.target.value) }))}>
@@ -176,16 +186,14 @@ function Detail({ p, cobro, onSave, onDelete, onClose, fmtMoney }: { p: PjProjec
       </div>
       {canEdit ? (
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            style={buttonSt(true)}
-            onClick={() => void run(() => onSave({ name: f.name, service: f.service, contact: f.contact, owner: f.owner, amount: num(f.amount), due_on: f.due_on || null, hours_est: num(f.hours_est), notes: f.notes }))}
-          >
+          <button type="button" style={buttonSt(true)} disabled={busy} onClick={() => void saveFields()}>
             Guardar
           </button>
           <button type="button" style={buttonSt(false)} onClick={onClose}>
             Cerrar
           </button>
+          {err ? <span role="alert" style={{ alignSelf: 'center', color: ds.dangerText, fontSize: 13 }}>{err}</span> : null}
+          {saved && !err ? <span role="status" style={{ alignSelf: 'center', color: ds.successText, fontSize: 13, fontWeight: 600 }}>✓ Guardado</span> : null}
         </div>
       ) : (
         <div style={{ marginTop: 10 }}>
