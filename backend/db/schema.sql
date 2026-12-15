@@ -563,6 +563,17 @@ CREATE TABLE IF NOT EXISTS whop_data_connections (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Whop (servicios): tipo de pago que el usuario fija para cada producto y plan
+CREATE TABLE IF NOT EXISTS whop_pay_rules (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  product TEXT NOT NULL,
+  plan TEXT NOT NULL DEFAULT '',
+  kind VARCHAR(12) NOT NULL CHECK (kind IN ('anticipo','final','completo')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, product, plan)
+);
+ALTER TABLE whop_pay_rules ENABLE ROW LEVEL SECURITY;
+
 CREATE TABLE IF NOT EXISTS dropi_connections (
   organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
   client_id TEXT NOT NULL,

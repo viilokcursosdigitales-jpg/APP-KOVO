@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Doughnut } from 'react-chartjs-2';
 import type { FilterDef } from '../../components/FilterMenu';
 import { ds } from '../../design-system/ds';
@@ -12,10 +12,14 @@ import {
   buildProjects,
   enrichPayments,
   serviceTotals,
+  type PayRules,
   type Project,
   type ServiceMetric,
 } from '../../whop/whopModels';
 import { dayOf, daysSince, fmtDate, money, panel, small, useDisplayCurrency, useWhopData } from '../../whop/whopShared';
+
+import { loadPayRules } from './payRules';
+import TipoPagoCard from './TipoPagoCard';
 
 const METRICS: MetricDef<ServiceMetric>[] = [
   { id: 'cobrado', label: 'Cobrado', money: true },
@@ -53,7 +57,11 @@ export default function CobrosProyectosPage() {
   const cmp = useMemo(() => compareRange(range, compareMode), [range, compareMode]);
 
   const sales = useMemo(() => enrichPayments(data?.payments ?? [], data?.memberships ?? []), [data]);
-  const allProjects = useMemo(() => buildProjects(sales), [sales]);
+  const [rules, setRules] = useState<PayRules>({});
+  useEffect(() => {
+    loadPayRules().then(setRules).catch(() => undefined);
+  }, []);
+  const allProjects = useMemo(() => buildProjects(sales, rules), [sales, rules]);
   const services = useMemo(() => [...new Set(allProjects.map((p) => p.name))].sort(), [allProjects]);
   const filterDefs: FilterDef[] = useMemo(
     () => [{ id: 'servicio', label: 'Servicio', options: services.map((s) => ({ value: s, label: s })) }, STATUS_FILTER],
@@ -319,6 +327,7 @@ export default function CobrosProyectosPage() {
           </table>
         </div>
       </div>
+      <TipoPagoCard sales={sales} rules={rules} onChange={setRules} />
     </div>
   );
 }

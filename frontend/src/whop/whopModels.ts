@@ -49,8 +49,14 @@ const RX_FINAL = /pago final|\bfinal\b|saldo|liquidaci[oó]n|restante|balance/i;
 const RX_COMPLETO = /completo|pago total|\btotal\b|pago [uú]nico|contado/i;
 const RX_STRIP = new RegExp(`${RX_ANTICIPO.source}|${RX_FINAL.source}|${RX_COMPLETO.source}`, 'gi');
 
-/** Tipo de pago por el nombre del producto o del plan en Whop (null si el nombre no lo dice). */
-function kindByName(s: Sale): PayKind | null {
+/** Tipo de pago fijado por el usuario para un producto y plan: clave «producto|plan» → tipo. */
+export type PayRules = Record<string, 'anticipo' | 'final' | 'completo'>;
+export const ruleKey = (product: string, plan: string | null | undefined) => `${product.trim()}|${(plan || '').trim()}`;
+
+/** Tipo de pago: primero lo que fijó el usuario; si no, el nombre del producto o del plan en Whop (null si no lo dice). */
+function kindByName(s: Sale, rules?: PayRules): PayKind | null {
+  const fixed = rules?.[ruleKey(s.productName, s.plan_title)];
+  if (fixed) return fixed;
   const text = `${s.productName} ${s.plan_title || ''}`;
   if (RX_ANTICIPO.test(text)) return 'anticipo';
   if (RX_FINAL.test(text)) return 'final';
@@ -83,9 +89,9 @@ export type Project = {
 /**
  * Agrupa los pagos en proyectos (mismo cliente + mismo servicio). El primer pago es el anticipo y el
  * último el pago final; si el producto o el plan de Whop se llaman "Anticipo" / "Pago final" / "Pago
- * completo", manda el nombre.
+ * completo", manda el nombre; lo que el usuario fije por producto y plan manda sobre todo.
  */
-export function buildProjects(sales: Sale[]): Project[] {
+export function buildProjects(sales: Sale[], rules?: PayRules): Project[] {
   const groups = new Map<string, Sale[]>();
   for (const s of sales) {
     // Las mensualidades (pagos recurrentes de una membresía) no son proyectos.
@@ -126,7 +132,7 @@ export function buildProjects(sales: Sale[]): Project[] {
         cur.failed.push(s);
         continue;
       }
-      const named = kindByName(s);
+      const named = kindByName(s, rules);
       let p: Project = cur ?? open(s);
       // Proyecto ya cerrado, o un anticipo / pago completo nuevo: abre otro proyecto (cliente que repite).
       if (p.payments.length && (p.final || named === 'anticipo' || named === 'completo')) p = open(s);
@@ -210,3 +216,12 @@ export function courseTotals(sales: Sale[], first: Map<string, string>, r: Range
 }
 
 export { isPaid };
+
+/** Qué deduce KOVO solo de un producto y plan sin regla: por el nombre, o null si hay que mirar el orden. */
+export function autoKind(product: string, plan: string | null | undefined): PayKind | null {
+  const text = `${product} ${plan || ''}`;
+  if (RX_ANTICIPO.test(text)) return 'anticipo';
+  if (RX_FINAL.test(text)) return 'final';
+  if (RX_COMPLETO.test(text)) return 'completo';
+  return null;
+}

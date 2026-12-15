@@ -9,6 +9,8 @@
  *   POST   /api/whop-data/connection     → { api_key } guarda la clave (owner/admin) tras comprobarla
  *   DELETE /api/whop-data/connection     → desconecta (owner/admin)
  *   GET    /api/whop-data/subscriptions  → suscripciones, estado y resumen (?refresh=1 sin caché)
+ *   GET    /api/whop-data/pay-rules      → tipo de pago fijado por producto y plan (servicios)
+ *   PUT    /api/whop-data/pay-rules      → { product, plan, kind } fija o quita (kind vacío) la regla (owner/admin)
  *   GET    /api/whop-data/fx?from=USD&to=COP → tasa de cambio del día (para ver el tablero en tu moneda)
  */
 
@@ -292,6 +294,42 @@ module.exports = function createWhopDataRouter({ pool, verifyToken, scopeToOrgan
     } catch (e) {
       console.error('[whop-data] disconnect', e.message);
       res.status(500).json({ error: 'No se pudo desconectar Whop' });
+    }
+  });
+
+  router.get('/pay-rules', async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT product, plan, kind FROM whop_pay_rules WHERE organization_id = $1 ORDER BY product, plan',
+        [req.organizationId],
+      );
+      res.json({ rules: rows });
+    } catch (e) {
+      console.error('[whop-data] pay-rules', e.message);
+      res.status(500).json({ error: 'No se pudieron leer los tipos de pago' });
+    }
+  });
+
+  router.put('/pay-rules', requireRole('owner', 'admin'), async (req, res) => {
+    try {
+      const product = String(req.body?.product || '').trim().slice(0, 300);
+      const plan = String(req.body?.plan || '').trim().slice(0, 300);
+      const kind = String(req.body?.kind || '');
+      if (!product) return res.status(400).json({ error: 'Falta el producto.' });
+      if (kind === '') {
+        await pool.query('DELETE FROM whop_pay_rules WHERE organization_id = $1 AND product = $2 AND plan = $3', [req.organizationId, product, plan]);
+        return res.json({ ok: true });
+      }
+      if (!['anticipo', 'final', 'completo'].includes(kind)) return res.status(400).json({ error: 'Tipo de pago no válido.' });
+      await pool.query(
+        `INSERT INTO whop_pay_rules (organization_id, product, plan, kind, updated_at) VALUES ($1,$2,$3,$4,now())
+         ON CONFLICT (organization_id, product, plan) DO UPDATE SET kind = EXCLUDED.kind, updated_at = now()`,
+        [req.organizationId, product, plan, kind],
+      );
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[whop-data] pay-rules put', e.message);
+      res.status(500).json({ error: 'No se pudo guardar el tipo de pago' });
     }
   });
 
