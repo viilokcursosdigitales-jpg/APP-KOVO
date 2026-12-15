@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Card, Page } from '../../control/ui';
-import { CreativeHeader } from '../../design-system/CreativeHeader';
+import { ProdFilters, ProdHero } from '../../marketing/ProdHeader';
+import { filterPieces, NO_FILTER, STAGE_INFO } from '../../marketing/stages';
 import { ds } from '../../design-system/ds';
 import { buttonSt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
@@ -225,6 +226,8 @@ export default function MkProduccionPage() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [adding, setAdding] = useState<Stage | null>(null);
   const [draft, setDraft] = useState('');
+  const [filter, setFilter] = useState(NO_FILTER);
+  const shown = useMemo(() => filterPieces(pieces.rows || [], filter), [pieces.rows, filter]);
   const [err, setErr] = useState('');
   const leadsBy = useMemo(() => {
     const m = new Map<number, number>();
@@ -240,6 +243,7 @@ export default function MkProduccionPage() {
     setDraft('');
     try {
       await pieces.add({ title, stage: st });
+      setFilter(NO_FILTER);
     } catch (e) {
       setDraft(title);
       setErr((e as Error).message);
@@ -259,47 +263,45 @@ export default function MkProduccionPage() {
 
   return (
     <Page>
-      <CreativeHeader
-        kicker="Marketing · Producción creativa"
-        line1="De la idea,"
-        line2="a la publicación"
-        sub="Cada pieza pasa de idea a publicada. Aquí también se escribe y se edita."
-        chips={
-          pieces.rows
-            ? [
-                { n: pieces.rows.length, label: pieces.rows.length === 1 ? 'pieza' : 'piezas' },
-                { n: pieces.rows.filter((p) => p.stage === 'idea').length, label: 'en idea' },
-                { n: pieces.rows.filter((p) => p.stage === 'guion' || p.stage === 'edicion' || p.stage === 'revision').length, label: 'en producción' },
-                { n: pieces.rows.filter((p) => p.stage === 'publicada').length, label: 'publicadas' },
-                { n: pieces.rows.filter((p) => !p.owner_user_id && p.stage !== 'publicada').length, label: 'sin responsable', warn: true },
-              ]
-            : []
-        }
+      <ProdHero
+        pieces={pieces.rows}
+        canAdd={canEdit}
+        onNew={() => {
+          setAdding('idea');
+          setDraft('');
+        }}
       />
       <Loading error={pieces.error} ready={pieces.rows !== null}>
         {err ? <Notice tone="bad">{err}</Notice> : null}
-        <div ref={board} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+        <ProdFilters pieces={pieces.rows || []} team={team} value={filter} onChange={setFilter} />
+        <div ref={board} className="kvp-board">
           {STAGES.map((st) => {
-            const col = (pieces.rows || []).filter((p) => p.stage === st);
+            const col = shown.filter((p) => p.stage === st);
             return (
               <div
                 key={st}
                 data-col={st}
-                style={{ background: overStage === st ? '#e3ecfd' : ds.bgSubtle, outline: overStage === st ? `2px dashed ${ds.brand}` : 'none', borderRadius: 12, padding: 10, minHeight: 120 }}
+                className={`kvp-col${overStage === st ? ' over' : ''}`}
+                style={STAGE_INFO[st].vars as CSSProperties}
               >
-                <div style={{ fontSize: 12, fontWeight: 700, color: ds.textSecondary, marginBottom: 8 }}>
-                  {STAGE_LABEL[st].toUpperCase()} · {col.length}
+                <div className="kvp-col-hd">
+                  <span className="kvp-col-ic">{STAGE_INFO[st].icon}</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="kvp-col-name">{STAGE_LABEL[st]}</div>
+                    <div className="kvp-col-hint">{STAGE_INFO[st].hint}</div>
+                  </div>
+                  <span className="kvp-col-n">{col.length}</span>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="kvp-cards">
                   {col.map((p) => {
                     const fi = FUNNEL_INFO[p.funnel_stage] || FUNNEL_INFO.atraer;
                     const who = p.owner_user_id ? people.get(p.owner_user_id) : undefined;
                     return (
                       <div
                         key={p.id}
-                        className="kv-drag-card"
+                        className="kv-drag-card kvp-card"
                         data-card={p.id}
-                        style={{ background: fi.bg, border: `1.5px solid ${fi.border}`, borderLeft: `5px solid ${fi.bar}`, borderRadius: 12, padding: '10px 11px', display: 'flex', flexDirection: 'column', gap: 7, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 }}
+                        style={{ '--k': fi.bar, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 } as CSSProperties}
                       >
                         <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
                           {p.network ? <NetworkLogo network={p.network} size={28} /> : null}
@@ -314,7 +316,7 @@ export default function MkProduccionPage() {
                           {leadsBy.get(p.id) ? <Pill tone="good">{leadsBy.get(p.id)} leads</Pill> : null}
                         </div>
                         {who ? (
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <div className="kvp-who">
                             <Avatar id={who.id} name={who.name} photo={who.photo} size={30} />
                             <div style={{ minWidth: 0 }}>
                               <div style={{ fontSize: 12, fontWeight: 700, color: ds.textPrimary, lineHeight: 1.15 }}>{who.name}</div>
@@ -362,7 +364,7 @@ export default function MkProduccionPage() {
                     ) : (
                       <button
                         type="button"
-                        className="kv-add-btn"
+                        className="kvp-add"
                         onClick={() => {
                           setAdding(st);
                           setDraft('');
