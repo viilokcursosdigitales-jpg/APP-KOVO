@@ -119,3 +119,6 @@ export type Analytics = {
   budget_vs_real: { category: string; budget: number; spent: number }[];
   recurring: { name: string; category: string; monthly: number; months_seen: number; last_month: string }[];
 };
+
+/** Millones con coma: 1.100.000 → «1,10 M». Para tablas anchas donde no caben todas las cifras. */
+export const mill = (n: number) => `${(n / 1_000_000).toFixed(2).replace('.', ',')} M`;

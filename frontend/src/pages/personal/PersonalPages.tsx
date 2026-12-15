@@ -4,7 +4,7 @@ import { ds } from '../../design-system/ds';
 import { PageHeader } from '../../design-system/PageHeader';
 import { ImportDialog } from './ImportDialog';
 import {
-  BANK_LABEL, btn, btnPrimary, cop, copSigned, currentMonth, input, monthLabel, pf, td, th,
+  BANK_LABEL, btn, btnPrimary, cop, copSigned, currentMonth, input, mill, monthLabel, pf, td, th,
   todayYmd, useLoad, type Account, type Analytics, type Tx,
 } from './personalApi';
 import { BarRow, Card, ErrorNote, Kpi, MonthPicker } from './personalShared';
@@ -196,34 +196,122 @@ function AddForm({ accounts, categories, onSaved }: { accounts: Account[]; categ
 }
 
 /* -------------------------------------------------------------- Presupuesto */
+type BudgetMonth = { month: string; budget: { category: string; amount: number }[]; previous: { category: string; amount: number }[]; categories: string[] };
+type BudgetYear = {
+  year: number;
+  current_month: string;
+  categories: string[];
+  budget: { month: string; category: string; amount: number }[];
+  spent: { month: string; category: string; amount: number }[];
+};
+type YearView = 'ambos' | 'real' | 'presupuesto' | 'diferencia';
+const YEAR_VIEWS: [YearView, string][] = [
+  ['ambos', 'Real y presupuesto'],
+  ['real', 'Solo real'],
+  ['presupuesto', 'Solo presupuesto'],
+  ['diferencia', 'Diferencia'],
+];
+
 export function PresupuestoPage() {
+  const [tab, setTab] = useState<'mes' | 'anio'>('mes');
   const [month, setMonth] = useState(currentMonth());
+  const [year, setYear] = useState(Number(currentMonth().slice(0, 4)));
+  const openMonth = (m: string) => {
+    setMonth(m);
+    setTab('mes');
+  };
+  return (
+    <div>
+      <PageHeader
+        title="Presupuesto"
+        subtitle={tab === 'mes' ? 'Cuánto quieres gastar en cada categoría este mes, frente a lo que llevas.' : 'Todo el año en una sola vista: lo real y lo presupuestado.'}
+        right={
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div role="tablist" style={{ display: 'inline-flex', gap: 3, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 3 }}>
+              {([['mes', 'Mes'], ['anio', `Año ${year}`]] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{ padding: '6px 14px', borderRadius: 7, border: 'none', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: tab === id ? ds.brandBg : 'transparent', color: tab === id ? ds.brand : ds.textSecondary }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {tab === 'mes' ? (
+              <MonthPicker month={month} onChange={setMonth} />
+            ) : (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <button type="button" aria-label="Año anterior" style={btn} onClick={() => setYear((y) => y - 1)}>‹</button>
+                <span style={{ minWidth: 50, textAlign: 'center', fontWeight: 600, color: ds.textPrimary }}>{year}</span>
+                <button type="button" aria-label="Año siguiente" style={btn} onClick={() => setYear((y) => y + 1)}>›</button>
+              </div>
+            )}
+          </div>
+        }
+      />
+      {tab === 'mes' ? <BudgetMonthView month={month} /> : <BudgetYearView year={year} onOpenMonth={openMonth} />}
+    </div>
+  );
+}
+
+/** Columna «Total año»: nunca cuenta como mes futuro. */
+const TOTAL_COL = '0000-00';
+const parseMoney = (raw: string) => Number(raw.replace(/\./g, '').replace(',', '.') || 0);
+
+function BudgetMonthView({ month }: { month: string }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const analytics = useAnalytics(month);
-  const budget = useLoad(() => pf<{ budget: { category: string; amount: number }[]; categories: string[] }>('/budget'), 'budget');
+  const budget = useLoad(() => pf<BudgetMonth>(`/budget?month=${month}`), `budget-${month}`);
   const spent = new Map(analytics.data?.by_category.map((c) => [c.category, c.amount]) || []);
   const limits = new Map(budget.data?.budget.map((b) => [b.category, b.amount]) || []);
+  const before = new Map(budget.data?.previous.map((b) => [b.category, b.amount]) || []);
   const cats = [...new Set([...(budget.data?.categories || []), ...spent.keys()])].filter((c) => c !== 'Ingreso');
+  const totalBudget = [...limits.values()].reduce((a, b) => a + b, 0);
+  const totalSpent = [...spent.values()].reduce((a, b) => a + b, 0);
+  const refresh = () => {
+    budget.reload();
+    analytics.reload();
+  };
   const save = async (category: string, raw: string) => {
-    const n = Number(raw.replace(/\./g, '').replace(',', '.') || 0);
     setError(null);
     try {
-      await pf('/budget', { method: 'PUT', body: { category, amount: n } });
+      await pf('/budget', { method: 'PUT', body: { month, category, amount: parseMoney(raw) } });
       setSaved(category);
-      budget.reload();
-      analytics.reload();
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const copyPrevious = async () => {
+    setError(null);
+    try {
+      const r = await pf<{ copied: number }>('/budget/copy', { method: 'POST', body: { month } });
+      setSaved(r.copied ? '__copiado' : '__nada');
+      refresh();
     } catch (e) {
       setError((e as Error).message);
     }
   };
   return (
-    <div>
-      <PageHeader title="Presupuesto" subtitle="Cuánto quieres gastar al mes en cada categoría, frente a lo que llevas." right={<MonthPicker month={month} onChange={setMonth} />} />
+    <>
       <ErrorNote message={error || analytics.error || budget.error} />
-      <Card>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <Kpi label={`Presupuesto de ${monthLabel(month)}`} value={cop(totalBudget)} />
+        <Kpi label="Llevas gastado" value={cop(totalSpent)} hint={totalBudget > 0 ? `${Math.round((totalSpent / totalBudget) * 100)} % del presupuesto` : undefined} />
+        <Kpi label="Te queda por gastar" value={cop(totalBudget - totalSpent)} tone={totalBudget - totalSpent >= 0 ? 'good' : 'bad'} />
+      </div>
+      <Card
+        right={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+            {saved === '__copiado' ? <span style={{ fontSize: 12, color: ds.successText }}>Copiado del mes anterior</span> : null}
+            {saved === '__nada' ? <span style={{ fontSize: 12, color: ds.textMuted }}>No había nada que copiar</span> : null}
+            <button type="button" style={btn} onClick={() => void copyPrevious()}>Copiar del mes anterior</button>
+          </span>
+        }
+      >
+        <p style={{ margin: '0 0 8px', fontSize: 12, color: ds.textMuted }}>Los cambios se guardan al salir de cada casilla.</p>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr><th style={th}>Categoría</th><th style={th}>Presupuesto mensual</th><th style={th}>Llevas</th><th style={{ ...th, width: '30%' }}>Avance</th></tr></thead>
+          <thead>
+            <tr><th style={th}>Categoría</th><th style={th}>Presupuesto de {monthLabel(month)}</th><th style={th}>Llevas</th><th style={{ ...th, width: '28%' }}>Avance</th><th style={{ ...th, textAlign: 'right' }}>Mes anterior</th></tr>
+          </thead>
           <tbody>
             {cats.map((c) => {
               const limit = limits.get(c) || 0;
@@ -234,13 +322,13 @@ export function PresupuestoPage() {
                   <td style={td}>{c}</td>
                   <td style={td}>
                     <input
-                      key={`${c}-${limit}`}
+                      key={`${month}-${c}-${limit}`}
                       defaultValue={limit ? String(limit) : ''}
                       placeholder="Sin límite"
                       inputMode="numeric"
                       aria-label={`Presupuesto de ${c}`}
                       style={{ ...input, width: 130 }}
-                      onBlur={(e) => { if (Number(e.target.value || 0) !== limit) void save(c, e.target.value); }}
+                      onBlur={(e) => { if (parseMoney(e.target.value) !== limit) void save(c, e.target.value); }}
                     />
                     {saved === c ? <span style={{ marginLeft: 8, fontSize: 12, color: ds.successText }}>Guardado</span> : null}
                   </td>
@@ -255,13 +343,117 @@ export function PresupuestoPage() {
                       </span>
                     ) : <span style={{ fontSize: 12, color: ds.textMuted }}>Escribe un límite</span>}
                   </td>
+                  <td style={{ ...td, textAlign: 'right', color: ds.textMuted }}>{before.has(c) ? cop(before.get(c) || 0) : '—'}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </Card>
-    </div>
+    </>
+  );
+}
+
+function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: string) => void }) {
+  const [view, setView] = useState<YearView>('ambos');
+  const { data, error } = useLoad(() => pf<BudgetYear>(`/budget/year?year=${year}`), `year-${year}`);
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  const budgetOf = new Map(data?.budget.map((b) => [`${b.month}|${b.category}`, b.amount]) || []);
+  const spentOf = new Map(data?.spent.map((b) => [`${b.month}|${b.category}`, b.amount]) || []);
+  const cats = (data?.categories || []).filter((c) => months.some((m) => budgetOf.has(`${m}|${c}`) || spentOf.has(`${m}|${c}`)));
+  const now = data?.current_month || currentMonth();
+  const monthTotal = (m: string, map: Map<string, number>) => cats.reduce((a, c) => a + (map.get(`${m}|${c}`) || 0), 0);
+  const yearBudget = months.reduce((a, m) => a + monthTotal(m, budgetOf), 0);
+  const yearSpent = months.reduce((a, m) => a + monthTotal(m, spentOf), 0);
+  const closed = months.filter((m) => m <= now && monthTotal(m, budgetOf) > 0);
+  const within = closed.filter((m) => monthTotal(m, spentOf) <= monthTotal(m, budgetOf)).length;
+
+  /** Una casilla según lo que se quiera ver. */
+  const cell = (m: string, budget: number, real: number) => {
+    const future = m > now;
+    const over = budget > 0 && real > budget;
+    const color = over ? ds.dangerText : undefined;
+    if (view === 'real') return <span style={{ color }}>{future || !real ? '—' : mill(real)}</span>;
+    if (view === 'presupuesto') return <span>{budget ? mill(budget) : '—'}</span>;
+    if (view === 'diferencia') {
+      if (future || !budget) return <span style={{ color: ds.textMuted }}>—</span>;
+      const d = budget - real;
+      return <span style={{ color: d < 0 ? ds.dangerText : ds.successText, fontWeight: 600 }}>{d < 0 ? '-' : '+'}{mill(Math.abs(d))}</span>;
+    }
+    return (
+      <span style={{ color }}>
+        {future || !real ? '—' : mill(real)}
+        {budget ? <span style={{ display: 'block', fontSize: 10, color: ds.textMuted, fontWeight: 400 }}>de {mill(budget)}</span> : null}
+      </span>
+    );
+  };
+  const cellStyle = (m: string): React.CSSProperties => ({ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, padding: '7px 5px', background: m === now ? ds.brandBg : undefined, cursor: 'pointer' });
+
+  return (
+    <>
+      <ErrorNote message={error} />
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <Kpi label={`Presupuesto de ${year}`} value={cop(yearBudget)} />
+        <Kpi label="Gastado (real)" value={cop(yearSpent)} hint={yearBudget > 0 ? `${Math.round((yearSpent / yearBudget) * 100)} % del presupuesto del año` : undefined} />
+        <Kpi label="Meses dentro del presupuesto" value={closed.length ? `${within} de ${closed.length}` : '—'} hint="Meses con presupuesto que ya llegaron" />
+      </div>
+      <Card
+        right={
+          <div role="tablist" aria-label="Qué ver" style={{ display: 'inline-flex', gap: 3, background: ds.bgSubtle, borderRadius: 9, padding: 3, flexWrap: 'wrap' }}>
+            {YEAR_VIEWS.map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)} style={{ padding: '5px 11px', borderRadius: 7, border: 'none', fontSize: 12, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: view === id ? ds.bgCard : 'transparent', color: view === id ? ds.brand : ds.textSecondary }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        {data && cats.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, color: ds.textMuted }}>Todavía no hay presupuestos ni gastos en {year}. Define el presupuesto de un mes en la pestaña «Mes».</p>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
+              <thead>
+                <tr>
+                  <th style={th}>Categoría</th>
+                  {months.map((m) => (
+                    <th key={m} style={{ ...th, textAlign: 'right', padding: '6px 5px', textTransform: 'capitalize', background: m === now ? ds.brandBg : undefined, cursor: 'pointer' }} onClick={() => onOpenMonth(m)} title="Abrir este mes">
+                      {monthLabel(m, true)}
+                    </th>
+                  ))}
+                  <th style={{ ...th, textAlign: 'right' }}>Total año</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cats.map((c) => {
+                  const tb = months.reduce((a, m) => a + (budgetOf.get(`${m}|${c}`) || 0), 0);
+                  const tr = months.reduce((a, m) => a + (spentOf.get(`${m}|${c}`) || 0), 0);
+                  return (
+                    <tr key={c}>
+                      <td style={td}>{c}</td>
+                      {months.map((m) => (
+                        <td key={m} style={cellStyle(m)} onClick={() => onOpenMonth(m)}>{cell(m, budgetOf.get(`${m}|${c}`) || 0, spentOf.get(`${m}|${c}`) || 0)}</td>
+                      ))}
+                      <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700 }}>{cell(TOTAL_COL, tb, tr)}</td>
+                    </tr>
+                  );
+                })}
+                <tr>
+                  <td style={{ ...td, fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }}>Total</td>
+                  {months.map((m) => (
+                    <td key={m} style={{ ...cellStyle(m), fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }} onClick={() => onOpenMonth(m)}>
+                      {cell(m, monthTotal(m, budgetOf), monthTotal(m, spentOf))}
+                    </td>
+                  ))}
+                  <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }}>{cell(TOTAL_COL, yearBudget, yearSpent)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p style={{ margin: '10px 0 0', fontSize: 12, color: ds.textMuted }}>M = millones de pesos. Pulsa un mes para abrirlo y editar su presupuesto. Los meses que aún no llegan muestran solo el presupuesto. En rojo, lo que se pasó del límite.</p>
+      </Card>
+    </>
   );
 }
 

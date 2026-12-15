@@ -11,7 +11,7 @@
  *   POST            /api/personal/transactions/import → { account_id, rows:[{date,description,amount}] }
  *   PUT/DELETE      /api/personal/transactions/:id
  *   GET/POST/DELETE /api/personal/rules             · POST /api/personal/rules/apply
- *   GET/PUT         /api/personal/budget            → presupuesto mensual por categoría
+ *   GET/PUT         /api/personal/budget?month      → presupuesto del mes por categoría · POST /budget/copy · GET /budget/year
  *   GET             /api/personal/analytics?month   → resumen, series, categorías, presupuesto y suscripciones
  *
  * Importes con signo: negativo = gasto, positivo = ingreso.
@@ -465,11 +465,22 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
     }
   });
 
-  /* ---------- Presupuesto ---------- */
+  /* ---------- Presupuesto (por mes) ---------- */
+  const monthParam = (v) => (YM.test(String(v || '')) ? String(v) : currentMonth());
+
   router.get('/budget', async (req, res) => {
     try {
-      const { rows } = await pool.query('SELECT category, amount::float8 AS amount FROM pf_budgets WHERE organization_id = $1', [org(req)]);
-      res.json({ budget: rows, categories: DEFAULT_CATEGORIES.filter((c) => c !== INCOME) });
+      const month = monthParam(req.query.month);
+      const { rows } = await pool.query(
+        'SELECT month, category, amount::float8 AS amount FROM pf_budgets WHERE organization_id = $1 AND month IN ($2, $3)',
+        [org(req), month, addMonths(month, -1)],
+      );
+      res.json({
+        month,
+        budget: rows.filter((r) => r.month === month).map(({ category, amount }) => ({ category, amount })),
+        previous: rows.filter((r) => r.month !== month).map(({ category, amount }) => ({ category, amount })),
+        categories: DEFAULT_CATEGORIES.filter((c) => c !== INCOME),
+      });
     } catch (e) {
       fail(res, 'budget')(e);
     }
@@ -477,22 +488,76 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
 
   router.put('/budget', async (req, res) => {
     try {
+      const month = YM.test(String(req.body && req.body.month)) ? String(req.body.month) : null;
       const category = str(req.body && req.body.category, 60);
       const amount = Number(req.body && req.body.amount);
+      if (!month) return res.status(400).json({ error: 'Elige el mes' });
       if (!category) return res.status(400).json({ error: 'Elige la categoría' });
       if (!Number.isFinite(amount) || amount < 0 || amount > MAX_AMOUNT) return res.status(400).json({ error: 'Escribe un valor de 0 o más' });
       if (amount === 0) {
-        await pool.query('DELETE FROM pf_budgets WHERE organization_id = $1 AND category = $2', [org(req), category]);
+        await pool.query('DELETE FROM pf_budgets WHERE organization_id = $1 AND month = $2 AND category = $3', [org(req), month, category]);
       } else {
         await pool.query(
-          `INSERT INTO pf_budgets (organization_id, category, amount) VALUES ($1, $2, $3)
-           ON CONFLICT (organization_id, category) DO UPDATE SET amount = EXCLUDED.amount`,
-          [org(req), category, Math.round(amount)],
+          `INSERT INTO pf_budgets (organization_id, month, category, amount) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (organization_id, month, category) DO UPDATE SET amount = EXCLUDED.amount`,
+          [org(req), month, category, Math.round(amount)],
         );
       }
       res.json({ ok: true });
     } catch (e) {
       fail(res, 'budget save')(e);
+    }
+  });
+
+  /** Llena el mes con los límites del mes anterior, sin pisar los que ya escribiste. */
+  router.post('/budget/copy', async (req, res) => {
+    try {
+      const month = YM.test(String(req.body && req.body.month)) ? String(req.body.month) : null;
+      if (!month) return res.status(400).json({ error: 'Elige el mes' });
+      const r = await pool.query(
+        `INSERT INTO pf_budgets (organization_id, month, category, amount)
+         SELECT organization_id, $2::char(7), category, amount FROM pf_budgets WHERE organization_id = $1 AND month = $3
+         ON CONFLICT (organization_id, month, category) DO NOTHING`,
+        [org(req), month, addMonths(month, -1)],
+      );
+      res.json({ copied: r.rowCount });
+    } catch (e) {
+      fail(res, 'budget copy')(e);
+    }
+  });
+
+  /** Año completo: presupuesto y gasto real de cada categoría, mes por mes. */
+  router.get('/budget/year', async (req, res) => {
+    try {
+      const year = /^\d{4}$/.test(String(req.query.year || '')) ? String(req.query.year) : currentMonth().slice(0, 4);
+      const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+      const budgets = (
+        await pool.query('SELECT month, category, amount::float8 AS amount FROM pf_budgets WHERE organization_id = $1 AND month >= $2 AND month <= $3', [
+          org(req),
+          months[0],
+          months[11],
+        ])
+      ).rows;
+      const spent = (
+        await pool.query(
+          `SELECT to_char(occurred_on, 'YYYY-MM') AS month, category, SUM(-amount)::float8 AS amount
+             FROM pf_transactions
+            WHERE organization_id = $1 AND amount < 0 AND occurred_on >= $2 AND occurred_on < $3
+            GROUP BY 1, 2`,
+          [org(req), `${year}-01-01`, `${Number(year) + 1}-01-01`],
+        )
+      ).rows;
+      const cats = new Set(DEFAULT_CATEGORIES.filter((c) => c !== INCOME));
+      for (const r of [...budgets, ...spent]) cats.add(r.category);
+      res.json({
+        year: Number(year),
+        current_month: currentMonth(),
+        categories: [...cats],
+        budget: budgets,
+        spent: spent.map((r) => ({ ...r, amount: Math.round(r.amount) })),
+      });
+    } catch (e) {
+      fail(res, 'budget year')(e);
     }
   });
 
@@ -533,7 +598,9 @@ module.exports = function createPersonalRouter({ pool, verifyToken, scopeToOrgan
         s.income = Math.round(s.income);
         s.expense = Math.round(s.expense);
       }
-      const budgets = (await pool.query('SELECT category, amount::float8 AS amount FROM pf_budgets WHERE organization_id = $1', [org(req)])).rows;
+      const budgets = (
+        await pool.query('SELECT category, amount::float8 AS amount FROM pf_budgets WHERE organization_id = $1 AND month = $2', [org(req), month])
+      ).rows;
       const budgetVsReal = budgets
         .map((b) => ({ category: b.category, budget: b.amount, spent: Math.round(byCategory[b.category] || 0) }))
         .sort((a, b) => b.budget - a.budget);

@@ -979,3 +979,10 @@ ALTER TABLE pf_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pf_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pf_budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pf_rules ENABLE ROW LEVEL SECURITY;
+
+-- Finanzas personales: el presupuesto es por mes. Los límites que ya existían pasan al mes actual.
+ALTER TABLE pf_budgets ADD COLUMN IF NOT EXISTS month CHAR(7);
+UPDATE pf_budgets SET month = to_char(now() AT TIME ZONE 'America/Bogota', 'YYYY-MM') WHERE month IS NULL;
+ALTER TABLE pf_budgets ALTER COLUMN month SET NOT NULL;
+ALTER TABLE pf_budgets DROP CONSTRAINT IF EXISTS pf_budgets_pkey;
+CREATE UNIQUE INDEX IF NOT EXISTS pf_budgets_month_category ON pf_budgets (organization_id, month, category);
