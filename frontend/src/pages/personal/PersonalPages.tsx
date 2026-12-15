@@ -272,6 +272,8 @@ export function PresupuestoPage() {
 }
 
 /** Columna «Total año»: nunca cuenta como mes futuro. */
+/** Fila compacta para las tablas de Presupuesto. */
+const tdc: React.CSSProperties = { ...td, padding: '3px 8px', lineHeight: 1.25 };
 const TOTAL_COL = '0000-00';
 /** Acepta «110.000,00», «110000» o «110000.50». Vacío = 0 (quita el límite). */
 const parseMoney = (raw: string) => (raw.trim() === '' ? 0 : parseAmount(raw) ?? 0);
@@ -343,11 +345,11 @@ function BudgetMonthView({ month }: { month: string }) {
                 const gp = gl > 0 ? (gu / gl) * 100 : 0;
                 return (
                   <tr key={`g:${e.name}`} style={{ background: ds.bgSubtle }}>
-                    <td style={{ ...td, fontWeight: 700 }}>{e.name}</td>
-                    <td style={{ ...td, fontWeight: 700 }}>{gl ? cop(gl) : '—'}</td>
-                    <td style={{ ...td, fontWeight: 700 }}>{cop(gu)}</td>
-                    <td style={td}>{gl > 0 ? <span style={{ fontSize: 12, color: gp > 100 ? ds.dangerText : ds.textMuted }}>{Math.round(gp)} %</span> : null}</td>
-                    <td style={{ ...td, textAlign: 'right', color: ds.textMuted }}>{sum(before, e.items) ? cop(sum(before, e.items)) : '—'}</td>
+                    <td style={{ ...tdc, fontWeight: 700 }}>{e.name}</td>
+                    <td style={{ ...tdc, fontWeight: 700 }}>{gl ? cop(gl) : '—'}</td>
+                    <td style={{ ...tdc, fontWeight: 700 }}>{cop(gu)}</td>
+                    <td style={tdc}>{gl > 0 ? <span style={{ fontSize: 12, color: gp > 100 ? ds.dangerText : ds.textMuted }}>{Math.round(gp)} %</span> : null}</td>
+                    <td style={{ ...tdc, textAlign: 'right', color: ds.textMuted }}>{sum(before, e.items) ? cop(sum(before, e.items)) : '—'}</td>
                   </tr>
                 );
               }
@@ -357,32 +359,32 @@ function BudgetMonthView({ month }: { month: string }) {
               const pct = limit > 0 ? (used / limit) * 100 : 0;
               return (
                 <tr key={c}>
-                  <td style={{ ...td, paddingLeft: e.indent ? 28 : undefined, color: e.indent ? ds.textSecondary : undefined }}>{c}</td>
-                  <td style={td}>
+                  <td style={{ ...tdc, paddingLeft: e.indent ? 28 : undefined, color: e.indent ? ds.textSecondary : undefined }}>{c}</td>
+                  <td style={tdc}>
                     <input
                       key={`${month}-${c}-${limit}`}
                       defaultValue={limit ? num2(limit) : ''}
                       placeholder="0,00"
                       inputMode="numeric"
                       aria-label={`Presupuesto de ${c}`}
-                      style={{ ...input, width: 130 }}
+                      style={{ ...input, width: 130, padding: '3px 8px' }}
                       onFocus={(e) => e.target.select()}
                       onBlur={(e) => { if (parseMoney(e.target.value) !== limit) void save(c, e.target.value); }}
                     />
                     {saved === c ? <span style={{ marginLeft: 8, fontSize: 12, color: ds.successText }}>Guardado</span> : null}
                   </td>
-                  <td style={td}>{cop(used)}</td>
-                  <td style={td}>
+                  <td style={tdc}>{cop(used)}</td>
+                  <td style={tdc}>
                     {limit > 0 ? (
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ flex: 1, height: 12, background: ds.bgSubtle, borderRadius: 6, overflow: 'hidden' }}>
+                        <span style={{ flex: 1, height: 10, background: ds.bgSubtle, borderRadius: 6, overflow: 'hidden' }}>
                           <span style={{ display: 'block', height: '100%', width: `${Math.min(100, pct)}%`, background: pct > 100 ? ds.dangerText : pct > 80 ? ds.warningText : ds.successText }} />
                         </span>
                         <span style={{ width: 44, fontSize: 12, color: pct > 100 ? ds.dangerText : ds.textMuted }}>{Math.round(pct)} %</span>
                       </span>
                     ) : <span style={{ fontSize: 12, color: ds.textMuted }}>Escribe un límite</span>}
                   </td>
-                  <td style={{ ...td, textAlign: 'right', color: ds.textMuted }}>{before.has(c) ? cop(before.get(c) || 0) : '—'}</td>
+                  <td style={{ ...tdc, textAlign: 'right', color: ds.textMuted }}>{before.has(c) ? cop(before.get(c) || 0) : '—'}</td>
                 </tr>
               );
             })}
@@ -425,11 +427,11 @@ function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: 
     return (
       <span style={{ color }}>
         {future || !real ? '—' : num2(real)}
-        {budget ? <span style={{ display: 'block', fontSize: 10, color: ds.textMuted, fontWeight: 400 }}>de {num2(budget)}</span> : null}
+        {budget ? <span style={{ display: 'block', fontSize: 10, lineHeight: 1.1, color: ds.textMuted, fontWeight: 400 }}>de {num2(budget)}</span> : null}
       </span>
     );
   };
-  const cellStyle = (m: string): React.CSSProperties => ({ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, padding: '7px 5px', background: m === now ? ds.brandBg : undefined, cursor: 'pointer' });
+  const cellStyle = (m: string): React.CSSProperties => ({ ...tdc, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, padding: '3px 5px', lineHeight: 1.2, background: m === now ? ds.brandBg : undefined, cursor: 'pointer' });
 
   return (
     <>
@@ -472,22 +474,22 @@ function BudgetYearView({ year, onOpenMonth }: { year: number; onOpenMonth: (m: 
                   const tr = months.reduce((a, m) => a + sumOf(spentOf, m, e.items), 0);
                   return (
                     <tr key={`${e.kind}:${e.name}`} style={e.kind === 'group' ? { background: ds.bgSubtle } : undefined}>
-                      <td style={{ ...td, fontWeight: e.kind === 'group' ? 700 : undefined, paddingLeft: e.indent ? 28 : undefined, color: e.indent ? ds.textSecondary : undefined }}>{e.name}</td>
+                      <td style={{ ...tdc, fontWeight: e.kind === 'group' ? 700 : undefined, paddingLeft: e.indent ? 28 : undefined, color: e.indent ? ds.textSecondary : undefined }}>{e.name}</td>
                       {months.map((m) => (
                         <td key={m} style={cellStyle(m)} onClick={() => onOpenMonth(m)}>{cell(m, sumOf(budgetOf, m, e.items), sumOf(spentOf, m, e.items))}</td>
                       ))}
-                      <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700 }}>{cell(TOTAL_COL, tb, tr)}</td>
+                      <td style={{ ...tdc, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700 }}>{cell(TOTAL_COL, tb, tr)}</td>
                     </tr>
                   );
                 })}
                 <tr>
-                  <td style={{ ...td, fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }}>Total</td>
+                  <td style={{ ...tdc, fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }}>Total</td>
                   {months.map((m) => (
                     <td key={m} style={{ ...cellStyle(m), fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }} onClick={() => onOpenMonth(m)}>
                       {cell(m, monthTotal(m, budgetOf), monthTotal(m, spentOf))}
                     </td>
                   ))}
-                  <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }}>{cell(TOTAL_COL, yearBudget, yearSpent)}</td>
+                  <td style={{ ...tdc, textAlign: 'right', whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700, borderTop: `2px solid ${ds.borderCard}` }}>{cell(TOTAL_COL, yearBudget, yearSpent)}</td>
                 </tr>
               </tbody>
             </table>
