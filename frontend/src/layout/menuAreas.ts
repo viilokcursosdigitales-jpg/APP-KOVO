@@ -5,7 +5,7 @@ import type { LineIconName } from '../design-system/lineIconNames';
 type AreaStyle = { icon: LineIconName; hint: string; c: string; c2: string; after?: string };
 
 export const AREA_STYLE: Record<string, AreaStyle> = {
-  marketing: { icon: 'megaphone', hint: 'Atraer clientes', c: '#7c4ddb', c2: '#a77bf3', after: 'Medición' },
+  marketing: { icon: 'megaphone', hint: 'Atraer clientes', c: '#1d5bd8', c2: '#4f86ee', after: 'Medición' },
   ventas: { icon: 'cart', hint: 'Convertir y cobrar', c: '#159a63', c2: '#3ccf8e', after: 'Operar' },
   logistica: { icon: 'truck', hint: 'Despachar y entregar', c: '#c2540a', c2: '#f08a3c' },
   inventario: { icon: 'box', hint: 'Productos y existencias', c: '#a87708', c2: '#e3b341' },
