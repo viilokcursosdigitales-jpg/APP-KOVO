@@ -615,7 +615,6 @@ export default function IntegracionesPage() {
     <>
       {/* Cabecera */}
       <div style={panel}>
-        <div style={{ fontSize: 15, fontWeight: 600, color: ds.textPrimary, marginBottom: 12 }}>Integraciones</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <input
             type="search"

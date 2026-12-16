@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ds } from './ds';
+import { useModuleHeader } from './moduleHeaderContext';
 
 const TITLE_FIT_LONGEST_PAD_X = 10;
 
@@ -16,6 +18,8 @@ export function PageHeader({
   titleFitLongestWord?: boolean;
 }) {
   const titleWords = title.trim().split(/\s+/).filter(Boolean);
+  const bar = useModuleHeader(title, subtitle);
+  if (bar) return bar.slot && right ? createPortal(right, bar.slot) : null;
 
   return (
     <header

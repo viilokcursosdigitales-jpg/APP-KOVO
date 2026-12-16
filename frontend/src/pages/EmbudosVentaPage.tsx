@@ -347,7 +347,6 @@ function Board({
     <>
       <div className="top">
         <div>
-          <h1>Ciclos de venta</h1>
           <div className="note">
             Elige un ciclo para ver su tablero, o márcalo con el círculo para compararlo con otros. Del {fmt.date(data.range.since)} al {fmt.date(data.range.until)}.
             {data.sources.dropi?.connected

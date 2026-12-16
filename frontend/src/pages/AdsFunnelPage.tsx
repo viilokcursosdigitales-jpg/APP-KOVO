@@ -536,15 +536,6 @@ export default function AdsFunnelPage() {
           marginBottom: 20,
         }}
       >
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: ds.textHint, marginBottom: 6 }}>
-            KOVO
-          </div>
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: ds.textPrimary }}>Embudo de anuncios</h1>
-          <p style={{ margin: '8px 0 0', fontSize: 13, color: ds.textSecondary, maxWidth: 520 }}>
-            Embudo (acciones agregadas por cuenta), anuncios con mejor gasto y tendencias diarias desde la API de Meta.
-          </p>
-        </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
           {accountOptions.length > 1 ? (
             <select

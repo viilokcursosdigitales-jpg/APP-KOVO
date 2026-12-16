@@ -57,7 +57,6 @@ export default function SistemaPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ ...panel, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: '1 1 260px' }}>
-          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: ds.textPrimary }}>Estado del sistema</h1>
           {report ? (
             <p style={muted}>
               Revisado a las {new Date(report.generatedAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}

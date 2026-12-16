@@ -441,24 +441,6 @@ export default function InicioPage() {
           marginBottom: 14,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 24,
-              height: 24,
-              borderRadius: 7,
-              background: ds.brand,
-              color: '#fff',
-              fontWeight: 700,
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 11,
-            }}
-          >
-            K
-          </div>
-          <h1 style={{ margin: 0, color: ds.textPrimary, fontSize: 29, fontWeight: 700 }}>Resumen del panel</h1>
-        </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <input
             value={adminPercentInput}

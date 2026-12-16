@@ -1,4 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useModuleHeader } from '../design-system/moduleHeaderContext';
 import { ds } from '../design-system/ds';
 import { Notice } from '../fisico/ui';
 
@@ -13,6 +15,8 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export function Header({ title, sub, right }: { title: string; sub: string; right?: ReactNode }) {
+  const bar = useModuleHeader(title, sub);
+  if (bar) return bar.slot && right ? createPortal(right, bar.slot) : null;
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
       <div>

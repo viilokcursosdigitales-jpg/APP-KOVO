@@ -360,17 +360,6 @@ export default function ComisionVentasPage() {
         >
           Actualizado: {loading ? '…' : formatUpdatedAt(lastUpdatedAt)}
         </div>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 22,
-            fontWeight: 700,
-            color: ds.textPrimary,
-            lineHeight: 1.2,
-          }}
-        >
-          Comisión por venta
-        </h1>
       </header>
 
       <div

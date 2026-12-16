@@ -1254,29 +1254,6 @@ export default function EstrategiaCreativaPage() {
           gap: 10,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              background: ds.brand,
-              color: ds.textOnBrand,
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 12,
-              fontWeight: 700,
-            }}
-          >
-            K
-          </div>
-          <div>
-            <h1 style={{ margin: 0, color: ds.textPrimary, fontSize: 24 }}>Estrategia Creativa KOVO</h1>
-            <p style={{ margin: '4px 0 0', color: ds.textMuted, fontSize: 12 }}>
-              Tablero infinito: rueda para zoom, arrastra fondo para mover el canvas y ajusta conectores desde ambos puntos.
-            </p>
-          </div>
-        </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"

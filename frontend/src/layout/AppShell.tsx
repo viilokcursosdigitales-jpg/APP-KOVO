@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { financeFallback, financeHidden } from '../finanzas';
@@ -14,6 +14,9 @@ import { AccountHeader, MyOrganizationsSection } from '../components/OrgSwitcher
 import { useOrgBranding } from '../utils/orgBranding';
 import { ds } from '../design-system/ds';
 import { SideMenu, type SideMenuGroup } from './SideMenu';
+import { ModuleHeaderContext, type ModuleHeaderText } from '../design-system/moduleHeaderContext';
+import { ModuleHeaderBar } from './ModuleHeaderBar';
+import { hasOwnHeader, moduleHeaderMeta } from './moduleHeaderMeta';
 import { applyTheme, getStoredTheme } from '../theme/themeMode';
 import {
   IconCalculadora,
@@ -461,6 +464,13 @@ export function AppShell() {
   const { user, organization, canManageOrg, canAccessModule } = useAuth();
   const [subscriptionTick, setSubscriptionTick] = useState(0);
   const [newCompanySeen, setNewCompanySeen] = useState(false);
+  const [headerText, setHeaderText] = useState<ModuleHeaderText | null>(null);
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  const ownHeader = hasOwnHeader(location.pathname);
+  const headerApi = useMemo(
+    () => (ownHeader ? null : { slot: headerSlot, register: setHeaderText }),
+    [ownHeader, headerSlot],
+  );
 
   // El modo oscuro solo vale dentro de la app; las páginas públicas (login, precios…) van siempre en claro.
   useEffect(() => {
@@ -559,8 +569,11 @@ export function AppShell() {
   if (needsSetup && subscription?.canAccess) return <BusinessSetup paid={!isBypassUser} />;
 
   const onPanel = location.pathname === '/panel';
+  const headerMeta = moduleHeaderMeta(location.pathname);
+  const showModuleHeader = !ownHeader && !showCreated && !isExpired && Boolean(headerMeta || headerText);
 
   return (
+    <ModuleHeaderContext.Provider value={headerApi}>
     <div className="kovo-app" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
       {onPanel ? <PanelHeader /> : null}
       <div style={{ display: 'flex', flex: 1 }}>
@@ -574,6 +587,9 @@ export function AppShell() {
           paddingBottom: mobile ? 72 : 0,
         }}
       >
+        {showModuleHeader ? (
+          <ModuleHeaderBar meta={headerMeta} text={headerText} mobile={mobile} slotRef={setHeaderSlot} />
+        ) : null}
         <main
           style={{
             flex: 1,
@@ -628,5 +644,6 @@ export function AppShell() {
       </div>
       {mobile ? <SidebarNav mobile /> : null}
     </div>
+    </ModuleHeaderContext.Provider>
   );
 }

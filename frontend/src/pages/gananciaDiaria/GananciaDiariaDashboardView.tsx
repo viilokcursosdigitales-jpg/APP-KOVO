@@ -852,23 +852,6 @@ export function GananciaDiariaDashboardView(props: GananciaDiariaDashboardViewPr
           marginBottom: 28,
         }}
       >
-        <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-          <h1
-            style={{
-              margin: 0,
-              fontSize: 28,
-              fontWeight: 800,
-              color: ds.textPrimary,
-              letterSpacing: '-0.03em',
-              lineHeight: 1.2,
-            }}
-          >
-            Utilidad diaria estimada
-          </h1>
-          <p style={{ margin: '8px 0 0', fontSize: 14, color: ds.textMuted, lineHeight: 1.5, maxWidth: 520 }}>
-            Monitorea el rendimiento diario de tus productos y toma mejores decisiones para escalar.
-          </p>
-        </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', flex: '2 1 480px' }}>
           <div style={{ minWidth: 160, flex: '1 1 160px' }}>
