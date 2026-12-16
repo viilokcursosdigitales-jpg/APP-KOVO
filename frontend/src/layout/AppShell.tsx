@@ -218,16 +218,17 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   ];
   // Espacio personal: Salud llegará como otro módulo, con su propio grupo.
   const salud: NavItem[] = [soonItem('salud', <IconUser />, PERSONAL)];
+  // En producto propio solo se ven Base de pedidos y Utilidad diaria estimada.
   const control: NavItem[] = [
-    { to: '/control/plan', label: 'Meta y presupuesto', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
-    { to: '/control/costeo', label: 'Costeo de productos', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
-    { to: '/control/equilibrio', label: 'Punto de equilibrio', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
-    { to: '/control/gastos', label: 'Gastos fijos y administración', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Planeación y presupuesto' },
+    { to: '/control/plan', label: 'Meta y presupuesto', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Planeación y presupuesto' },
+    { to: '/control/costeo', label: 'Costeo de productos', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Planeación y presupuesto' },
+    { to: '/control/equilibrio', label: 'Punto de equilibrio', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Planeación y presupuesto' },
+    { to: '/control/gastos', label: 'Gastos fijos y administración', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Planeación y presupuesto' },
     { to: '/control/pedidos', label: 'Base de pedidos', icon: <IconCart />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Registro de operaciones' },
-    { to: '/control/avance', label: 'Avance y rentabilidad', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Control presupuestal' },
-    { to: '/control/resultados', label: 'Estado de resultados', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Análisis de resultados' },
+    { to: '/control/avance', label: 'Avance y rentabilidad', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Control presupuestal' },
+    { to: '/control/resultados', label: 'Estado de resultados', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Análisis de resultados' },
     { to: '/ganancia-diaria', label: 'Utilidad diaria estimada', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['propio'], section: 'Análisis de resultados' },
-    { to: '/control/reglas', label: 'Reglas de cálculo', icon: <IconSettings />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
+    { to: '/control/reglas', label: 'Reglas de cálculo', icon: <IconSettings />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Ajustes' },
   ];
   const herramientas: NavItem[] = [
     // En producto propio no se muestra Herramientas: la calculadora es solo para dropshipping.
