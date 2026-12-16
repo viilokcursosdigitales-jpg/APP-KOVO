@@ -115,7 +115,7 @@ export default function LogisticaManualPage() {
       <PageHeader
         title="Logística manual"
         subtitle="Anota tus envíos cuando la transportadora no está conectada. Se suman al Tablero de logística."
-        right={<LinkButton to="/logistica/tablero">← Tablero de logística</LinkButton>}
+        right={<LinkButton to="/reporte-2-dropi">← Reporte Dropi</LinkButton>}
       />
       {error ? <Notice tone="bad">{error}</Notice> : null}
 

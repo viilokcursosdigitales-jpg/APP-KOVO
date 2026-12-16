@@ -191,7 +191,7 @@ export default function PanelCeoPage() {
 
       {!loading ? (
         <>
-          <SectionTitle right={<Link to="/logistica/tablero" style={{ fontSize: 13, color: ds.brand }}>Ver tablero de Logística →</Link>}>
+          <SectionTitle right={<Link to="/reporte-2-dropi" style={{ fontSize: 13, color: ds.brand }}>Ver Logística →</Link>}>
             Logística{log.fuente ? ` · ${log.fuente}` : ''}
           </SectionTitle>
           {logError ? <Notice tone="bad">{logError}</Notice> : null}

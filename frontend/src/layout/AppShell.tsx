@@ -171,9 +171,11 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('adquisicion', <IconTarget />, ['plataforma']),
     soonItem('lanzamientos', <IconTrendingUp />, ['coaching']),
   ];
-  // Productos físicos: tablero con plataformas conectadas, registro manual y complementario.
+  // Productos físicos: se abre directo el reporte de Dropi; al lado, el registro manual y los costos.
   const logistica: NavItem[] = [
-    { to: '/logistica/tablero', label: 'Tablero', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
+    { to: '/reporte-2-dropi', label: 'Reporte Dropi', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
+    { to: '/logistica/manual', label: 'Registro manual', icon: <IconPencil />, moduleId: 'reporte_2_dropi', models: FISICO },
+    { to: '/logistica/complementario', label: 'Costos de Dropi', icon: <IconCalculadora />, moduleId: 'reporte_2_dropi', models: FISICO },
   ];
   // Dropshipping: productos con sus costos. Producto propio: el stock que lleva Shopify.
   const inventario: NavItem[] = [

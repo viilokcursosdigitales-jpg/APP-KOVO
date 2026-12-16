@@ -228,7 +228,7 @@ export default function LogisticaComplementarioPage() {
       <PageHeader
         title="Complementario"
         subtitle="Completa a mano lo que la conexión no trae. Dropi no envía el costo del producto ni el flete promedio: escríbelos una vez y KOVO calcula tu utilidad. Si cambias un costo ya guardado, KOVO te pregunta desde cuándo vale, para no alterar los meses anteriores."
-        right={<LinkButton to="/logistica/tablero">← Tablero de logística</LinkButton>}
+        right={<LinkButton to="/reporte-2-dropi">← Reporte Dropi</LinkButton>}
       />
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {msg ? <Notice tone="info">{msg}</Notice> : null}

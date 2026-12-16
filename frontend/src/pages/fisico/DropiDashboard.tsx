@@ -929,13 +929,6 @@ export default function DropiDashboard() {
   return (
     <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
-        <Link
-          to="/logistica/tablero"
-          aria-label="Volver al tablero de logística"
-          style={{ ...card, padding: '7px 12px', borderRadius: 8, textDecoration: 'none', color: ds.textPrimary }}
-        >
-          ←
-        </Link>
         <DateRangePicker value={range} onChange={changeRange} align="left" />
         <ComparePicker range={range} value={compare} onChange={setCompare} />
         <div style={{ marginLeft: 'auto' }}>
