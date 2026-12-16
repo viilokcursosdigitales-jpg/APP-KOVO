@@ -432,7 +432,8 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
       id: 'integraciones',
       label: 'Integraciones',
       items: integracionesVisible.length
-        ? [{ to: '/integraciones', label: 'Todas las integraciones', icon: <IconShare />, moduleId: null } as NavItem, ...integracionesVisible]
+        // Cada conexión se abre desde esa pantalla: en el menú solo va la entrada general.
+        ? [{ to: '/integraciones', label: 'Todas las integraciones', icon: <IconShare />, moduleId: null } as NavItem]
         : [],
     },
     { id: 'configuracion', label: 'Configuración', items: configuracionVisible },
