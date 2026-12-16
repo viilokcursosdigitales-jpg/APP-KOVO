@@ -1,6 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  IconAlertTriangle,
+  IconChartBar,
+  IconCircleCheck,
+  IconCurrencyDollar,
+  IconMovie,
+  IconPackage,
+  IconPlug,
+  IconSparkles,
+  IconSpeakerphone,
+  IconTrendingUp,
+} from '@tabler/icons-react';
 import { apiFetch } from '../auth/api';
-import { ds } from '../design-system/ds';
+import { useAuth } from '../auth/AuthContext';
+import { canAccessPath } from '../appModules';
 
 type ContentItem = {
   id: number;
@@ -21,11 +35,98 @@ type DashboardContentPayload = {
   news: ContentItem[];
 };
 
-function alertColors(color: ContentItem['color']) {
-  if (color === 'green') return { bg: '#dcfce7', fg: '#166534', dot: '#16a34a' };
-  if (color === 'yellow') return { bg: '#fef3c7', fg: '#92400e', dot: '#d97706' };
-  if (color === 'red') return { bg: '#fee2e2', fg: '#991b1b', dot: '#dc2626' };
-  return { bg: '#dbeafe', fg: '#1e3a8a', dot: '#2563eb' };
+const ALERT_STYLES = {
+  green: { c: '#1f9d55', b: '#c9ebd7', f: '#f2fbf6', Icon: IconCircleCheck },
+  yellow: { c: '#e08a14', b: '#f8e2bd', f: '#fffaf0', Icon: IconPlug },
+  red: { c: '#dc2626', b: '#f6cccc', f: '#fef5f5', Icon: IconAlertTriangle },
+  blue: { c: '#1d5bd8', b: '#cfe0fb', f: '#f3f8ff', Icon: IconChartBar },
+};
+
+const NEWS_GRADIENTS = [
+  { bg: 'linear-gradient(135deg, #5b2bb5, #9b4de0 55%, #e0569f)', t: '#7c2fc0' },
+  { bg: 'linear-gradient(135deg, #081134, #1d5bd8 58%, #14b4cf)', t: '#0a5f8f' },
+  { bg: 'linear-gradient(135deg, #0e5c3a, #1f9d55 55%, #3fbf9a)', t: '#146c40' },
+  { bg: 'linear-gradient(135deg, #9a4a06, #e08a14 58%, #f2b134)', t: '#9a5607' },
+];
+
+/** Estilo de una novedad según su título; las que no coinciden rotan de color. */
+function newsStyle(title: string, index: number) {
+  if (/producci[oó]n creativa/i.test(title)) {
+    return { ...NEWS_GRADIENTS[0], Icon: IconMovie, tags: ['Ideas', 'Guiones', 'Edición', 'Publicación'] };
+  }
+  if (/operaciones con (ai|ia)\b/i.test(title)) {
+    return { ...NEWS_GRADIENTS[1], Icon: IconSparkles, tags: ['Alertas inteligentes', 'Seguimiento', 'Tareas automáticas'] };
+  }
+  return { ...NEWS_GRADIENTS[index % NEWS_GRADIENTS.length], Icon: IconSpeakerphone, tags: [] as string[] };
+}
+
+const SOON_PREFIX = /^\s*muy pronto\s*[:\-–—]?\s*/i;
+
+const HERO_NODES = [
+  { label: 'Marketing', color: '#7c4ddb', Icon: IconSpeakerphone, x: 370, y: 38 },
+  { label: 'Ventas', color: '#1f9d55', Icon: IconTrendingUp, x: 415, y: 113 },
+  { label: 'Logística', color: '#e08a14', Icon: IconPackage, x: 415, y: 188 },
+  { label: 'Finanzas', color: '#2f6fe4', Icon: IconCurrencyDollar, x: 370, y: 263 },
+];
+
+function InicioHero() {
+  const { moduleAccess } = useAuth();
+  return (
+    <section className="ki-hero">
+      <div className="ki-hero-copy">
+        <div className="ki-kick">
+          <i />
+          Bienvenido a KOVO
+        </div>
+        <h1>
+          Todo tu negocio<b>en un solo lugar</b>
+        </h1>
+        <p>
+          KOVO junta tus anuncios, ventas, entregas y finanzas para que sepas{' '}
+          <strong>dónde ganas, dónde pierdes y qué hacer hoy.</strong>
+        </p>
+        <div className="ki-btns">
+          {canAccessPath(moduleAccess, '/pedidos') ? (
+            <Link className="ki-btn ki-btn-a" to="/pedidos">
+              Ir a pedidos →
+            </Link>
+          ) : null}
+          {canAccessPath(moduleAccess, '/integraciones') ? (
+            <Link className="ki-btn ki-btn-b" to="/integraciones">
+              Conectar mis canales
+            </Link>
+          ) : null}
+        </div>
+      </div>
+      <div className="ki-art" aria-hidden>
+        <svg viewBox="0 0 610 350" fill="none">
+          <defs>
+            <linearGradient id="ki-roots" x1="120" x2="420" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#22d3ee" />
+              <stop offset="1" stopColor="#ff7ac6" />
+            </linearGradient>
+          </defs>
+          <g stroke="url(#ki-roots)" strokeWidth="2.4" strokeLinecap="round">
+            <path d="M190 175C300 175 270 63 385 63" />
+            <path d="M190 175C300 175 310 138 420 138" />
+            <path d="M190 175C300 175 310 213 420 213" />
+            <path d="M190 175C300 175 270 288 385 288" />
+          </g>
+        </svg>
+        <div className="ki-logo">
+          <img src="/brand/kovo-logo-256.png" alt="" />
+        </div>
+        {HERO_NODES.map(({ label, color, Icon, x, y }) => (
+          <div key={label} className="ki-node" style={{ left: x, top: y }}>
+            <i style={{ background: color }}>
+              <Icon size={16} stroke={2.2} />
+            </i>
+            {label}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function linkProps(url: string | null) {
@@ -36,25 +137,22 @@ function linkProps(url: string | null) {
 }
 
 export default function InicioEditorialPage() {
-  const [payload, setPayload] = useState<DashboardContentPayload>({ banners: [], alerts: [], news: [] });
+  const [payload, setPayload] = useState<Pick<DashboardContentPayload, 'alerts' | 'news'>>({ alerts: [], news: [] });
   const [loading, setLoading] = useState(true);
-  const [activeBanner, setActiveBanner] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     void (async () => {
       try {
         const res = await apiFetch('/api/dashboard-content');
         const data = (await res.json().catch(() => ({}))) as Partial<DashboardContentPayload>;
         if (cancelled || !res.ok) return;
         setPayload({
-          banners: Array.isArray(data.banners) ? data.banners : [],
           alerts: Array.isArray(data.alerts) ? data.alerts : [],
           news: Array.isArray(data.news) ? data.news : [],
         });
       } catch {
-        if (!cancelled) setPayload({ banners: [], alerts: [], news: [] });
+        if (!cancelled) setPayload({ alerts: [], news: [] });
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -64,154 +162,31 @@ export default function InicioEditorialPage() {
     };
   }, []);
 
-  const banners = payload.banners;
-  const alerts = payload.alerts;
-  const news = payload.news;
-  const hasAny = banners.length > 0 || alerts.length > 0 || news.length > 0;
-
-  useEffect(() => {
-    if (banners.length <= 1) return;
-    const id = window.setInterval(() => {
-      setActiveBanner((prev) => (prev + 1) % banners.length);
-    }, 5000);
-    return () => window.clearInterval(id);
-  }, [banners.length]);
-
-  useEffect(() => {
-    if (activeBanner >= banners.length) setActiveBanner(0);
-  }, [activeBanner, banners.length]);
-
-  const currentBanner = useMemo(() => {
-    if (!banners.length) return null;
-    return banners[Math.max(0, Math.min(activeBanner, banners.length - 1))];
-  }, [activeBanner, banners]);
-
-  if (loading) {
-    return <div style={{ color: ds.textMuted, fontSize: 13 }}>Cargando contenido de Inicio…</div>;
-  }
-
-  if (!hasAny) {
-    return (
-      <div
-        style={{
-          minHeight: '56vh',
-          border: `1px solid ${ds.borderCard}`,
-          borderRadius: 16,
-          background: ds.bgCard,
-          display: 'grid',
-          placeItems: 'center',
-          textAlign: 'center',
-          padding: 24,
-        }}
-      >
-        <div>
-          <div
-            style={{
-              margin: '0 auto 14px',
-              width: 58,
-              height: 58,
-              borderRadius: 14,
-              background: ds.brand,
-              color: ds.textOnBrand,
-              fontWeight: 800,
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 20,
-            }}
-          >
-            K
-          </div>
-          <h1 style={{ margin: '0 0 8px', color: ds.textPrimary, fontSize: 24 }}>Bienvenido a KOVO</h1>
-          <p style={{ margin: 0, color: ds.textSecondary, fontSize: 14 }}>
-            Bienvenido a KOVO — Tu panel de gestión está listo
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const { alerts, news } = payload;
 
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {currentBanner ? (
-        <section
-          style={{
-            borderRadius: 16,
-            overflow: 'hidden',
-            border: `1px solid ${ds.borderCard}`,
-            background: currentBanner.image_url
-              ? `linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.65)), url(${currentBanner.image_url}) center/cover no-repeat`
-              : 'linear-gradient(135deg, #1e293b, #334155)',
-            color: '#fff',
-            minHeight: 240,
-            display: 'flex',
-            alignItems: 'flex-end',
-          }}
-        >
-          <div style={{ padding: 'clamp(16px, 2.2vw, 24px)', width: '100%' }}>
-            <h2 style={{ margin: '0 0 8px', fontSize: 28, lineHeight: 1.1 }}>{currentBanner.title}</h2>
-            <p style={{ margin: '0 0 12px', fontSize: 14, maxWidth: 760, opacity: 0.95 }}>{currentBanner.description}</p>
-            {currentBanner.link_url ? (
-              <a
-                {...linkProps(currentBanner.link_url)}
-                style={{
-                  display: 'inline-block',
-                  padding: '9px 14px',
-                  borderRadius: 9,
-                  background: '#fff',
-                  color: '#0f172a',
-                  textDecoration: 'none',
-                  fontWeight: 700,
-                  fontSize: 13,
-                }}
-              >
-                {currentBanner.link_text || 'Ver más'}
-              </a>
-            ) : null}
-            {banners.length > 1 ? (
-              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                {banners.map((b, idx) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setActiveBanner(idx)}
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: 999,
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      background: idx === activeBanner ? '#fff' : 'rgba(255,255,255,0.45)',
-                    }}
-                    aria-label={`Ir al banner ${idx + 1}`}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
+    <div className="ki-page">
+      <InicioHero />
 
       {alerts.length > 0 ? (
-        <section
-          style={{
-            background: ds.bgCard,
-            border: `1px solid ${ds.borderCard}`,
-            borderRadius: 14,
-            padding: 'clamp(16px, 2vw, 24px)',
-          }}
-        >
-          <h3 style={{ margin: '0 0 10px', color: ds.textPrimary, fontSize: 16 }}>Alertas</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <section className="ki-sec">
+          <div className="ki-sh">
+            <i />
+            <h2>Alertas</h2>
+            <em>{alerts.length === 1 ? '1 aviso' : `${alerts.length} avisos`}</em>
+          </div>
+          <div className="ki-grid">
             {alerts.map((item) => {
-              const c = alertColors(item.color || 'blue');
+              const { c, b, f, Icon } = ALERT_STYLES[item.color] ?? ALERT_STYLES.blue;
               return (
-                <div key={item.id} style={{ borderRadius: 10, padding: '10px 12px', background: c.bg, color: c.fg }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 999, background: c.dot }} />
-                    <strong style={{ fontSize: 14 }}>{item.title}</strong>
+                <div key={item.id} className="ki-alert" style={{ borderColor: b, borderLeftColor: c, background: f }}>
+                  <span style={{ background: c }}>
+                    <Icon size={23} />
+                  </span>
+                  <div>
+                    <b>{item.title}</b>
+                    <p>{item.description}</p>
                   </div>
-                  <div style={{ fontSize: 13 }}>{item.description}</div>
                 </div>
               );
             })}
@@ -219,42 +194,47 @@ export default function InicioEditorialPage() {
         </section>
       ) : null}
 
-      <section
-        style={{
-          background: ds.bgCard,
-          border: `1px solid ${ds.borderCard}`,
-          borderRadius: 14,
-          padding: 'clamp(16px, 2vw, 24px)',
-        }}
-      >
-        <h3 style={{ margin: '0 0 10px', color: ds.textPrimary, fontSize: 16 }}>Novedades y actualizaciones</h3>
-        {news.length === 0 ? (
-          <div style={{ padding: 12, borderRadius: 10, background: ds.bgApp, color: ds.textSecondary, fontSize: 13 }}>
-            Bienvenido a KOVO. Pronto compartiremos novedades y actualizaciones aquí.
-          </div>
+      <section className="ki-sec">
+        <div className="ki-sh">
+          <i />
+          <h2>Novedades y actualizaciones</h2>
+        </div>
+        {loading ? (
+          <div className="ki-empty">Cargando novedades…</div>
+        ) : news.length === 0 ? (
+          <div className="ki-empty">Pronto compartiremos novedades y actualizaciones aquí.</div>
         ) : (
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
-            {news.map((item) => (
-              <article key={item.id} style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 12, padding: 12 }}>
-                <h4 style={{ margin: '0 0 8px', color: ds.textPrimary, fontSize: 15 }}>{item.title}</h4>
-                <p style={{ margin: 0, color: ds.textSecondary, fontSize: 13, lineHeight: 1.45 }}>{item.description}</p>
-                {item.link_url ? (
-                  <a
-                    {...linkProps(item.link_url)}
-                    style={{
-                      marginTop: 10,
-                      display: 'inline-block',
-                      color: ds.brand,
-                      fontWeight: 700,
-                      fontSize: 12,
-                      textDecoration: 'none',
-                    }}
-                  >
-                    {item.link_text || 'Ver más'}
-                  </a>
-                ) : null}
-              </article>
-            ))}
+          <div className="ki-grid">
+            {news.map((item, index) => {
+              const { bg, t, Icon, tags } = newsStyle(item.title, index);
+              const soon = SOON_PREFIX.test(item.title);
+              return (
+                <article key={item.id} className="ki-news" style={{ background: bg }}>
+                  {soon ? (
+                    <span className="ki-pill" style={{ color: t }}>
+                      Muy pronto
+                    </span>
+                  ) : null}
+                  <span className="ki-news-ic">
+                    <Icon size={25} />
+                  </span>
+                  <h3>{soon ? item.title.replace(SOON_PREFIX, '') || item.title : item.title}</h3>
+                  <p>{item.description}</p>
+                  {tags.length ? (
+                    <div className="ki-tags">
+                      {tags.map((tag) => (
+                        <span key={tag}>{tag}</span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {item.link_url ? (
+                    <a className="ki-link" {...linkProps(item.link_url)}>
+                      {item.link_text || 'Ver más'} →
+                    </a>
+                  ) : null}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
