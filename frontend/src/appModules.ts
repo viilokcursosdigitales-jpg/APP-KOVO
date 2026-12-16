@@ -100,6 +100,7 @@ const PATH_TO_MODULE: Record<string, AppModuleId> = {
   '/control/pedidos': 'ganancia_diaria',
   '/control/costos': 'ganancia_diaria',
   '/control/reglas': 'ganancia_diaria',
+  '/control/precio-flete': 'ganancia_diaria',
   '/control/campanas': 'ganancia_diaria',
 };
 

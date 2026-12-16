@@ -223,6 +223,41 @@ module.exports = function createControlGestionRouter({ pool, verifyToken, scopeT
     }
   });
 
+  async function loadDropiIds(orgId) {
+    const q = await pool.query('SELECT shopify_product_id, dropi_product_id FROM shopify_product_dropi_ids WHERE organization_id=$1', [orgId]);
+    return Object.fromEntries(q.rows.map((r) => [String(r.shopify_product_id), r.dropi_product_id]));
+  }
+
+  router.get('/productos-dropi', async (req, res) => {
+    try {
+      res.json({ links: await loadDropiIds(req.organizationId) });
+    } catch (e) {
+      fail(res, 'productos-dropi GET', e, 'No se pudieron leer los IDs de Dropi');
+    }
+  });
+
+  router.put('/productos-dropi', admin, async (req, res) => {
+    try {
+      const productId = String((req.body && req.body.product_id) || '');
+      const dropiId = String((req.body && req.body.dropi_id) || '').trim();
+      if (!/^\d{1,18}$/.test(productId)) return res.status(400).json({ error: 'Producto no válido' });
+      if (dropiId && !/^[A-Za-z0-9_-]{1,64}$/.test(dropiId)) return res.status(400).json({ error: 'El ID de Dropi solo lleva letras y números' });
+      const orgId = req.organizationId;
+      if (dropiId) {
+        await pool.query(
+          `INSERT INTO shopify_product_dropi_ids (organization_id, shopify_product_id, dropi_product_id, updated_at) VALUES ($1,$2,$3,now())
+           ON CONFLICT (organization_id, shopify_product_id) DO UPDATE SET dropi_product_id=EXCLUDED.dropi_product_id, updated_at=now()`,
+          [orgId, productId, dropiId],
+        );
+      } else {
+        await pool.query('DELETE FROM shopify_product_dropi_ids WHERE organization_id=$1 AND shopify_product_id=$2', [orgId, productId]);
+      }
+      res.json({ links: await loadDropiIds(orgId) });
+    } catch (e) {
+      fail(res, 'productos-dropi PUT', e, 'No se pudo guardar el ID de Dropi');
+    }
+  });
+
   async function loadSettings(orgId) {
     const q = await pool.query('SELECT rules, campaign_channels FROM cg_settings WHERE organization_id=$1', [orgId]);
     const r = q.rows[0] || {};

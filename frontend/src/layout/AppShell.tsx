@@ -171,11 +171,9 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     soonItem('adquisicion', <IconTarget />, ['plataforma']),
     soonItem('lanzamientos', <IconTrendingUp />, ['coaching']),
   ];
-  // Productos físicos: se abre directo el reporte de Dropi; al lado, el registro manual y los costos.
+  // Productos físicos: se abre directo el reporte de Dropi.
   const logistica: NavItem[] = [
     { to: '/reporte-2-dropi', label: 'Reporte Dropi', icon: <IconTruck />, moduleId: 'reporte_2_dropi', models: FISICO },
-    { to: '/logistica/manual', label: 'Registro manual', icon: <IconPencil />, moduleId: 'reporte_2_dropi', models: FISICO },
-    { to: '/logistica/complementario', label: 'Costos de Dropi', icon: <IconCalculadora />, moduleId: 'reporte_2_dropi', models: FISICO },
   ];
   // Dropshipping: productos con sus costos. Producto propio: el stock que lleva Shopify.
   const inventario: NavItem[] = [
@@ -225,6 +223,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/control/equilibrio', label: 'Punto de equilibrio', icon: <IconTarget />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Planeación y presupuesto' },
     { to: '/control/gastos', label: 'Gastos fijos y administración', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Planeación y presupuesto' },
     { to: '/control/pedidos', label: 'Base de pedidos', icon: <IconCart />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Registro de operaciones' },
+    { to: '/control/precio-flete', label: 'Precio y flete por producto', icon: <IconCalculadora />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['propio'], section: 'Costos' },
     { to: '/control/avance', label: 'Avance y rentabilidad', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Control presupuestal' },
     { to: '/control/resultados', label: 'Estado de resultados', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['dropshipping'], section: 'Análisis de resultados' },
     { to: '/ganancia-diaria', label: 'Utilidad diaria estimada', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['propio'], section: 'Análisis de resultados' },

@@ -56,6 +56,7 @@ const ROUTES: Record<string, ModuleHeaderMeta> = {
   '/control/pedidos': m('control', 'Base de pedidos', 'Todos tus pedidos en un solo lugar'),
   '/control/avance': m('control', 'Avance y rentabilidad', 'Cómo vas y qué producto te deja'),
   '/control/resultados': m('control', 'Estado de resultados', 'Lo planeado contra lo real'),
+  '/control/precio-flete': m('control', 'Precio y flete por producto', 'Lo que te cuesta cada producto y cada envío'),
   '/control/reglas': m('control', 'Reglas de cálculo', 'Con qué reglas se calculan tus números'),
   '/control/campanas': m('control', 'Campañas de Meta', 'A qué canal y producto va cada campaña'),
   '/planeacion-ventas': m('control', 'Planeación de ventas', 'Tu plan de ventas por mes'),

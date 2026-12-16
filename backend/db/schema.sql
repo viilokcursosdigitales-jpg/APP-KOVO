@@ -1221,3 +1221,13 @@ CREATE TABLE IF NOT EXISTS og_roles (
 );
 CREATE INDEX IF NOT EXISTS og_roles_by_org ON og_roles (organization_id, area_id, position);
 ALTER TABLE og_roles ENABLE ROW LEVEL SECURITY;
+
+-- Control de gestión: con qué ID de producto de Dropi se cruza cada producto de Shopify.
+CREATE TABLE IF NOT EXISTS shopify_product_dropi_ids (
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  shopify_product_id BIGINT NOT NULL,
+  dropi_product_id TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, shopify_product_id)
+);
+ALTER TABLE shopify_product_dropi_ids ENABLE ROW LEVEL SECURITY;
