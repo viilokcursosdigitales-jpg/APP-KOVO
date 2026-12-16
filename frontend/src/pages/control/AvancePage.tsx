@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { DateRangePicker } from '../../components/DateRangePicker';
@@ -172,7 +173,7 @@ export default function AvancePage() {
             <Notice tone="warn">{`${uncosted.length === 1 ? '1 pedido despachado no tiene costeo y no entra' : `${uncosted.length} pedidos despachados no tienen costeo y no entran`} en el margen: ${[...new Set(uncosted.map((u) => u.products))].slice(0, 5).join(', ')}.`}</Notice>
           ) : null}
           {noProduct > 0 || noChannel > 0 ? (
-            <Notice tone="warn">{`Publicidad sin producto: ${fmt.money(noProduct)}. Sin canal: ${fmt.money(noChannel)}. Asígnalos en «Campañas de Meta».`}</Notice>
+            <Notice tone="warn">{`Publicidad sin producto: ${fmt.money(noProduct)}. Sin canal: ${fmt.money(noChannel)}. `}<Link to="/control/campanas" style={{ color: 'inherit', fontWeight: 600 }}>Asígnalos aquí</Link>.</Notice>
           ) : null}
 
           <Grid>

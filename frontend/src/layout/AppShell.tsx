@@ -226,7 +226,6 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/control/resultados', label: 'Estado de resultados', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Análisis de resultados' },
     { to: '/ganancia-diaria', label: 'Utilidad diaria estimada', icon: <IconTrendingUp />, moduleId: 'ganancia_diaria', models: FISICO, variants: ['propio'], section: 'Análisis de resultados' },
     { to: '/control/reglas', label: 'Reglas de cálculo', icon: <IconSettings />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
-    { to: '/control/campanas', label: 'Campañas de Meta', icon: <IconMegaphone />, moduleId: 'ganancia_diaria', models: FISICO, section: 'Ajustes' },
   ];
   const herramientas: NavItem[] = [
     // En producto propio no se muestra Herramientas: la calculadora es solo para dropshipping.

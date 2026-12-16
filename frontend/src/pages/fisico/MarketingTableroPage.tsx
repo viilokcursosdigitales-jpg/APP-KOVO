@@ -76,7 +76,7 @@ const CHANNELS: Array<{ id: string; title: string; icon: ReactNode; empty: strin
 
 const SHORTCUTS = [
   { to: '/ciclo-venta', title: 'Ciclo de venta', text: 'Del anuncio a la entrega y la recompra.', icon: <IconFunnel /> },
-  { to: '/meta-ads', title: 'Análisis de anuncios', text: 'Qué anuncio vende más y cuánto cuesta cada venta.', icon: <IconMegaphone /> },
+  { to: '/meta-ads', title: 'Campañas Meta', text: 'Qué anuncio vende más y cuánto cuesta cada venta.', icon: <IconMegaphone /> },
   { to: '/analisis-producto', title: 'Análisis de productos', text: 'Qué producto deja más utilidad.', icon: <IconPackage /> },
   { to: '/gasto-publicitario', title: 'Gasto publicitario', text: 'Cuánto inviertes cada día.', icon: <IconTrendingUp /> },
 ];
