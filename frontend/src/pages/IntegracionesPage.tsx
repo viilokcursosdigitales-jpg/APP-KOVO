@@ -12,7 +12,7 @@ import { IconPlus, IconRefresh } from '../design-system/icons';
  * se sigue creando y gestionando en su pantalla de siempre.
  */
 
-type ProviderId = 'shopify' | 'meta' | 'pancake' | 'crm' | 'dropi' | 'whop' | 'dominio' | 'drive';
+type ProviderId = 'claude' | 'shopify' | 'meta' | 'pancake' | 'crm' | 'dropi' | 'whop' | 'dominio' | 'drive';
 
 type Provider = {
   id: ProviderId;
@@ -31,6 +31,15 @@ type Provider = {
 const FOUNDER_EMAIL = 'cavimo25@gmail.com';
 
 const PROVIDERS: Provider[] = [
+  {
+    id: 'claude',
+    name: 'Claude',
+    moduleId: '',
+    path: '/conexion-claude',
+    description: 'Tu cuenta de Claude, conectada a esta empresa para trabajar el Motor creativo.',
+    bullets: ['Avatares y ángulos', 'Guiones y textos de anuncios', 'Qué repetir y qué cambiar'],
+    models: ['servicio'],
+  },
   {
     id: 'shopify',
     name: 'Shopify',
@@ -112,6 +121,7 @@ type ConnectionCard = {
 /* ---------- Logos ---------- */
 
 const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
+  claude: { src: '/integraciones/claude.svg', alt: 'Claude' },
   shopify: { src: '/integraciones/shopify.png', alt: 'Shopify' },
   meta: { src: '/integraciones/meta-ads.jpg', alt: 'Meta Ads' },
   pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
@@ -360,6 +370,19 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
   const out: ConnectionCard[] = [];
   const jobs: Promise<void>[] = [];
 
+  if (allowed.has('claude')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/claude-conector');
+        const r = await apiFetch('/api/claude-conector/conexiones');
+        if (!r.ok) return;
+        const j = (await r.json()) as { conexiones?: Array<{ id: number; persona: string }> };
+        for (const c of j.conexiones || []) {
+          out.push({ key: `claude-${c.id}`, provider: 'claude', title: 'Claude', subtitle: c.persona, ok: true, statusLabel: 'Conectado' });
+        }
+      })().catch(() => undefined),
+    );
+  }
   if (allowed.has('shopify')) {
     jobs.push(
       (async () => {
@@ -534,7 +557,7 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
   }
 
   await Promise.all(jobs);
-  const order: ProviderId[] = ['shopify', 'meta', 'pancake', 'crm', 'dropi', 'whop', 'dominio', 'drive'];
+  const order: ProviderId[] = ['claude', 'shopify', 'meta', 'pancake', 'crm', 'dropi', 'whop', 'dominio', 'drive'];
   out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
   return out;
 }
@@ -593,7 +616,7 @@ export default function IntegracionesPage() {
   };
 
   const counts = useMemo(() => {
-    const c: Record<ProviderId, number> = { shopify: 0, meta: 0, pancake: 0, crm: 0, dropi: 0, whop: 0, dominio: 0, drive: 0 };
+    const c: Record<ProviderId, number> = { claude: 0, shopify: 0, meta: 0, pancake: 0, crm: 0, dropi: 0, whop: 0, dominio: 0, drive: 0 };
     for (const card of cards) c[card.provider] += 1;
     return c;
   }, [cards]);

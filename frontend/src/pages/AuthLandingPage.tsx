@@ -213,7 +213,9 @@ export default function AuthLandingPage() {
   const [regLoading, setRegLoading] = useState(false);
 
   if (!authLoading && isAuthenticated) {
-    return <Navigate to={postLoginPath(moduleAccess, undefined)} replace />;
+    // Quien venía a dar permiso al conector de Claude vuelve a esa pantalla (esta redirección se adelanta a la del formulario).
+    const pending = typeof state?.from === 'string' && state.from.startsWith('/conectar-claude/') ? state.from : undefined;
+    return <Navigate to={postLoginPath(moduleAccess, pending)} replace />;
   }
 
   async function handleLogin(e: FormEvent) {

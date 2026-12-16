@@ -58,6 +58,9 @@ const MkProduccionPage = lazy(() => import('./pages/marketing/MkProduccionPage')
 const MkResultadosPage = lazy(() => import('./pages/marketing/MkResultadosPage'));
 const MkPruebasPage = lazy(() => import('./pages/marketing/MkPruebasPage'));
 const MkTraspasoPage = lazy(() => import('./pages/marketing/MkTraspasoPage'));
+const MotorCreativoPage = lazy(() => import('./pages/marketing/MotorCreativoPage'));
+const ConexionClaudePage = lazy(() => import('./pages/ConexionClaudePage'));
+const ConectarClaudePage = lazy(() => import('./pages/ConectarClaudePage'));
 const VtInicioPage = lazy(() => import('./pages/venta/VtInicioPage'));
 const VtPipelinePage = lazy(() => import('./pages/venta/VtPipelinePage'));
 const VtSeguimientoPage = lazy(() => import('./pages/venta/VtSeguimientoPage'));
@@ -190,6 +193,7 @@ export default function App() {
         <Route path="/privacy" element={<PrivacyPage />} />
 
         <Route element={<PrivateRoute />}>
+          <Route path="/conectar-claude/:id" element={<RouteErrorBoundary><ConectarClaudePage /></RouteErrorBoundary>} />
           <Route element={<AppShell />}>
             <Route element={<ModuleGuard />}>
               <Route path="/inicio" element={<InicioPorModelo />} />
@@ -269,6 +273,8 @@ export default function App() {
               <Route path="/control/plan" element={<RouteErrorBoundary><PlanPage /></RouteErrorBoundary>} />
               <Route path="/control/equilibrio" element={<RouteErrorBoundary><EquilibrioPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios" element={<RouteErrorBoundary><MkInicioPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/motor" element={<RouteErrorBoundary><MotorCreativoPage /></RouteErrorBoundary>} />
+              <Route path="/conexion-claude" element={<RouteErrorBoundary><ConexionClaudePage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/estrategia" element={<RouteErrorBoundary><MkEstrategiaPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/inteligencia" element={<RouteErrorBoundary><MkInteligenciaPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/produccion" element={<RouteErrorBoundary><MkProduccionPage /></RouteErrorBoundary>} />

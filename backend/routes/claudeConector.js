@@ -1,0 +1,462 @@
+'use strict';
+
+/**
+ * Conector de Claude: KOVO como servidor MCP (Streamable HTTP, sin estado) con su propio OAuth 2.1.
+ *
+ *   /.well-known/oauth-protected-resource[/mcp]  y  /.well-known/oauth-authorization-server
+ *   POST /oauth/register   registro dinámico (solo redirecciones de Claude o de este mismo equipo)
+ *   GET  /oauth/authorize  valida y manda a la pantalla de permiso /conectar-claude/:id
+ *   POST /oauth/token      código + PKCE, o refresh token (rota)
+ *   POST /mcp              herramientas del Motor creativo, con Bearer
+ *   /api/claude-conector   pantalla de permiso y gestión de conexiones (sesión normal de KOVO)
+ *
+ * Cada permiso queda atado a UNA empresa. En cada llamada se revisa de nuevo que la persona siga
+ * siendo dueña o administradora, que la empresa exista, sea de servicios y tenga el plan activo.
+ */
+
+const crypto = require('crypto');
+const express = require('express');
+const { MotorError } = require('../motor/datos');
+
+const ACCESS_TTL_S = 3600;
+const CODE_TTL_S = 300;
+const REQUEST_TTL_S = 900;
+const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const CLAUDE_CALLBACKS = ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'];
+
+const token = () => crypto.randomBytes(32).toString('base64url');
+const hash = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+
+function redirectAllowed(uri) {
+  if (CLAUDE_CALLBACKS.includes(uri)) return true;
+  try {
+    const u = new URL(uri);
+    return u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.username && !u.hash;
+  } catch {
+    return false;
+  }
+}
+
+const S = (description) => ({ type: 'string', description });
+const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const many = (items) => ({ type: 'array', items });
+
+function buildTools(motor) {
+  const after = async (ctx, mensaje) => {
+    const e = await motor.estadoParaClaude(ctx.orgId, ctx.empresa);
+    return { guardado: mensaje, etapa: e.etapa, le_toca_a_la_persona: e.le_toca_a_la_persona, que_haces_tu: e.que_haces_tu };
+  };
+  return [
+    {
+      name: 'kovo_estado',
+      description: 'Úsala siempre primero. Devuelve la empresa conectada, en qué etapa va su Motor creativo, qué debes hacer ahora, las reglas y todo lo guardado.',
+      inputSchema: obj({}),
+      readOnly: true,
+      run: (ctx) => motor.estadoParaClaude(ctx.orgId, ctx.empresa),
+    },
+    {
+      name: 'kovo_guardar_servicios',
+      description: 'Etapa 2. Guarda la lista completa de servicios de la empresa (reemplaza la anterior). La persona la confirma en KOVO.',
+      inputSchema: obj({ servicios: many(obj({ nombre: S('Nombre del servicio'), incluye: S('Qué incluye'), precio: S('Precio con moneda; vacío si no se sabe') }, ['nombre'])) }, ['servicios']),
+      run: async (ctx, a) => {
+        await motor.guardarServicios(ctx.orgId, a, 'claude');
+        return after(ctx, 'Servicios guardados. Falta que la persona los confirme en KOVO.');
+      },
+    },
+    {
+      name: 'kovo_guardar_datos',
+      description: 'Etapa 3. Guarda la voz del cliente ya ordenada y el servicio que se va a empujar. Sin nombres, teléfonos ni correos de clientes.',
+      inputSchema: obj({ servicio_foco: S('Servicio que la persona decidió empujar primero'), voz_cliente: S('Dolores, deseos, objeciones y frases textuales'), sin_datos: { type: 'boolean', description: 'true si la persona dice que no tiene testimonios ni chats' } }),
+      run: async (ctx, a) => {
+        await motor.guardarDatos(ctx.orgId, a, 'claude');
+        return after(ctx, 'Datos guardados.');
+      },
+    },
+    {
+      name: 'kovo_guardar_angulos',
+      description: 'Etapa 4. Guarda avatares y hasta 5 ángulos (reemplaza los anteriores). La persona los aprueba en KOVO; si los cambias, hay que aprobarlos otra vez.',
+      inputSchema: obj(
+        {
+          avatares: many(obj({ nombre: S('Quién es'), momento: S('En qué momento le duele'), dolor: S('Dolor'), deseo: S('Deseo'), objecion: S('Objeción') }, ['nombre'])),
+          angulos: { ...many(obj({ nombre: S('Nombre corto del ángulo'), avatar: S('A qué avatar le habla'), idea: S('La idea en 2 líneas'), gancho: S('Un gancho hablado'), prioridad: { type: 'string', enum: ['base', 'testeo'] }, evidencia: S('De dónde sale, o "hipótesis"') }, ['nombre', 'gancho', 'evidencia'])), maxItems: 5 },
+        },
+        ['angulos'],
+      ),
+      run: async (ctx, a) => {
+        await motor.guardarAngulos(ctx.orgId, a, 'claude');
+        return after(ctx, 'Ángulos guardados. Falta que la persona los apruebe en KOVO.');
+      },
+    },
+    {
+      name: 'kovo_agregar_referencias',
+      description: 'Etapa 5. Agrega anuncios de referencia reales a Inteligencia de mercado.',
+      inputSchema: obj({ referencias: many(obj({ competidor: S('Quién lo paga'), titulo: S('De qué es el anuncio'), url: S('Enlace real'), dias_activo: { type: 'integer', description: 'Días activo, si se ve' }, angulo: S('Ángulo aprobado al que sirve'), como_adaptarla: S('Guion o idea adaptada a esta empresa') }, ['competidor', 'url', 'como_adaptarla'])) }, ['referencias']),
+      run: async (ctx, a) => after(ctx, `${await motor.agregarReferencias(ctx.orgId, a)} referencias guardadas en Inteligencia de mercado.`),
+    },
+    {
+      name: 'kovo_guardar_estrategia',
+      description: 'Etapa 6. Guarda la hoja de estrategia. La persona la aprueba en KOVO.',
+      inputSchema: obj({ a_quien: S('A quién le habla'), dolor: S('Qué le duele'), oferta: S('Qué le ofrece'), mensaje: S('Mensaje central'), angulos: S('Ángulos por orden de prioridad'), validar: S('Qué validar antes de invertir') }, ['a_quien', 'mensaje']),
+      run: async (ctx, a) => {
+        await motor.guardarEstrategia(ctx.orgId, a);
+        return after(ctx, 'Estrategia guardada. Falta que la persona la apruebe en KOVO.');
+      },
+    },
+    {
+      name: 'kovo_crear_piezas',
+      description: 'Etapa 7. Crea los anuncios (guion, textos y brief) como tarjetas en Producción creativa, en la columna Guion.',
+      inputSchema: obj({ piezas: many(obj({ titulo: S('Título de la tarjeta'), angulo: S('Ángulo aprobado'), guion: S('Ganchos, guion o texto de la imagen, texto principal, título, botón y brief') }, ['titulo', 'angulo', 'guion'])) }, ['piezas']),
+      run: async (ctx, a) => {
+        const nuevos = await motor.crearPiezas(ctx.orgId, a);
+        return after(ctx, `Piezas creadas en Producción creativa (ids ${nuevos.join(', ')}).`);
+      },
+    },
+    {
+      name: 'kovo_actualizar_pieza',
+      description: 'Reemplaza el guion de una pieza de esta ola que todavía no esté publicada.',
+      inputSchema: obj({ id: { type: 'integer' }, guion: S('Guion completo ya corregido') }, ['id', 'guion']),
+      run: async (ctx, a) => {
+        await motor.actualizarPieza(ctx.orgId, a);
+        return after(ctx, 'Guion actualizado.');
+      },
+    },
+    {
+      name: 'kovo_resultados',
+      description: 'Leads por pieza y ángulo, y gasto en anuncios, de los últimos 30 días. No incluye datos personales de los leads.',
+      inputSchema: obj({}),
+      readOnly: true,
+      run: (ctx) => motor.resultados(ctx.orgId),
+    },
+    {
+      name: 'kovo_guardar_revision',
+      description: 'Etapa 9. Guarda qué se aprendió y deja la siguiente prueba en Pruebas y aprendizajes.',
+      inputSchema: obj({ conclusiones: S('Qué repetir, iterar y cambiar, y con cuántos datos'), siguiente_prueba: S('La única cosa a probar ahora'), que_esperamos: S('Qué se espera que pase') }, ['conclusiones', 'siguiente_prueba']),
+      run: async (ctx, a) => {
+        await motor.guardarRevision(ctx.orgId, a);
+        return after(ctx, 'Revisión guardada.');
+      },
+    },
+  ];
+}
+
+module.exports = function createClaudeConector({ pool, motor, verifyToken, getRoleTier, computeSubscriptionAccess }) {
+  const root = express.Router();
+  const tools = buildTools(motor);
+
+  function baseUrl(req) {
+    const fixed = String(process.env.MCP_PUBLIC_URL || process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
+    if (fixed) return fixed;
+    return `${req.protocol}://${req.get('host')}`;
+  }
+
+  // Freno simple a los endpoints sin sesión (por IP, en memoria).
+  const hits = new Map();
+  function limit(max) {
+    return (req, res, next) => {
+      const now = Date.now();
+      if (hits.size > 5000) hits.clear();
+      const key = `${req.path}|${req.ip}`;
+      const h = hits.get(key);
+      if (!h || h.reset < now) {
+        hits.set(key, { n: 1, reset: now + 600_000 });
+        return next();
+      }
+      if (++h.n > max) return res.status(429).json({ error: 'temporarily_unavailable' });
+      next();
+    };
+  }
+
+  /* ------------------------------- descubrimiento ------------------------------- */
+  root.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], (req, res) => {
+    const b = baseUrl(req);
+    res.json({ resource: `${b}/mcp`, authorization_servers: [b], scopes_supported: ['motor'], bearer_methods_supported: ['header'], resource_name: 'KOVO' });
+  });
+  root.get(['/.well-known/oauth-authorization-server', '/.well-known/oauth-authorization-server/mcp'], (req, res) => {
+    const b = baseUrl(req);
+    res.json({
+      issuer: b,
+      authorization_endpoint: `${b}/oauth/authorize`,
+      token_endpoint: `${b}/oauth/token`,
+      registration_endpoint: `${b}/oauth/register`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      scopes_supported: ['motor'],
+    });
+  });
+
+  /* ------------------------------------ OAuth ----------------------------------- */
+  root.post('/oauth/register', limit(30), async (req, res) => {
+    const uris = req.body && req.body.redirect_uris;
+    if (!Array.isArray(uris) || !uris.length || uris.length > 10 || !uris.every((u) => typeof u === 'string' && redirectAllowed(u))) {
+      return res.status(400).json({ error: 'invalid_redirect_uri', error_description: 'KOVO solo acepta conexiones desde Claude.' });
+    }
+    try {
+      // Registros que nunca llegaron a conectarse: se limpian al día siguiente.
+      await pool.query(
+        `DELETE FROM mc_oauth_clients c WHERE c.created_at < now() - interval '1 day'
+           AND NOT EXISTS (SELECT 1 FROM mc_grants g WHERE g.client_id = c.client_id)`,
+      );
+      const id = token();
+      const name = String(req.body.client_name || 'Claude').slice(0, 120);
+      await pool.query('INSERT INTO mc_oauth_clients (client_id, client_name, redirect_uris) VALUES ($1,$2,$3::jsonb)', [id, name, JSON.stringify(uris)]);
+      res.status(201).json({
+        client_id: id,
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+        client_name: name,
+        redirect_uris: uris,
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+      });
+    } catch (e) {
+      console.error('[claude-conector] register', e.message);
+      res.status(500).json({ error: 'server_error' });
+    }
+  });
+
+  root.get('/oauth/authorize', limit(120), async (req, res) => {
+    const q = req.query;
+    const fail = (msg) => res.status(400).type('text/plain').send(msg);
+    try {
+      const c = await pool.query('SELECT redirect_uris FROM mc_oauth_clients WHERE client_id=$1', [String(q.client_id || '')]);
+      if (!c.rows[0]) return fail('Esta solicitud de conexión no es válida. Vuelve a agregar el conector de KOVO en Claude.');
+      const redirect = String(q.redirect_uri || '');
+      if (!c.rows[0].redirect_uris.includes(redirect)) return fail('La dirección de retorno no coincide con la registrada.');
+      const challenge = String(q.code_challenge || '');
+      if (q.response_type !== 'code' || q.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return fail('La solicitud de conexión está incompleta.');
+      await pool.query('DELETE FROM mc_oauth_requests WHERE expires_at < now()');
+      const id = token();
+      await pool.query(
+        `INSERT INTO mc_oauth_requests (id_hash, client_id, redirect_uri, state, code_challenge, expires_at)
+         VALUES ($1,$2,$3,$4,$5, now() + ($6::int * interval '1 second'))`,
+        [hash(id), String(q.client_id), redirect, q.state == null ? null : String(q.state).slice(0, 2000), challenge, REQUEST_TTL_S],
+      );
+      res.redirect(302, `${baseUrl(req)}/conectar-claude/${id}`);
+    } catch (e) {
+      console.error('[claude-conector] authorize', e.message);
+      res.status(500).type('text/plain').send('No se pudo iniciar la conexión. Intenta otra vez.');
+    }
+  });
+
+  root.post('/oauth/token', limit(300), express.urlencoded({ extended: false, limit: '32kb' }), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const b = req.body || {};
+    const access = token();
+    const refresh = token();
+    const ok = () => res.json({ access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh, scope: 'motor' });
+    const bad = () => res.status(400).json({ error: 'invalid_grant' });
+    try {
+      if (b.grant_type === 'authorization_code') {
+        if (!b.code || !b.code_verifier) return bad();
+        const challenge = crypto.createHash('sha256').update(String(b.code_verifier)).digest('base64url');
+        // Un solo UPDATE: el código se consume y no puede usarse dos veces.
+        const q = await pool.query(
+          `UPDATE mc_grants SET code_hash = NULL, code_challenge = NULL, code_expires_at = NULL,
+                  access_hash = $1, access_expires_at = now() + ($2::int * interval '1 second'), refresh_hash = $3
+            WHERE code_hash = $4 AND code_challenge = $5 AND code_expires_at > now() AND client_id = $6 AND redirect_uri = $7
+            RETURNING id, organization_id, user_id`,
+          [hash(access), ACCESS_TTL_S, hash(refresh), hash(b.code), challenge, String(b.client_id || ''), String(b.redirect_uri || '')],
+        );
+        const g = q.rows[0];
+        if (!g) return bad();
+        // Volver a conectar la misma persona y empresa reemplaza el permiso anterior.
+        await pool.query('DELETE FROM mc_grants WHERE organization_id=$1 AND user_id=$2 AND id <> $3', [g.organization_id, g.user_id, g.id]);
+        return ok();
+      }
+      if (b.grant_type === 'refresh_token') {
+        if (!b.refresh_token) return bad();
+        const q = await pool.query(
+          `UPDATE mc_grants SET access_hash = $1, access_expires_at = now() + ($2::int * interval '1 second'), refresh_hash = $3
+            WHERE refresh_hash = $4 AND ($5 = '' OR client_id = $5) RETURNING id`,
+          [hash(access), ACCESS_TTL_S, hash(refresh), hash(b.refresh_token), String(b.client_id || '')],
+        );
+        return q.rowCount ? ok() : bad();
+      }
+      return res.status(400).json({ error: 'unsupported_grant_type' });
+    } catch (e) {
+      console.error('[claude-conector] token', e.message);
+      res.status(500).json({ error: 'server_error' });
+    }
+  });
+
+  /** null si la empresa puede usar el conector con esta persona; si no, el motivo. */
+  async function motivoSinAcceso(org, userId, email) {
+    if (!org || org.deleted_at) return 'Esta empresa ya no está disponible en KOVO.';
+    if (org.business_model !== 'servicio') return 'El Motor creativo es solo para empresas de servicios.';
+    const tier = await getRoleTier(userId, org.id);
+    if (tier !== 'owner' && tier !== 'admin') return 'Solo el dueño o un administrador de la empresa puede usar esta conexión.';
+    const access = await computeSubscriptionAccess(org.id, email);
+    if (!access.canAccess) return 'El plan de esta empresa en KOVO no está activo.';
+    return null;
+  }
+
+  /* ------------------ pantalla de permiso y gestión (sesión de KOVO) ------------------ */
+  const api = express.Router();
+  api.use(verifyToken);
+
+  api.get('/solicitudes/:id', async (req, res) => {
+    try {
+      const r = await pool.query('SELECT 1 FROM mc_oauth_requests WHERE id_hash=$1 AND expires_at > now()', [hash(req.params.id)]);
+      if (!r.rowCount) return res.status(404).json({ error: 'Esta solicitud venció o ya se usó. Vuelve a Claude y toca Conectar otra vez.' });
+      const q = await pool.query(
+        `SELECT o.id, o.name, o.business_model, o.deleted_at FROM organizations o
+           JOIN organization_members m ON m.organization_id = o.id
+          WHERE m.user_id = $1 AND m.is_active AND m.role IN ('owner','admin')
+            AND o.deleted_at IS NULL AND o.business_model = 'servicio'
+          ORDER BY o.name`,
+        [req.user.userId],
+      );
+      const empresas = [];
+      for (const o of q.rows) if (!(await motivoSinAcceso(o, req.user.userId, req.user.email))) empresas.push({ id: o.id, name: o.name });
+      res.json({ empresas });
+    } catch (e) {
+      console.error('[claude-conector] solicitud', e.message);
+      res.status(500).json({ error: 'No se pudo abrir la solicitud' });
+    }
+  });
+
+  api.post('/solicitudes/:id/responder', async (req, res) => {
+    try {
+      const permitir = req.body && req.body.permitir === true;
+      const orgId = Number(req.body && req.body.organization_id);
+      if (permitir) {
+        if (!Number.isInteger(orgId) || orgId <= 0) return res.status(400).json({ error: 'Elige una empresa' });
+        const o = await pool.query('SELECT id, business_model, deleted_at FROM organizations WHERE id=$1', [orgId]);
+        const motivo = await motivoSinAcceso(o.rows[0], req.user.userId, req.user.email);
+        if (motivo) return res.status(403).json({ error: motivo });
+      }
+      const r = await pool.query('DELETE FROM mc_oauth_requests WHERE id_hash=$1 AND expires_at > now() RETURNING *', [hash(req.params.id)]);
+      const s = r.rows[0];
+      if (!s) return res.status(404).json({ error: 'Esta solicitud venció o ya se usó. Vuelve a Claude y toca Conectar otra vez.' });
+      const url = new URL(s.redirect_uri);
+      if (permitir) {
+        const code = token();
+        await pool.query(
+          `INSERT INTO mc_grants (organization_id, user_id, client_id, redirect_uri, code_hash, code_challenge, code_expires_at)
+           VALUES ($1,$2,$3,$4,$5,$6, now() + ($7::int * interval '1 second'))`,
+          [orgId, req.user.userId, s.client_id, s.redirect_uri, hash(code), s.code_challenge, CODE_TTL_S],
+        );
+        url.searchParams.set('code', code);
+      } else {
+        url.searchParams.set('error', 'access_denied');
+      }
+      if (s.state != null) url.searchParams.set('state', s.state);
+      res.json({ redirect: url.toString() });
+    } catch (e) {
+      console.error('[claude-conector] responder', e.message);
+      res.status(500).json({ error: 'No se pudo completar la conexión' });
+    }
+  });
+
+  api.get('/conexiones', async (req, res) => {
+    try {
+      const q = await pool.query(
+        `SELECT g.id, g.created_at, g.last_used_at, u.name AS persona FROM mc_grants g JOIN users u ON u.id = g.user_id
+          WHERE g.organization_id = $1 AND g.refresh_hash IS NOT NULL
+            AND EXISTS (SELECT 1 FROM organization_members m WHERE m.organization_id = $1 AND m.user_id = $2 AND m.is_active)
+          ORDER BY g.created_at DESC`,
+        [req.user.organizationId, req.user.userId],
+      );
+      res.json({ url: `${baseUrl(req)}/mcp`, conexiones: q.rows });
+    } catch (e) {
+      console.error('[claude-conector] conexiones', e.message);
+      res.status(500).json({ error: 'No se pudieron leer las conexiones' });
+    }
+  });
+
+  api.delete('/conexiones/:id', async (req, res) => {
+    try {
+      const tier = await getRoleTier(req.user.userId, req.user.organizationId);
+      if (tier !== 'owner' && tier !== 'admin') return res.status(403).json({ error: 'No tienes permisos para esta acción' });
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Conexión no válida' });
+      const q = await pool.query('DELETE FROM mc_grants WHERE id=$1 AND organization_id=$2', [id, req.user.organizationId]);
+      if (!q.rowCount) return res.status(404).json({ error: 'Esa conexión ya no existe' });
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[claude-conector] desconectar', e.message);
+      res.status(500).json({ error: 'No se pudo desconectar' });
+    }
+  });
+  root.use('/api/claude-conector', api);
+
+  /* ------------------------------------- MCP ------------------------------------ */
+  function unauthorized(req, res) {
+    res
+      .status(401)
+      .set('WWW-Authenticate', `Bearer resource_metadata="${baseUrl(req)}/.well-known/oauth-protected-resource/mcp"`)
+      .json({ error: 'invalid_token' });
+  }
+
+  root.post('/mcp', async (req, res) => {
+    const auth = String(req.headers.authorization || '');
+    if (!auth.startsWith('Bearer ')) return unauthorized(req, res);
+    let ctx;
+    try {
+      const q = await pool.query(
+        `UPDATE mc_grants g SET last_used_at = now() FROM users u, organizations o
+          WHERE g.access_hash = $1 AND g.access_expires_at > now() AND u.id = g.user_id AND o.id = g.organization_id
+          RETURNING g.user_id, u.email, o.id, o.name, o.business_model, o.deleted_at`,
+        [hash(auth.slice(7))],
+      );
+      const g = q.rows[0];
+      if (!g) return unauthorized(req, res);
+      ctx = { orgId: g.id, empresa: g.name, motivo: await motivoSinAcceso(g, g.user_id, g.email) };
+    } catch (e) {
+      console.error('[claude-conector] mcp auth', e.message);
+      return res.status(500).json({ error: 'server_error' });
+    }
+
+    const msg = req.body;
+    if (!msg || Array.isArray(msg) || msg.jsonrpc !== '2.0') {
+      return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+    }
+    if (msg.id === undefined || msg.id === null) return res.status(202).end();
+    const reply = (result) => res.json({ jsonrpc: '2.0', id: msg.id, result });
+    const rpcError = (code, message) => res.json({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
+    const text = (t, isError = false) => reply({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
+
+    switch (msg.method) {
+      case 'initialize': {
+        const asked = msg.params && msg.params.protocolVersion;
+        return reply({
+          protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
+          capabilities: { tools: {} },
+          serverInfo: { name: 'kovo', title: 'KOVO · Motor creativo', version: '1.0.0' },
+          instructions: 'KOVO guía la estrategia creativa de una empresa de servicios en 9 etapas. Llama a kovo_estado antes de hacer nada: ahí están la etapa actual, qué toca y las reglas.',
+        });
+      }
+      case 'ping':
+        return reply({});
+      case 'tools/list':
+        return reply({
+          tools: tools.map((t) => ({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.inputSchema,
+            annotations: { readOnlyHint: Boolean(t.readOnly), destructiveHint: false, openWorldHint: false },
+          })),
+        });
+      case 'tools/call': {
+        const tool = tools.find((t) => t.name === (msg.params && msg.params.name));
+        if (!tool) return rpcError(-32602, 'Herramienta desconocida');
+        if (ctx.motivo) return text(ctx.motivo, true);
+        const args = msg.params.arguments;
+        try {
+          return text(JSON.stringify(await tool.run(ctx, args && typeof args === 'object' ? args : {}), null, 2));
+        } catch (e) {
+          if (e instanceof MotorError) return text(e.message, true);
+          console.error(`[claude-conector] ${tool.name}`, e.message);
+          return text('KOVO tuvo un problema al hacer eso. Intenta otra vez en un momento.', true);
+        }
+      }
+      default:
+        return rpcError(-32601, 'Método no soportado');
+    }
+  });
+  root.all('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ error: 'method_not_allowed' }));
+
+  return root;
+};

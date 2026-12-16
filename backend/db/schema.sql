@@ -1231,3 +1231,44 @@ CREATE TABLE IF NOT EXISTS shopify_product_dropi_ids (
   PRIMARY KEY (organization_id, shopify_product_id)
 );
 ALTER TABLE shopify_product_dropi_ids ENABLE ROW LEVEL SECURITY;
+
+-- Motor creativo (empresas de servicios) y conector de Claude (OAuth + MCP).
+CREATE TABLE IF NOT EXISTS mc_motor (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mc_oauth_clients (
+  client_id TEXT PRIMARY KEY,
+  client_name TEXT NOT NULL DEFAULT '',
+  redirect_uris JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mc_oauth_requests (
+  id_hash TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES mc_oauth_clients (client_id) ON DELETE CASCADE,
+  redirect_uri TEXT NOT NULL,
+  state TEXT,
+  code_challenge TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mc_grants (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  client_id TEXT NOT NULL REFERENCES mc_oauth_clients (client_id) ON DELETE CASCADE,
+  redirect_uri TEXT NOT NULL,
+  code_hash TEXT UNIQUE,
+  code_challenge TEXT,
+  code_expires_at TIMESTAMPTZ,
+  access_hash TEXT UNIQUE,
+  access_expires_at TIMESTAMPTZ,
+  refresh_hash TEXT UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS mc_grants_by_org ON mc_grants (organization_id);
+ALTER TABLE mc_motor ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mc_oauth_clients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mc_oauth_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mc_grants ENABLE ROW LEVEL SECURITY;

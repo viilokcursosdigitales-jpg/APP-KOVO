@@ -159,6 +159,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const marketing: NavItem[] = [
     { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
     { to: '/marketing/servicios', label: 'Marketing · Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/motor', label: 'Motor creativo', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/estrategia', label: '1 · Estrategia', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/inteligencia', label: '2 · Inteligencia de mercado', icon: <IconFunnel />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/produccion', label: '3 · Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },

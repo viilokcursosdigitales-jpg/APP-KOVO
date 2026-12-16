@@ -1452,6 +1452,14 @@ app.use(
   require('./routes/venta')({ pool, verifyToken, scopeToOrganization, requireRole, fetchCampaignSpend: controlCampaignSpend }),
 );
 
+// Motor creativo para empresas de servicios y su conector de Claude (OAuth + MCP en /mcp).
+const motorCreativo = require('./motor/datos').createMotor({ pool, fetchCampaignSpend: controlCampaignSpend });
+app.use(
+  '/api/motor-creativo',
+  require('./routes/motorCreativo')({ pool, motor: motorCreativo, verifyToken, scopeToOrganization, requireRole }),
+);
+app.use(require('./routes/claudeConector')({ pool, motor: motorCreativo, verifyToken, getRoleTier, computeSubscriptionAccess }));
+
 // Proyectos en curso para empresas de servicios: etapas, entregas, tareas y horas.
 app.use('/api/proyectos', require('./routes/proyectos')({ pool, verifyToken, scopeToOrganization, requireRole }));
 app.use('/api/organigrama', require('./routes/organigrama')({ pool, verifyToken, scopeToOrganization, requireRole }));
