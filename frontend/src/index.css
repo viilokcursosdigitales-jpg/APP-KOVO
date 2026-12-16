@@ -386,7 +386,7 @@ body {
 .kvp-ph u + u { width: 60%; margin-top: 6px; }
 .kvp-flow { position: relative; z-index: 2; margin: -64px 22px 0; background: #fff; border-radius: 20px; box-shadow: 0 14px 36px rgba(20, 30, 70, 0.14); display: flex; align-items: center; padding: 15px 20px; gap: 14px; overflow-x: auto; }
 .kvp-step { display: flex; align-items: center; gap: 11px; flex: none; }
-.kvp-step-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 20px; background: var(--ic); }
+.kvp-step-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--c); background: var(--ic); }
 .kvp-step b { display: block; font-size: 24px; font-weight: 900; color: var(--c); line-height: 1; }
 .kvp-step small { display: block; font-size: 11.5px; color: #667085; font-weight: 700; margin-top: 3px; white-space: nowrap; }
 .kvp-line { flex: 1; min-width: 16px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--a), var(--z)); opacity: 0.45; }
@@ -443,8 +443,8 @@ body {
 .kvm-group.open { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #081134), color-mix(in srgb, var(--c) 42%, #081134)); border-color: color-mix(in srgb, var(--c2) 60%, transparent); box-shadow: 0 10px 26px color-mix(in srgb, var(--c) 38%, transparent); }
 .kvm-head { width: 100%; display: flex; gap: 10px; align-items: center; padding: 7px; border: 0; background: none; color: #e6edff; font: inherit; cursor: pointer; border-radius: 15px; text-align: left; }
 .kvm-head:hover { background: rgba(255, 255, 255, 0.06); }
-.kvm-ic { width: 36px; height: 36px; flex: none; padding: 0; border-radius: 12px; display: grid; place-items: center; font-size: 17px; background: linear-gradient(135deg, var(--c), var(--c2)); border: 1.5px solid rgba(255, 255, 255, 0.45); box-shadow: 0 6px 16px rgba(5, 25, 85, 0.35); }
-.kvm-group.open .kvm-ic { background: #fff; }
+.kvm-ic { color: #fff; width: 36px; height: 36px; flex: none; padding: 0; border-radius: 12px; display: grid; place-items: center; font-size: 17px; background: linear-gradient(135deg, var(--c), var(--c2)); border: 1.5px solid rgba(255, 255, 255, 0.45); box-shadow: 0 6px 16px rgba(5, 25, 85, 0.35); }
+.kvm-group.open .kvm-ic { background: #fff; color: var(--c); }
 .kvm-name { flex: 1; min-width: 0; }
 .kvm-name b { display: block; font-size: 13.5px; }
 .kvm-name small { display: block; font-size: 10.5px; color: #8fa3da; margin-top: 1px; }

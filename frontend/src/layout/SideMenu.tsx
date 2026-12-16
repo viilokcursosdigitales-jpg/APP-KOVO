@@ -1,6 +1,7 @@
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { OrgAvatar, PhotoBadge } from '../components/OrgLogo';
+import { LineIcon } from '../design-system/LineIcon';
 import { AREA_STYLE, isRouteActive, matchesQuery, menuRows, type MenuEntry } from './menuAreas';
 
 type Item = MenuEntry & { icon: ReactNode };
@@ -66,7 +67,7 @@ export function SideMenu({ orgName, orgSubtitle, logo, photo, top, sections, col
               onToggle();
             }}
           >
-            {(AREA_STYLE[g.id] ?? AREA_STYLE.configuracion).icon}
+            <LineIcon name={(AREA_STYLE[g.id] ?? AREA_STYLE.configuracion).icon} />
           </button>
         ))}
       </aside>
@@ -83,7 +84,9 @@ export function SideMenu({ orgName, orgSubtitle, logo, photo, top, sections, col
       return (
         <div key={g.id} className={`kvm-group${isOpen ? ' open' : ''}`} style={areaVars(g.id)}>
           <button type="button" className="kvm-head" aria-expanded={isOpen} onClick={() => setOpen({ route: routeGroup, id: isOpen ? null : g.id })}>
-            <span className="kvm-ic">{st.icon}</span>
+            <span className="kvm-ic">
+              <LineIcon name={st.icon} />
+            </span>
             <span className="kvm-name">
               <b>{g.label}</b>
               <small>{st.hint}</small>
@@ -137,7 +140,7 @@ export function SideMenu({ orgName, orgSubtitle, logo, photo, top, sections, col
         </button>
       </div>
       <label className="kvm-search">
-        <span aria-hidden>🔍</span>
+        <LineIcon name="search" size={16} />
         <input type="search" placeholder="Buscar módulo…" aria-label="Buscar módulo" value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>
       <nav className="kvm-nav">

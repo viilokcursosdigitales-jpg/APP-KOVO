@@ -1,4 +1,5 @@
 import { Fragment, type CSSProperties } from 'react';
+import { LineIcon } from '../design-system/LineIcon';
 import { STAGE_LABEL, STAGES, type Funnel, type Piece, type TeamMember } from './api';
 import { FUNNEL_INFO, NETWORKS } from './cards';
 import { STAGE_INFO, type PieceFilter } from './stages';
@@ -40,7 +41,9 @@ export function ProdHero({ pieces, canAdd, onNew }: { pieces: Piece[] | null; ca
           <Fragment key={st}>
             {i > 0 ? <div className="kvp-line" style={{ '--a': STAGE_INFO[STAGES[i - 1]].vars['--c'], '--z': STAGE_INFO[st].vars['--c'] } as CSSProperties} /> : null}
             <div className="kvp-step" style={STAGE_INFO[st].vars as CSSProperties}>
-              <div className="kvp-step-ic">{STAGE_INFO[st].icon}</div>
+              <div className="kvp-step-ic">
+                <LineIcon name={STAGE_INFO[st].icon} size={22} />
+              </div>
               <div>
                 <b>{pieces ? pieces.filter((p) => p.stage === st).length : '·'}</b>
                 <small>{STAGE_LABEL[st]}</small>
@@ -83,7 +86,7 @@ export function ProdFilters({ pieces, team, value, onChange }: { pieces: Piece[]
           </option>
         ))}
       </select>
-      <input className="kvp-search" type="search" placeholder="🔍  Buscar pieza…" aria-label="Buscar pieza" value={value.q} onChange={(e) => onChange({ ...value, q: e.target.value })} />
+      <input className="kvp-search" type="search" placeholder="Buscar pieza…" aria-label="Buscar pieza" value={value.q} onChange={(e) => onChange({ ...value, q: e.target.value })} />
     </div>
   );
 }

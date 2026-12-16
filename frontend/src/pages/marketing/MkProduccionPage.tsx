@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Card, Page } from '../../control/ui';
+import { LineIcon } from '../../design-system/LineIcon';
 import { ProdFilters, ProdHero } from '../../marketing/ProdHeader';
 import { filterPieces, NO_FILTER, STAGE_INFO } from '../../marketing/stages';
 import { ds } from '../../design-system/ds';
@@ -285,7 +286,9 @@ export default function MkProduccionPage() {
                 style={STAGE_INFO[st].vars as CSSProperties}
               >
                 <div className="kvp-col-hd">
-                  <span className="kvp-col-ic">{STAGE_INFO[st].icon}</span>
+                  <span className="kvp-col-ic">
+                    <LineIcon name={STAGE_INFO[st].icon} />
+                  </span>
                   <div style={{ minWidth: 0 }}>
                     <div className="kvp-col-name">{STAGE_LABEL[st]}</div>
                     <div className="kvp-col-hint">{STAGE_INFO[st].hint}</div>

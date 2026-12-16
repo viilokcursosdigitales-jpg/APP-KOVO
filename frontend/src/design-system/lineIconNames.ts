@@ -1,0 +1,18 @@
+export type LineIconName =
+  | 'megaphone'
+  | 'cart'
+  | 'truck'
+  | 'box'
+  | 'flow'
+  | 'target'
+  | 'wallet'
+  | 'calc'
+  | 'plug'
+  | 'gear'
+  | 'bulb'
+  | 'pen'
+  | 'clap'
+  | 'eye'
+  | 'send'
+  | 'heart'
+  | 'search';

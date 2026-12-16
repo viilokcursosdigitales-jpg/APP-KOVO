@@ -1,19 +1,21 @@
 /** Colores, textos y agrupación del menú lateral de módulos. */
 
-type AreaStyle = { icon: string; hint: string; c: string; c2: string; after?: string };
+import type { LineIconName } from '../design-system/lineIconNames';
+
+type AreaStyle = { icon: LineIconName; hint: string; c: string; c2: string; after?: string };
 
 export const AREA_STYLE: Record<string, AreaStyle> = {
-  marketing: { icon: '📣', hint: 'Atraer clientes', c: '#7c4ddb', c2: '#a77bf3', after: 'Medición' },
-  ventas: { icon: '🤝', hint: 'Convertir y cobrar', c: '#159a63', c2: '#3ccf8e', after: 'Operar' },
-  logistica: { icon: '🚚', hint: 'Despachar y entregar', c: '#c2540a', c2: '#f08a3c' },
-  inventario: { icon: '📦', hint: 'Productos y existencias', c: '#a87708', c2: '#e3b341' },
-  operacion: { icon: '⚙️', hint: 'Entregar y organizar', c: '#d07c08', c2: '#ffb347' },
-  control: { icon: '🎯', hint: 'Planear y medir', c: '#4f46e5', c2: '#818cf8' },
-  finanzas: { icon: '💰', hint: 'Controlar el dinero', c: '#2f6fe4', c2: '#5a9dff' },
-  salud: { icon: '❤️', hint: 'Tu bienestar', c: '#d14343', c2: '#f28080' },
-  herramientas: { icon: '🧰', hint: 'Calculadoras y archivos', c: '#d03a6e', c2: '#ff7aa8' },
-  integraciones: { icon: '🔌', hint: 'Conecta tus plataformas', c: '#0e7490', c2: '#22d3ee' },
-  configuracion: { icon: '🛠️', hint: 'Cuenta, empresa y equipo', c: '#55637a', c2: '#94a3b8' },
+  marketing: { icon: 'megaphone', hint: 'Atraer clientes', c: '#7c4ddb', c2: '#a77bf3', after: 'Medición' },
+  ventas: { icon: 'cart', hint: 'Convertir y cobrar', c: '#159a63', c2: '#3ccf8e', after: 'Operar' },
+  logistica: { icon: 'truck', hint: 'Despachar y entregar', c: '#c2540a', c2: '#f08a3c' },
+  inventario: { icon: 'box', hint: 'Productos y existencias', c: '#a87708', c2: '#e3b341' },
+  operacion: { icon: 'flow', hint: 'Entregar y organizar', c: '#d07c08', c2: '#ffb347' },
+  control: { icon: 'target', hint: 'Planear y medir', c: '#4f46e5', c2: '#818cf8' },
+  finanzas: { icon: 'wallet', hint: 'Controlar el dinero', c: '#2f6fe4', c2: '#5a9dff' },
+  salud: { icon: 'heart', hint: 'Tu bienestar', c: '#d14343', c2: '#f28080' },
+  herramientas: { icon: 'calc', hint: 'Calculadoras y archivos', c: '#d03a6e', c2: '#ff7aa8' },
+  integraciones: { icon: 'plug', hint: 'Conecta tus plataformas', c: '#0e7490', c2: '#22d3ee' },
+  configuracion: { icon: 'gear', hint: 'Cuenta, empresa y equipo', c: '#55637a', c2: '#94a3b8' },
 };
 
 export type MenuEntry = { to: string; label: string; section?: string; soon?: boolean };
