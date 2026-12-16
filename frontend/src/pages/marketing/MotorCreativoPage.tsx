@@ -3,8 +3,8 @@
  * y la persona revisa, edita y aprueba aquí.
  */
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { IconArrowRight, IconCheck, IconLock } from '@tabler/icons-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { IconArrowRight, IconBriefcase, IconCheck, IconDeviceLaptop, IconLock, IconPackage, IconSchool } from '@tabler/icons-react';
 import { Page } from '../../control/ui';
 import { getJson } from '../../control/api';
 import { sendJson } from '../../fisico/data';
@@ -24,7 +24,12 @@ type Avatar = { nombre: string; momento: string; dolor: string; deseo: string; o
 type Pieza = { id: number; title: string; stage: string; angle: string; script: string };
 type Referencia = { id: number; competitor: string; title: string; url: string; days_active: number; angle: string; notes: string };
 type Estrategia = Record<'a_quien' | 'dolor' | 'oferta' | 'mensaje' | 'angulos' | 'validar', string>;
+type TipoId = 'servicio' | 'fisico' | 'plataforma' | 'curso';
+type Textos = { nombre: string; uno: string; varios: string; placeholder: string; precio: string; incluye: string };
+type TipoResumen = { id: TipoId; nombre: string; ejemplo: string; empezado: boolean; etapa_actual: number };
 type Estado = {
+  tipo: TipoId;
+  textos: Textos;
   etapa_actual: number;
   etapas: Etapa[];
   conectado: boolean;
@@ -45,6 +50,12 @@ type Estado = {
 };
 
 const API = '/api/motor-creativo';
+const TIPOS: { id: TipoId; nombre: string; Icon: typeof IconBriefcase }[] = [
+  { id: 'servicio', nombre: 'Servicios', Icon: IconBriefcase },
+  { id: 'fisico', nombre: 'Productos físicos', Icon: IconPackage },
+  { id: 'plataforma', nombre: 'Plataformas', Icon: IconDeviceLaptop },
+  { id: 'curso', nombre: 'Cursos', Icon: IconSchool },
+];
 const COLORS = ['#7c4ddb', '#e08a14', '#1f9d55', '#2f6fe4', '#d03a6e'];
 const card: CSSProperties = { background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: 16 };
 const primary: CSSProperties = { ...buttonSt(false), background: ds.brand, borderColor: ds.brand, color: ds.textOnBrand, cursor: 'pointer' };
@@ -84,25 +95,25 @@ function Servicios({ s, canEdit, save, busy }: PanelProps) {
       {rows.map((r, i) => (
         <div key={i} style={{ ...card, borderLeft: `4px solid ${COLORS[i % COLORS.length]}`, display: 'grid', gap: 8 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr) auto', gap: 8 }}>
-            <input style={input} value={r.nombre} disabled={!canEdit} placeholder="Implantación del sistema de ventas" aria-label="Nombre del servicio" onChange={(e) => set(i, 'nombre', e.target.value)} />
-            <input style={input} value={r.precio} disabled={!canEdit} placeholder="800 USD" aria-label="Precio" onChange={(e) => set(i, 'precio', e.target.value)} />
+            <input style={input} value={r.nombre} disabled={!canEdit} placeholder={s.textos.placeholder} aria-label="Nombre" onChange={(e) => set(i, 'nombre', e.target.value)} />
+            <input style={input} value={r.precio} disabled={!canEdit} placeholder={s.textos.precio} aria-label="Precio" onChange={(e) => set(i, 'precio', e.target.value)} />
             {canEdit ? (
-              <button type="button" style={soft} aria-label="Quitar servicio" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+              <button type="button" style={soft} aria-label="Quitar" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
                 ×
               </button>
             ) : null}
           </div>
-          <textarea style={{ ...area, minHeight: 54 }} value={r.incluye} disabled={!canEdit} placeholder="Qué incluye" aria-label="Qué incluye" onChange={(e) => set(i, 'incluye', e.target.value)} />
+          <textarea style={{ ...area, minHeight: 54 }} value={r.incluye} disabled={!canEdit} placeholder={s.textos.incluye} aria-label={s.textos.incluye} onChange={(e) => set(i, 'incluye', e.target.value)} />
         </div>
       ))}
       {canEdit ? (
         <>
           <button type="button" style={dashed} onClick={() => setRows([...rows, { nombre: '', incluye: '', precio: '' }])}>
-            + Agregar servicio
+            + Agregar {s.textos.uno}
           </button>
           <div style={row}>
             <button type="button" style={primary} disabled={busy || empty} onClick={() => void save('/servicios', 'PUT', { servicios: rows, confirmar: true })}>
-              {s.servicios_confirmados ? 'Guardar cambios' : 'Confirmar servicios'}
+              {s.servicios_confirmados ? 'Guardar cambios' : `Confirmar ${s.textos.varios}`}
             </button>
           </div>
         </>
@@ -118,9 +129,9 @@ function Datos({ s, canEdit, save, busy }: PanelProps) {
   return (
     <div style={{ ...card, display: 'grid', gap: 12 }}>
       <label style={{ display: 'grid', gap: 6, ...small }}>
-        <b>Servicio que vas a empujar primero</b>
+        <b>El {s.textos.uno} que vas a empujar primero</b>
         <select style={input} value={foco} disabled={!canEdit} onChange={(e) => setFoco(e.target.value)}>
-          <option value="">Elige un servicio</option>
+          <option value="">Elige un {s.textos.uno}</option>
           {s.servicios.map((x) => (
             <option key={x.nombre}>{x.nombre}</option>
           ))}
@@ -332,7 +343,57 @@ function Empty({ children }: { children: ReactNode }) {
   return <div style={{ ...card, fontSize: 13, color: ds.textSecondary, lineHeight: 1.5 }}>{children}</div>;
 }
 
+function Elegir({ onElegir }: { onElegir: (t: TipoId) => void }) {
+  const { organization } = useAuth();
+  const [tipos, setTipos] = useState<TipoResumen[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let off = false;
+    getJson<{ tipos: TipoResumen[] }>(`${API}/tipos?t=${Date.now()}`, 'No se pudo abrir el Motor creativo')
+      .then((r) => !off && setTipos(r.tipos))
+      .catch((e: Error) => !off && setError(e.message));
+    return () => {
+      off = true;
+    };
+  }, []);
+  return (
+    <Page>
+      <CreativeHeader kicker={`Marketing · ${organization?.name || 'Tu empresa'}`} line1="Motor" line2="creativo" sub="De tu cliente ideal a tus anuncios publicados, una etapa a la vez." chips={[]} />
+      {error ? <Notice tone="bad">{error}</Notice> : null}
+      <div style={{ ...card, padding: 22 }}>
+        <div style={{ fontSize: 19, fontWeight: 700, color: ds.textPrimary }}>¿Para qué vas a crear los anuncios?</div>
+        <p style={{ margin: '6px 0 18px', fontSize: 13, color: ds.textSecondary }}>Cada opción tiene sus propias etapas y su propio avance. Puedes usar varias.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          {TIPOS.map(({ id, nombre, Icon }) => {
+            const r = tipos?.find((x) => x.id === id);
+            return (
+              <button key={id} type="button" onClick={() => onElegir(id)} style={{ ...card, cursor: 'pointer', textAlign: 'left', fontFamily: ds.font, border: r?.empezado ? `2px solid ${ds.brand}` : `1px solid ${ds.borderCard}` }}>
+                <span style={{ display: 'grid', placeItems: 'center', width: 42, height: 42, borderRadius: 12, background: ds.brandBg, color: ds.brand }}>
+                  <Icon size={23} aria-hidden />
+                </span>
+                <span style={{ display: 'block', marginTop: 12, fontSize: 15, fontWeight: 700, color: ds.textPrimary }}>{nombre}</span>
+                <span style={{ display: 'block', marginTop: 3, fontSize: 13, color: ds.textSecondary }}>{r?.ejemplo || ' '}</span>
+                <span style={{ display: 'block', marginTop: 12, fontSize: 12, fontWeight: 600, color: r?.empezado ? ds.brand : ds.textSecondary }}>
+                  {!r ? ' ' : !r.empezado ? 'Sin empezar' : r.etapa_actual > 9 ? 'Ola completa' : `Vas en la etapa ${r.etapa_actual} de 9`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </Page>
+  );
+}
+
 export default function MotorCreativoPage() {
+  const [params, setParams] = useSearchParams();
+  const tipo = TIPOS.find((t) => t.id === params.get('tipo'))?.id;
+  const elegir = (t: TipoId) => setParams({ tipo: t });
+  // La key reinicia la pantalla al cambiar de tipo: nada de un Motor se cuela en otro.
+  return tipo ? <Motor key={tipo} tipo={tipo} onElegir={elegir} /> : <Elegir onElegir={elegir} />;
+}
+
+function Motor({ tipo, onElegir }: { tipo: TipoId; onElegir: (t: TipoId) => void }) {
   const { organization } = useAuth();
   const canEdit = useCanEdit();
   const [s, setS] = useState<Estado | null>(null);
@@ -342,26 +403,26 @@ export default function MotorCreativoPage() {
   const [version, setVersion] = useState(0);
 
   const reload = useCallback(async () => {
-    const r = await getJson<Estado>(`${API}?t=${Date.now()}`, 'No se pudo abrir el Motor creativo');
+    const r = await getJson<Estado>(`${API}?tipo=${tipo}&t=${Date.now()}`, 'No se pudo abrir el Motor creativo');
     setS(r);
     setVersion((v) => v + 1);
-  }, []);
+  }, [tipo]);
 
   useEffect(() => {
     let off = false;
-    getJson<Estado>(`${API}?t=${Date.now()}`, 'No se pudo abrir el Motor creativo')
+    getJson<Estado>(`${API}?tipo=${tipo}&t=${Date.now()}`, 'No se pudo abrir el Motor creativo')
       .then((r) => !off && setS(r))
       .catch((e: Error) => !off && setError(e.message));
     return () => {
       off = true;
     };
-  }, []);
+  }, [tipo]);
 
   const save: Save = async (path, method, body) => {
     setBusy(true);
     setError('');
     try {
-      setS(await sendJson<Estado>(`${API}${path}`, method, body));
+      setS(await sendJson<Estado>(`${API}${path}?tipo=${tipo}`, method, body));
       setVersion((v) => v + 1);
       setElegida(null);
     } catch (e) {
@@ -392,6 +453,14 @@ export default function MotorCreativoPage() {
     <Page>
       <CreativeHeader kicker={`Marketing · ${organization?.name || 'Tu empresa'}`} line1="Motor" line2="creativo" sub="De tu cliente ideal a tus anuncios publicados, una etapa a la vez." chips={chips} />
       {error ? <Notice tone="bad">{error}</Notice> : null}
+      <div role="group" aria-label="Para qué son los anuncios" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {TIPOS.map(({ id, nombre, Icon }) => (
+          <button key={id} type="button" aria-pressed={id === tipo} onClick={() => onElegir(id)} style={{ ...soft, borderRadius: 999, ...(id === tipo ? { background: ds.brand, borderColor: ds.brand, color: ds.textOnBrand } : null) }}>
+            <Icon size={16} aria-hidden />
+            {nombre}
+          </button>
+        ))}
+      </div>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <nav aria-label="Etapas del Motor creativo" style={{ flex: '1 1 230px', maxWidth: 290, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {s.etapas.map((e) => {

@@ -42,98 +42,100 @@ const obj = (properties, required = []) => ({ type: 'object', properties, requir
 const many = (items) => ({ type: 'array', items });
 
 function buildTools(motor) {
-  const after = async (ctx, mensaje) => {
-    const e = await motor.estadoParaClaude(ctx.orgId, ctx.empresa);
+  const TIPO = { type: 'string', enum: ['servicio', 'fisico', 'plataforma', 'curso'], description: 'Para qué son los creativos: servicio, fisico (productos físicos), plataforma o curso. Cada tipo tiene su propio avance.' };
+  const conTipo = (schema) => ({ ...schema, properties: { tipo: TIPO, ...schema.properties }, required: ['tipo', ...(schema.required || [])] });
+  const after = async (ctx, tipo, mensaje) => {
+    const e = await motor.estadoParaClaude(ctx.orgId, ctx.empresa, tipo);
     return { guardado: mensaje, etapa: e.etapa, le_toca_a_la_persona: e.le_toca_a_la_persona, que_haces_tu: e.que_haces_tu };
   };
   return [
     {
       name: 'kovo_estado',
-      description: 'Úsala siempre primero. Devuelve la empresa conectada, en qué etapa va su Motor creativo, qué debes hacer ahora, las reglas y todo lo guardado.',
-      inputSchema: obj({}),
+      description: 'Úsala siempre primero. Sin tipo, devuelve en qué va cada uno de los 4 tipos de Motor creativo. Con tipo, devuelve la etapa de ese Motor, qué debes hacer ahora, las reglas y todo lo guardado.',
+      inputSchema: obj({ tipo: TIPO }),
       readOnly: true,
-      run: (ctx) => motor.estadoParaClaude(ctx.orgId, ctx.empresa),
+      run: (ctx, a) => motor.estadoParaClaude(ctx.orgId, ctx.empresa, a.tipo),
     },
     {
       name: 'kovo_guardar_servicios',
-      description: 'Etapa 2. Guarda la lista completa de servicios de la empresa (reemplaza la anterior). La persona la confirma en KOVO.',
-      inputSchema: obj({ servicios: many(obj({ nombre: S('Nombre del servicio'), incluye: S('Qué incluye'), precio: S('Precio con moneda; vacío si no se sabe') }, ['nombre'])) }, ['servicios']),
+      description: 'Etapa 2. Guarda la lista completa de lo que se vende en ese tipo: servicios, productos, planes o cursos (reemplaza la anterior). La persona la confirma en KOVO.',
+      inputSchema: conTipo(obj({ servicios: many(obj({ nombre: S('Nombre del servicio'), incluye: S('Qué incluye'), precio: S('Precio con moneda; vacío si no se sabe') }, ['nombre'])) }, ['servicios'])),
       run: async (ctx, a) => {
-        await motor.guardarServicios(ctx.orgId, a, 'claude');
-        return after(ctx, 'Servicios guardados. Falta que la persona los confirme en KOVO.');
+        await motor.guardarServicios(ctx.orgId, a.tipo, a, 'claude');
+        return after(ctx, a.tipo, 'Servicios guardados. Falta que la persona los confirme en KOVO.');
       },
     },
     {
       name: 'kovo_guardar_datos',
       description: 'Etapa 3. Guarda la voz del cliente ya ordenada y el servicio que se va a empujar. Sin nombres, teléfonos ni correos de clientes.',
-      inputSchema: obj({ servicio_foco: S('Servicio que la persona decidió empujar primero'), voz_cliente: S('Dolores, deseos, objeciones y frases textuales'), sin_datos: { type: 'boolean', description: 'true si la persona dice que no tiene testimonios ni chats' } }),
+      inputSchema: conTipo(obj({ servicio_foco: S('Servicio que la persona decidió empujar primero'), voz_cliente: S('Dolores, deseos, objeciones y frases textuales'), sin_datos: { type: 'boolean', description: 'true si la persona dice que no tiene testimonios ni chats' } })),
       run: async (ctx, a) => {
-        await motor.guardarDatos(ctx.orgId, a, 'claude');
-        return after(ctx, 'Datos guardados.');
+        await motor.guardarDatos(ctx.orgId, a.tipo, a, 'claude');
+        return after(ctx, a.tipo, 'Datos guardados.');
       },
     },
     {
       name: 'kovo_guardar_angulos',
       description: 'Etapa 4. Guarda avatares y hasta 5 ángulos (reemplaza los anteriores). La persona los aprueba en KOVO; si los cambias, hay que aprobarlos otra vez.',
-      inputSchema: obj(
+      inputSchema: conTipo(obj(
         {
           avatares: many(obj({ nombre: S('Quién es'), momento: S('En qué momento le duele'), dolor: S('Dolor'), deseo: S('Deseo'), objecion: S('Objeción') }, ['nombre'])),
           angulos: { ...many(obj({ nombre: S('Nombre corto del ángulo'), avatar: S('A qué avatar le habla'), idea: S('La idea en 2 líneas'), gancho: S('Un gancho hablado'), prioridad: { type: 'string', enum: ['base', 'testeo'] }, evidencia: S('De dónde sale, o "hipótesis"') }, ['nombre', 'gancho', 'evidencia'])), maxItems: 5 },
         },
         ['angulos'],
-      ),
+      )),
       run: async (ctx, a) => {
-        await motor.guardarAngulos(ctx.orgId, a, 'claude');
-        return after(ctx, 'Ángulos guardados. Falta que la persona los apruebe en KOVO.');
+        await motor.guardarAngulos(ctx.orgId, a.tipo, a, 'claude');
+        return after(ctx, a.tipo, 'Ángulos guardados. Falta que la persona los apruebe en KOVO.');
       },
     },
     {
       name: 'kovo_agregar_referencias',
       description: 'Etapa 5. Agrega anuncios de referencia reales a Inteligencia de mercado.',
-      inputSchema: obj({ referencias: many(obj({ competidor: S('Quién lo paga'), titulo: S('De qué es el anuncio'), url: S('Enlace real'), dias_activo: { type: 'integer', description: 'Días activo, si se ve' }, angulo: S('Ángulo aprobado al que sirve'), como_adaptarla: S('Guion o idea adaptada a esta empresa') }, ['competidor', 'url', 'como_adaptarla'])) }, ['referencias']),
-      run: async (ctx, a) => after(ctx, `${await motor.agregarReferencias(ctx.orgId, a)} referencias guardadas en Inteligencia de mercado.`),
+      inputSchema: conTipo(obj({ referencias: many(obj({ competidor: S('Quién lo paga'), titulo: S('De qué es el anuncio'), url: S('Enlace real'), dias_activo: { type: 'integer', description: 'Días activo, si se ve' }, angulo: S('Ángulo aprobado al que sirve'), como_adaptarla: S('Guion o idea adaptada a esta empresa') }, ['competidor', 'url', 'como_adaptarla'])) }, ['referencias'])),
+      run: async (ctx, a) => after(ctx, a.tipo, `${await motor.agregarReferencias(ctx.orgId, a.tipo, a)} referencias guardadas en Inteligencia de mercado.`),
     },
     {
       name: 'kovo_guardar_estrategia',
       description: 'Etapa 6. Guarda la hoja de estrategia. La persona la aprueba en KOVO.',
-      inputSchema: obj({ a_quien: S('A quién le habla'), dolor: S('Qué le duele'), oferta: S('Qué le ofrece'), mensaje: S('Mensaje central'), angulos: S('Ángulos por orden de prioridad'), validar: S('Qué validar antes de invertir') }, ['a_quien', 'mensaje']),
+      inputSchema: conTipo(obj({ a_quien: S('A quién le habla'), dolor: S('Qué le duele'), oferta: S('Qué le ofrece'), mensaje: S('Mensaje central'), angulos: S('Ángulos por orden de prioridad'), validar: S('Qué validar antes de invertir') }, ['a_quien', 'mensaje'])),
       run: async (ctx, a) => {
-        await motor.guardarEstrategia(ctx.orgId, a);
-        return after(ctx, 'Estrategia guardada. Falta que la persona la apruebe en KOVO.');
+        await motor.guardarEstrategia(ctx.orgId, a.tipo, a);
+        return after(ctx, a.tipo, 'Estrategia guardada. Falta que la persona la apruebe en KOVO.');
       },
     },
     {
       name: 'kovo_crear_piezas',
       description: 'Etapa 7. Crea los anuncios (guion, textos y brief) como tarjetas en Producción creativa, en la columna Guion.',
-      inputSchema: obj({ piezas: many(obj({ titulo: S('Título de la tarjeta'), angulo: S('Ángulo aprobado'), guion: S('Ganchos, guion o texto de la imagen, texto principal, título, botón y brief') }, ['titulo', 'angulo', 'guion'])) }, ['piezas']),
+      inputSchema: conTipo(obj({ piezas: many(obj({ titulo: S('Título de la tarjeta'), angulo: S('Ángulo aprobado'), guion: S('Ganchos, guion o texto de la imagen, texto principal, título, botón y brief') }, ['titulo', 'angulo', 'guion'])) }, ['piezas'])),
       run: async (ctx, a) => {
-        const nuevos = await motor.crearPiezas(ctx.orgId, a);
-        return after(ctx, `Piezas creadas en Producción creativa (ids ${nuevos.join(', ')}).`);
+        const nuevos = await motor.crearPiezas(ctx.orgId, a.tipo, a);
+        return after(ctx, a.tipo, `Piezas creadas en Producción creativa (ids ${nuevos.join(', ')}).`);
       },
     },
     {
       name: 'kovo_actualizar_pieza',
       description: 'Reemplaza el guion de una pieza de esta ola que todavía no esté publicada.',
-      inputSchema: obj({ id: { type: 'integer' }, guion: S('Guion completo ya corregido') }, ['id', 'guion']),
+      inputSchema: conTipo(obj({ id: { type: 'integer' }, guion: S('Guion completo ya corregido') }, ['id', 'guion'])),
       run: async (ctx, a) => {
-        await motor.actualizarPieza(ctx.orgId, a);
-        return after(ctx, 'Guion actualizado.');
+        await motor.actualizarPieza(ctx.orgId, a.tipo, a);
+        return after(ctx, a.tipo, 'Guion actualizado.');
       },
     },
     {
       name: 'kovo_resultados',
       description: 'Leads por pieza y ángulo, y gasto en anuncios, de los últimos 30 días. No incluye datos personales de los leads.',
-      inputSchema: obj({}),
+      inputSchema: conTipo(obj({})),
       readOnly: true,
-      run: (ctx) => motor.resultados(ctx.orgId),
+      run: (ctx, a) => motor.resultados(ctx.orgId, a.tipo),
     },
     {
       name: 'kovo_guardar_revision',
       description: 'Etapa 9. Guarda qué se aprendió y deja la siguiente prueba en Pruebas y aprendizajes.',
-      inputSchema: obj({ conclusiones: S('Qué repetir, iterar y cambiar, y con cuántos datos'), siguiente_prueba: S('La única cosa a probar ahora'), que_esperamos: S('Qué se espera que pase') }, ['conclusiones', 'siguiente_prueba']),
+      inputSchema: conTipo(obj({ conclusiones: S('Qué repetir, iterar y cambiar, y con cuántos datos'), siguiente_prueba: S('La única cosa a probar ahora'), que_esperamos: S('Qué se espera que pase') }, ['conclusiones', 'siguiente_prueba'])),
       run: async (ctx, a) => {
-        await motor.guardarRevision(ctx.orgId, a);
-        return after(ctx, 'Revisión guardada.');
+        await motor.guardarRevision(ctx.orgId, a.tipo, a);
+        return after(ctx, a.tipo, 'Revisión guardada.');
       },
     },
   ];
