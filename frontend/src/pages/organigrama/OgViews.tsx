@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { ds } from '../../design-system/ds';
+import { AreaIcon } from './AreaIcon';
 import { Avatar } from '../../marketing/CardBits';
 import type { OgArea, OgRole } from '../../organigrama/api';
 import { areaVars, isVacant, rolesOf } from '../../organigrama/calc';
@@ -13,8 +14,8 @@ export function RoleList({ areas, roles, personOf, onPick }: { areas: OgArea[]; 
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {areas.map((a) => (
         <div key={a.id} style={{ ...(areaVars(a.color) as CSSProperties), background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, overflow: 'hidden' }}>
-          <div style={{ padding: '9px 14px', color: '#fff', fontWeight: 800, background: `linear-gradient(135deg, ${a.color}, ${areaVars(a.color)['--c2']})` }}>
-            {a.icon} {a.name}
+          <div style={{ padding: '9px 14px', color: '#fff', fontWeight: 800, display: 'flex', gap: 9, alignItems: 'center', background: `linear-gradient(135deg, ${a.color}, ${areaVars(a.color)['--c2']})` }}>
+            <AreaIcon value={a.icon} size={28} /> {a.name}
           </div>
           {rolesOf(roles, a.id).map((r) => (
             <button key={r.id} type="button" onClick={() => onPick(r.id)} style={{ all: 'unset', boxSizing: 'border-box', width: '100%', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center', padding: '9px 14px', borderTop: `1px solid ${ds.borderCard}` }}>

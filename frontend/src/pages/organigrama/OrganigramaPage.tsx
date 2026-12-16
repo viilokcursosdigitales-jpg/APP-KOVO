@@ -1,3 +1,4 @@
+import { AreaIcon, TabIcon } from './AreaIcon';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Page } from '../../control/ui';
 import { CreativeHeader } from '../../design-system/CreativeHeader';
@@ -93,7 +94,7 @@ export default function OrganigramaPage() {
     if (!name || !data) return;
     setErr('');
     try {
-      const a = await createArea({ name, color: AREA_COLORS[areas.length % AREA_COLORS.length], icon: '🌿' });
+      const a = await createArea({ name, color: AREA_COLORS[areas.length % AREA_COLORS.length], icon: 'users' });
       setData((cur) => (cur ? { ...cur, areas: [...cur.areas, a] } : cur));
       setNewArea(null);
       setSel({ kind: 'area', id: a.id });
@@ -225,8 +226,9 @@ export default function OrganigramaPage() {
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
               <div style={{ display: 'flex', background: ds.bgSubtle, borderRadius: 11, padding: 3 }}>
-                {([['arbol', '🌳 Árbol'], ['lista', '☰ Lista'], ['persona', '👤 Por persona']] as [View, string][]).map(([v, l]) => (
-                  <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} style={{ all: 'unset', cursor: 'pointer', padding: '7px 14px', fontSize: 13, fontWeight: 700, borderRadius: 9, color: view === v ? ds.textPrimary : ds.textMuted, background: view === v ? ds.bgCard : 'transparent', boxShadow: view === v ? '0 1px 4px rgba(0,0,0,.12)' : 'none' }}>
+                {([['arbol', 'Árbol'], ['lista', 'Lista'], ['persona', 'Por persona']] as [View, string][]).map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} style={{ all: 'unset', cursor: 'pointer', display: 'flex', gap: 7, alignItems: 'center', padding: '7px 14px', fontSize: 13, fontWeight: 700, borderRadius: 9, color: view === v ? ds.textPrimary : ds.textMuted, background: view === v ? ds.bgCard : 'transparent', boxShadow: view === v ? '0 1px 4px rgba(0,0,0,.12)' : 'none' }}>
+                    <TabIcon view={v} />
                     {l}
                   </button>
                 ))}
@@ -325,8 +327,8 @@ export default function OrganigramaPage() {
                               <span style={{ position: 'absolute', right: 11, top: 11, background: 'rgba(255,255,255,.25)', borderRadius: 999, fontSize: 11, fontWeight: 800, padding: '2px 9px' }}>
                                 {col.length} {col.length === 1 ? 'puesto' : 'puestos'}
                               </span>
-                              <div style={{ fontSize: 26, lineHeight: 1 }}>{a.icon || '🌿'}</div>
-                              <div style={{ fontSize: 16, fontWeight: 900, marginTop: 4, lineHeight: 1.1 }}>{a.name}</div>
+                              <AreaIcon value={a.icon} />
+                              <div style={{ fontSize: 16, fontWeight: 900, marginTop: 9, lineHeight: 1.1 }}>{a.name}</div>
                               {a.objective ? <div style={{ fontSize: 11.5, marginTop: 5, lineHeight: 1.35, opacity: 0.95 }}>{a.objective}</div> : null}
                             </div>
                             <div className="og-rail">

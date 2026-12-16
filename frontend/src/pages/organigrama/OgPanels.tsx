@@ -1,3 +1,5 @@
+import { AreaIcon } from './AreaIcon';
+import { AREA_ICONS, iconKey } from './areaIcons';
 import { useState, type CSSProperties } from 'react';
 import { ds } from '../../design-system/ds';
 import { buttonSt } from '../../fisico/format';
@@ -291,7 +293,7 @@ export function AreaPanel({
       color={d.color}
       head={
         <>
-          <span style={{ fontSize: 30 }}>{d.icon || '🌿'}</span>
+          <AreaIcon value={d.icon} size={42} />
           <div>
             <b style={{ fontSize: 15.5, display: 'block' }}>{area.name}</b>
             <small style={{ fontSize: 11.5, opacity: 0.9 }}>Área · {count} {count === 1 ? 'puesto' : 'puestos'}</small>
@@ -333,8 +335,23 @@ export function AreaPanel({
         <input style={input} value={d.name} disabled={!canEdit} onChange={(e) => set('name', e.target.value)} />
       </div>
       <div style={fl}>
-        <span style={label}>Icono (un emoji)</span>
-        <input style={{ ...input, width: 90 }} value={d.icon} maxLength={4} disabled={!canEdit} onChange={(e) => set('icon', e.target.value)} />
+        <span style={label}>Icono</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {AREA_ICONS.map((i) => (
+            <button
+              key={i.key}
+              type="button"
+              title={i.label}
+              aria-label={i.label}
+              aria-pressed={iconKey(d.icon) === i.key}
+              disabled={!canEdit}
+              onClick={() => set('icon', i.key)}
+              style={{ padding: 0, border: 0, borderRadius: 12, background: d.color, boxShadow: iconKey(d.icon) === i.key ? '0 0 0 2.5px #17202f' : 'none', opacity: iconKey(d.icon) === i.key ? 1 : 0.55, cursor: canEdit ? 'pointer' : 'default' }}
+            >
+              <AreaIcon value={i.key} size={36} />
+            </button>
+          ))}
+        </div>
       </div>
       <div style={fl}>
         <span style={label}>Color</span>
