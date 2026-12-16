@@ -1235,7 +1235,11 @@ export function CreateOrganizationModal({
               <IconX size={15} />
             </span>
             <h2 id="kovo-org-limit-title" style={{ margin: 0, fontSize: 17, fontWeight: 700, color: ds.textPrimary }}>
-              {blocked ? 'Primero debes pagar' : 'No tienes un plan libre para otra empresa'}
+              {blocked?.startsWith('Ya tienes tus')
+                ? 'Llegaste a tu límite de empresas'
+                : blocked
+                  ? 'Primero debes pagar'
+                  : 'No tienes un plan libre para otra empresa'}
             </h2>
           </div>
           <p style={{ margin: 0, fontSize: 14, color: ds.textSecondary, lineHeight: 1.5 }}>

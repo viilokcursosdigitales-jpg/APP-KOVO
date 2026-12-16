@@ -1070,9 +1070,25 @@ const OWNER_HAD_EARLIER_ORG_SQL = `(EXISTS (
   WHERE a.organization_id = $1 AND a.role = 'owner' AND u.purged_organizations > 0
 ))`;
 
+/** Empresas que el dueño de la herramienta puede tener gratis (el espacio personal no cuenta). */
+const FOUNDER_FREE_ORGANIZATIONS = 10;
+
+async function founderLimitReason(userId) {
+  const { rows } = await pool.query(
+    `SELECT COUNT(*)::int AS c
+       FROM organization_members m
+       JOIN organizations o ON o.id = m.organization_id
+      WHERE m.user_id = $1 AND m.role = 'owner' AND m.is_active = true
+        AND o.deleted_at IS NULL AND o.business_model IS DISTINCT FROM 'personal'`,
+    [userId],
+  );
+  if (rows[0].c < FOUNDER_FREE_ORGANIZATIONS) return null;
+  return `Ya tienes tus ${FOUNDER_FREE_ORGANIZATIONS} empresas gratis. Archiva o elimina una para crear otra.`;
+}
+
 /** Motivo por el que el dueño aún no puede abrir otra empresa (alguna en prueba o sin pagar), o null. */
 async function newOrganizationBlockReason(userId, email) {
-  if (String(email || '').trim().toLowerCase() === SUBSCRIPTION_BYPASS_EMAIL) return null;
+  if (hasSubscriptionBypass(email)) return founderLimitReason(userId);
   const { rows } = await pool.query(
     `SELECT o.id, o.name, o.whop_membership_id, o.last_payment_at
        FROM organization_members m
@@ -3365,7 +3381,10 @@ app.get('/api/organizations', verifyToken, async (req, res) => {
         cancel_scheduled: String(s.whop_status || '').toLowerCase() === 'cancel_at_period_end',
       })),
       // La prueba gratis es solo para la primera empresa; sin cupo libre, la siguiente se activa pagando su plan.
-      new_organization_requires_payment: freeSlots.length === 0 && (await userOwnsAnyOrganization(req.user.userId)),
+      new_organization_requires_payment:
+        !hasSubscriptionBypass(req.user.email) &&
+        freeSlots.length === 0 &&
+        (await userOwnsAnyOrganization(req.user.userId)),
     });
   } catch (e) {
     console.error('[organizations list]', e);
@@ -3812,6 +3831,8 @@ app.post('/api/organizations/:id/reactivate', verifyToken, async (req, res) => {
       if (count >= MAX_ORGANIZATIONS_PER_USER) {
         return res.status(400).json({ error: `Puedes tener hasta ${MAX_ORGANIZATIONS_PER_USER} empresas por cuenta.` });
       }
+      const limit = hasSubscriptionBypass(req.user.email) ? await founderLimitReason(req.user.userId) : null;
+      if (limit) return res.status(403).json({ error: limit, code: 'new_organization_blocked' });
     }
 
     let planSource = 'none';
