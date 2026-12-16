@@ -304,7 +304,7 @@ export default function MkProduccionPage() {
                         key={p.id}
                         className="kv-drag-card kvp-card"
                         data-card={p.id}
-                        style={{ '--k': fi.bar, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 } as CSSProperties}
+                        style={{ '--k': fi.bar, '--kbg': fi.bg, '--kb': fi.border, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 } as CSSProperties}
                       >
                         <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
                           {p.network ? <NetworkLogo network={p.network} size={28} /> : null}
@@ -323,7 +323,7 @@ export default function MkProduccionPage() {
                             <Avatar id={who.id} name={who.name} photo={who.photo} size={30} />
                             <div style={{ minWidth: 0 }}>
                               <div style={{ fontSize: 12, fontWeight: 700, color: ds.textPrimary, lineHeight: 1.15 }}>{who.name}</div>
-                              {who.job_title ? <div style={{ fontSize: 10.5, color: ds.textMuted, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{who.job_title}</div> : null}
+                              {who.job_title ? <div style={{ fontSize: 10.5, color: fi.text, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{who.job_title}</div> : null}
                             </div>
                           </div>
                         ) : null}

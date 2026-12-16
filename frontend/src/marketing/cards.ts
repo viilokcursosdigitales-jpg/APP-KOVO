@@ -1,11 +1,11 @@
 /** Colores y nombres de las tarjetas de Producción creativa: tipo de contenido y red social. */
 import type { Funnel } from './api';
 
-export const FUNNEL_INFO: Record<Funnel, { label: string; bar: string; bg: string; border: string; tagBg: string; tagText: string }> = {
-  atraer: { label: 'Atracción', bar: '#2f6fe4', bg: '#eaf1ff', border: '#9dbcf6', tagBg: '#d6e4ff', tagText: '#1b4fb8' },
-  nutrir: { label: 'Nutrición', bar: '#1f9d55', bg: '#e8f7ee', border: '#92d3ab', tagBg: '#cdeedb', tagText: '#157a40' },
-  cerrar: { label: 'Venta', bar: '#e08a14', bg: '#fff3e2', border: '#f1c27d', tagBg: '#fde3bb', tagText: '#9a5a00' },
-  conectar: { label: 'Conexión', bar: '#7c4ddb', bg: '#f3ecff', border: '#c5a9f0', tagBg: '#e3d3fb', tagText: '#5b2fb8' },
+export const FUNNEL_INFO: Record<Funnel, { label: string; bar: string; bg: string; border: string; text: string; tagBg: string; tagText: string }> = {
+  atraer: { label: 'Atracción', bar: '#7c4dda', bg: '#eee6ff', border: '#cdb9f8', text: '#5b32ae', tagBg: '#7c4dda', tagText: '#fff' },
+  nutrir: { label: 'Nutrición', bar: '#e0740c', bg: '#ffe8d1', border: '#f5bf8b', text: '#974b03', tagBg: '#c76407', tagText: '#fff' },
+  cerrar: { label: 'Venta', bar: '#12965a', bg: '#dff6e9', border: '#9fddbc', text: '#0c7345', tagBg: '#0e7e4b', tagText: '#fff' },
+  conectar: { label: 'Conexión', bar: '#d9be00', bg: '#fefac8', border: '#eee06a', text: '#7a6a00', tagBg: '#d9be00', tagText: '#3d3500' },
 };
 
 export const NETWORKS: [string, string][] = [
