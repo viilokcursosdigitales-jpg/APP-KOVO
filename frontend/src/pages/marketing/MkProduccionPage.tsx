@@ -6,13 +6,14 @@ import { filterPieces, NO_FILTER, STAGE_INFO } from '../../marketing/stages';
 import { ds } from '../../design-system/ds';
 import { buttonSt } from '../../fisico/format';
 import { Notice, Pill } from '../../fisico/ui';
-import { ANGLES, STAGE_LABEL, STAGES, TYPE_LABEL, useRows, useTeam, type Funnel, type Lead, type MkType, type Piece, type Slide, type Stage } from '../../marketing/api';
+import { ANGLES, loadList, STAGE_LABEL, STAGES, TYPE_LABEL, useRows, useTeam, type Funnel, type Lead, type MkType, type Piece, type Slide, type Stage } from '../../marketing/api';
 import { Avatar, FunnelTag, NetworkLogo } from '../../marketing/CardBits';
 import { FUNNEL_INFO, NETWORKS } from '../../marketing/cards';
 import { useBoardDrag } from '../../marketing/useBoardDrag';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { DateInput, DropSlot, Field, Loading } from '../../marketing/ui';
 import { area, input } from '../../marketing/shared';
+import { PieceImagePanel, PieceThumb, usePieceImages, type PieceImage } from '../../marketing/PieceImages';
 
 const KINDS: [string, string][] = [
   ['reel', 'Reel'],
@@ -57,7 +58,7 @@ function SlidePreview({ slides }: { slides: Slide[] }) {
   );
 }
 
-function PieceEditor({ piece, onSave, onDelete, onClose }: { piece: Piece; onSave: (p: Partial<Piece>) => Promise<void>; onDelete: () => Promise<void>; onClose: () => void }) {
+function PieceEditor({ piece, images, onImages, onSave, onDelete, onClose }: { piece: Piece; images: PieceImage[] | undefined; onImages: () => Promise<Stage | void>; onSave: (p: Partial<Piece>) => Promise<void>; onDelete: () => Promise<void>; onClose: () => void }) {
   const canEdit = useCanEdit();
   const team = useTeam();
   const [f, setF] = useState<Piece>(piece);
@@ -79,6 +80,16 @@ function PieceEditor({ piece, onSave, onDelete, onClose }: { piece: Piece; onSav
 
   return (
     <Card title={`Pieza: ${piece.title}`}>
+      <PieceImagePanel
+        pieceId={piece.id}
+        images={images}
+        canEdit={canEdit}
+        onChanged={async () => {
+          // Aprobar mueve la pieza a Revisión: el formulario abierto no debe devolverla a la columna anterior al guardar.
+          const stage = await onImages();
+          if (stage) set('stage', stage);
+        }}
+      />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
         <Field label="Título">
           <input style={input} value={f.title} disabled={!canEdit} onChange={(e) => set('title', e.target.value)} />
@@ -222,6 +233,7 @@ export default function MkProduccionPage() {
   const pieces = useRows<Piece>('pieces');
   const leads = useRows<Lead>('leads');
   const team = useTeam();
+  const imgs = usePieceImages();
   const people = useMemo(() => new Map(team.map((m) => [m.id, m])), [team]);
   const canEdit = useCanEdit();
   const [openId, setOpenId] = useState<number | null>(null);
@@ -306,6 +318,7 @@ export default function MkProduccionPage() {
                         data-card={p.id}
                         style={{ '--k': fi.bar, '--kbg': fi.bg, '--kb': fi.border, cursor: canEdit ? 'grab' : 'default', opacity: dragId === p.id ? 0.4 : 1 } as CSSProperties}
                       >
+                        <PieceThumb images={imgs.byPiece.get(p.id)} title={p.title} onOpen={() => setOpenId(p.id)} />
                         <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
                           {p.network ? <NetworkLogo network={p.network} size={28} /> : null}
                           <button type="button" onClick={() => setOpenId(p.id)} style={{ all: 'unset', cursor: 'pointer', fontSize: 13, fontWeight: 700, lineHeight: 1.25, color: ds.textPrimary, flex: 1, minWidth: 0 }}>
@@ -386,6 +399,12 @@ export default function MkProduccionPage() {
           <PieceEditor
             key={opened.id}
             piece={opened}
+            images={imgs.byPiece.get(opened.id)}
+            onImages={async () => {
+              await Promise.all([imgs.reload(), pieces.reload()]);
+              const fresh = await loadList<Piece>('pieces');
+              return fresh.find((x) => x.id === opened.id)?.stage;
+            }}
             onSave={async (p) => void (await pieces.change(opened.id, p))}
             onDelete={() => pieces.remove(opened.id)}
             onClose={() => setOpenId(null)}

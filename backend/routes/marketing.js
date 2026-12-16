@@ -12,6 +12,7 @@
  */
 
 const express = require('express');
+const imagenes = require('../motor/imagenes');
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const YM = /^\d{4}-\d{2}$/;
@@ -347,6 +348,50 @@ module.exports = function createMarketingRouter({ pool, verifyToken, scopeToOrga
       }
     });
   }
+
+  /* --------------------- imágenes de las piezas, por aprobar ---------------- */
+  const imgFail = (res, where, e, msg) => (e instanceof imagenes.ImagenError ? res.status(e.status).json({ error: e.message }) : fail(res, where, e, msg));
+
+  router.get('/piece-images', async (req, res) => {
+    try {
+      res.json({ images: await imagenes.listar(pool, req.organizationId) });
+    } catch (e) {
+      fail(res, 'piece-images GET', e, 'No se pudieron leer las imágenes');
+    }
+  });
+
+  router.get('/piece-images/:id/file', async (req, res) => {
+    try {
+      const id = intIn(req.params.id, 1, 2147483647);
+      const f = id ? await imagenes.archivo(pool, req.organizationId, id) : null;
+      if (!f) return res.status(404).json({ error: 'Esa imagen ya no existe' });
+      res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', Vary: 'Authorization, Cookie, X-Organization-Id' }).send(f.data);
+    } catch (e) {
+      fail(res, 'piece-images file', e, 'No se pudo leer la imagen');
+    }
+  });
+
+  router.post('/pieces/:id/images', admin, async (req, res) => {
+    try {
+      const id = intIn(req.params.id, 1, 2147483647);
+      if (!id) return res.status(400).json({ error: 'Registro no válido' });
+      const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body && req.body.data_url) || ''));
+      if (!m) return res.status(400).json({ error: 'El archivo tiene que ser una imagen PNG, JPG o WebP' });
+      res.status(201).json(await imagenes.guardar(pool, req.organizationId, id, Buffer.from(m[1], 'base64')));
+    } catch (e) {
+      imgFail(res, 'piece-images POST', e, 'No se pudo subir la imagen');
+    }
+  });
+
+  router.post('/piece-images/:id/review', admin, async (req, res) => {
+    try {
+      const id = intIn(req.params.id, 1, 2147483647);
+      if (!id) return res.status(400).json({ error: 'Registro no válido' });
+      res.json(await imagenes.revisar(pool, req.organizationId, id, req.body && req.body.aprobar === true, req.body && req.body.comentario));
+    } catch (e) {
+      imgFail(res, 'piece-images review', e, 'No se pudo guardar tu respuesta');
+    }
+  });
 
   router.post('/leads/import', admin, async (req, res) => {
     try {

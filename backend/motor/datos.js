@@ -6,6 +6,7 @@
  */
 
 const { SPECS } = require('../routes/marketing');
+const imagenes = require('./imagenes');
 const { TIPOS, IDS, etapasDe, hechos, etapaActual, reglasDe, guiasDe } = require('./etapas');
 
 class MotorError extends Error {}
@@ -81,6 +82,12 @@ function createMotor({ pool, fetchCampaignSpend }) {
       `SELECT id, title, kind, stage, angle, script FROM mk_pieces WHERE organization_id=$1 AND id = ANY($2::int[]) ORDER BY id`,
       [orgId, ids(d.pieza_ids)],
     );
+    const imgs = await imagenes.listar(db, orgId, piezas.rows.map((p) => p.id));
+    for (const p of piezas.rows) {
+      p.imagenes = imgs
+        .filter((i) => i.piece_id === p.id)
+        .map((i) => ({ version: i.version, estado: i.status, ...(i.comment ? { cambios_pedidos: i.comment } : {}) }));
+    }
     const refs = await db.query(
       `SELECT id, competitor, title, url, days_active, angle, notes FROM mk_intel WHERE organization_id=$1 AND id = ANY($2::int[]) ORDER BY id`,
       [orgId, ids(d.referencia_ids)],
@@ -294,6 +301,14 @@ function createMotor({ pool, fetchCampaignSpend }) {
         `UPDATE mk_pieces SET script=$3 WHERE id=$1 AND organization_id=$2 AND stage <> 'publicada' RETURNING id`,
         [id, orgId, guion],
       );
+      if (!q.rowCount) throw new MotorError('Esa pieza ya está publicada o ya no existe.');
+    },
+
+    /** Comprueba que la pieza sea de la ola actual de ese tipo y siga sin publicar. */
+    async piezaParaImagen(orgId, tipo, pieceId) {
+      const d = parte(await readData(orgId), validarTipo(tipo));
+      if (!ids(d.pieza_ids).includes(pieceId)) throw new MotorError('Esa pieza no es de esta ola del Motor creativo.');
+      const q = await pool.query(`SELECT 1 FROM mk_pieces WHERE id=$1 AND organization_id=$2 AND stage <> 'publicada'`, [pieceId, orgId]);
       if (!q.rowCount) throw new MotorError('Esa pieza ya está publicada o ya no existe.');
     },
 

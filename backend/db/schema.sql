@@ -1272,3 +1272,27 @@ ALTER TABLE mc_motor ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mc_oauth_clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mc_oauth_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mc_grants ENABLE ROW LEVEL SECURITY;
+
+-- Imágenes de las piezas de Producción creativa, por versiones, con su aprobación.
+CREATE TABLE IF NOT EXISTS mk_piece_images (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  piece_id INTEGER NOT NULL REFERENCES mk_pieces (id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendiente',
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (piece_id, version)
+);
+CREATE INDEX IF NOT EXISTS mk_piece_images_by_org ON mk_piece_images (organization_id, piece_id);
+-- Permisos de un solo uso para que Claude suba una imagen a una pieza.
+CREATE TABLE IF NOT EXISTS mc_upload_tickets (
+  token_hash TEXT PRIMARY KEY,
+  grant_id INTEGER NOT NULL REFERENCES mc_grants (id) ON DELETE CASCADE,
+  piece_id INTEGER NOT NULL REFERENCES mk_pieces (id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+ALTER TABLE mk_piece_images ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mc_upload_tickets ENABLE ROW LEVEL SECURITY;

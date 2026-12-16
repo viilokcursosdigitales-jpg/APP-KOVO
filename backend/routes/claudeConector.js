@@ -17,6 +17,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { MotorError } = require('../motor/datos');
+const imagenes = require('../motor/imagenes');
 
 const ACCESS_TTL_S = 3600;
 const CODE_TTL_S = 300;
@@ -41,7 +42,9 @@ const S = (description) => ({ type: 'string', description });
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const many = (items) => ({ type: 'array', items });
 
-function buildTools(motor) {
+const TICKET_TTL_S = 600;
+
+function buildTools(motor, pool) {
   const TIPO = { type: 'string', enum: ['servicio', 'fisico', 'plataforma', 'curso'], description: 'Para qué son los creativos: servicio, fisico (productos físicos), plataforma o curso. Cada tipo tiene su propio avance.' };
   const conTipo = (schema) => ({ ...schema, properties: { tipo: TIPO, ...schema.properties }, required: ['tipo', ...(schema.required || [])] });
   const after = async (ctx, tipo, mensaje) => {
@@ -123,6 +126,23 @@ function buildTools(motor) {
       },
     },
     {
+      name: 'kovo_subir_imagen',
+      description: 'Etapas 7 y 8. Da un enlace de un solo uso (10 minutos) para subir la imagen ya diseñada de un anuncio a su tarjeta en Producción creativa, donde la persona la aprueba o pide cambios. Después de llamarla, envía el archivo con un POST a subir_a. Cada subida crea una versión nueva. Los cambios que pida la persona aparecen en kovo_estado, en imagenes de cada pieza.',
+      inputSchema: conTipo(obj({ id: { type: 'integer', description: 'id de la pieza' } }, ['id'])),
+      run: async (ctx, a) => {
+        const id = Number(a.id);
+        await motor.piezaParaImagen(ctx.orgId, a.tipo, id);
+        const t = token();
+        await pool.query('DELETE FROM mc_upload_tickets WHERE expires_at < now()');
+        await pool.query(
+          `INSERT INTO mc_upload_tickets (token_hash, grant_id, piece_id, expires_at) VALUES ($1,$2,$3, now() + ($4::int * interval '1 second'))`,
+          [hash(t), ctx.grantId, id, TICKET_TTL_S],
+        );
+        const url = `${ctx.base}/mcp/subir/${t}`;
+        return { subir_a: url, ejemplo: `curl -X POST -H "Content-Type: image/png" --data-binary @anuncio.png "${url}"`, formatos: 'PNG, JPG o WebP, hasta 4 MB', vence_en_minutos: TICKET_TTL_S / 60 };
+      },
+    },
+    {
       name: 'kovo_resultados',
       description: 'Leads por pieza y ángulo, y gasto en anuncios, de los últimos 30 días. No incluye datos personales de los leads.',
       inputSchema: conTipo(obj({})),
@@ -143,7 +163,7 @@ function buildTools(motor) {
 
 module.exports = function createClaudeConector({ pool, motor, verifyToken, getRoleTier, computeSubscriptionAccess }) {
   const root = express.Router();
-  const tools = buildTools(motor);
+  const tools = buildTools(motor, pool);
 
   function baseUrl(req) {
     const fixed = String(process.env.MCP_PUBLIC_URL || process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
@@ -400,12 +420,12 @@ module.exports = function createClaudeConector({ pool, motor, verifyToken, getRo
       const q = await pool.query(
         `UPDATE mc_grants g SET last_used_at = now() FROM users u, organizations o
           WHERE g.access_hash = $1 AND g.access_expires_at > now() AND u.id = g.user_id AND o.id = g.organization_id
-          RETURNING g.user_id, u.email, o.id, o.name, o.business_model, o.deleted_at`,
+          RETURNING g.id AS grant_id, g.user_id, u.email, o.id, o.name, o.business_model, o.deleted_at`,
         [hash(auth.slice(7))],
       );
       const g = q.rows[0];
       if (!g) return unauthorized(req, res);
-      ctx = { orgId: g.id, empresa: g.name, motivo: await motivoSinAcceso(g, g.user_id, g.email) };
+      ctx = { orgId: g.id, grantId: g.grant_id, base: baseUrl(req), empresa: g.name, motivo: await motivoSinAcceso(g, g.user_id, g.email) };
     } catch (e) {
       console.error('[claude-conector] mcp auth', e.message);
       return res.status(500).json({ error: 'server_error' });
@@ -458,6 +478,28 @@ module.exports = function createClaudeConector({ pool, motor, verifyToken, getRo
         return rpcError(-32601, 'Método no soportado');
     }
   });
+  // Subida de la imagen con el enlace de un solo uso que dio kovo_subir_imagen.
+  root.post('/mcp/subir/:ticket', limit(60), express.raw({ type: () => true, limit: imagenes.MAX_BYTES }), async (req, res) => {
+    try {
+      const q = await pool.query(
+        `DELETE FROM mc_upload_tickets t USING mc_grants g, users u, organizations o
+          WHERE t.token_hash = $1 AND t.expires_at > now() AND g.id = t.grant_id AND u.id = g.user_id AND o.id = g.organization_id
+          RETURNING t.piece_id, g.user_id, u.email, o.id, o.business_model, o.deleted_at`,
+        [hash(req.params.ticket)],
+      );
+      const t = q.rows[0];
+      if (!t) return res.status(404).json({ error: 'Este enlace venció o ya se usó. Pide otro con kovo_subir_imagen.' });
+      const motivo = await motivoSinAcceso(t, t.user_id, t.email);
+      if (motivo) return res.status(403).json({ error: motivo });
+      const img = await imagenes.guardar(pool, t.id, t.piece_id, req.body);
+      res.status(201).json({ guardado: `Versión ${img.version} subida a la tarjeta. Falta que la persona la apruebe en KOVO.` });
+    } catch (e) {
+      if (e instanceof imagenes.ImagenError) return res.status(e.status).json({ error: e.message });
+      console.error('[claude-conector] subir imagen', e.message);
+      res.status(500).json({ error: 'No se pudo subir la imagen' });
+    }
+  });
+
   root.all('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ error: 'method_not_allowed' }));
 
   return root;
