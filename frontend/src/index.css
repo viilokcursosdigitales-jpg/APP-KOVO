@@ -421,7 +421,7 @@ body {
 
 /* Menú de módulos: azul KOVO oscuro con un color por área (aprobado 2026-12-15) */
 .kvm { width: 276px; flex: none; min-height: 100vh; display: flex; flex-direction: column; color: #dce8ff; padding-bottom: 28px;
-  background: radial-gradient(360px 260px at 0% 0%, rgba(124, 77, 219, 0.42), transparent 70%), radial-gradient(340px 260px at 100% 100%, rgba(34, 211, 238, 0.2), transparent 70%), linear-gradient(180deg, #050a24, #081134 50%, #0d1a52); }
+  background: radial-gradient(360px 260px at 0% 0%, rgba(34, 211, 238, 0.2), transparent 70%), radial-gradient(340px 260px at 100% 100%, rgba(34, 211, 238, 0.2), transparent 70%), linear-gradient(180deg, #050a24, #081134 50%, #0d1a52); }
 .kvm a { text-decoration: none; }
 .kvm-who { display: flex; gap: 10px; align-items: center; margin: 14px 12px 12px; padding: 10px; border-radius: 18px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); }
 .kvm-avatar { position: relative; flex: none; }
