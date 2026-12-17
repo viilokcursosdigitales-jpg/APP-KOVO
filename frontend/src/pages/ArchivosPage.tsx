@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiFetch, clearApiGetCache } from '../auth/api';
 import { ds } from '../design-system/ds';
+import { CreativeHeader } from '../design-system/CreativeHeader';
 import '../design-system/hoverCard.css';
 import { pdfCover } from './pdfCover';
 import { IconCopy, IconPencil, IconPlus, IconTrash } from '../design-system/icons';
@@ -41,18 +42,6 @@ const panel: React.CSSProperties = {
   marginBottom: 10,
 };
 /** Cabecera de marca: azul noche. */
-const HERO_BG = '#0f172a';
-const hero: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 12,
-  background: `var(--hero-bg, ${HERO_BG})`,
-  border: `1px solid var(--hero-border, ${HERO_BG})`,
-  borderRadius: 16,
-  padding: '18px 22px',
-  marginBottom: 10,
-};
 const softBtn: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
@@ -1058,7 +1047,7 @@ export default function ArchivosPage() {
     );
   }
 
-  const heroBtn: React.CSSProperties = { ...softBtn, background: 'rgba(255,255,255,0.12)', color: '#fff' };
+  const heroBtn: React.CSSProperties = { ...softBtn, background: 'transparent', color: '#fff', border: '1px dashed rgba(255,255,255,0.34)' };
   const grid = (min: number): React.CSSProperties => ({
     display: 'grid',
     gridTemplateColumns: view === 'lista' ? '1fr' : `repeat(auto-fill, minmax(min(100%, ${min}px), 1fr))`,
@@ -1068,45 +1057,57 @@ export default function ArchivosPage() {
 
   return (
     <>
-      <header style={hero}>
-        <div style={{ flex: '1 1 240px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 14, minWidth: 0 }}>
-          <img src="/brand/raizko-logo-transparente.png" alt="Raizko" width={131} height={40} style={{ flexShrink: 0 }} />
-          <h1 style={{ margin: 0, whiteSpace: 'nowrap', fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
-            Archivos
-          </h1>
+      <CreativeHeader
+        logo={<img src="/brand/raizko-logo-cian.png" alt="Raizko" />}
+        kicker="Archivos"
+        line1="Todo tu negocio"
+        line2="en un solo lugar"
+        sub="Documentos, procesos y presentaciones, listos para compartir con un enlace."
+        chips={
+          loading && !folders.length && !files.length && !items.length
+            ? undefined
+            : [
+                { n: folders.length, label: folders.length === 1 ? 'carpeta' : 'carpetas' },
+                { n: files.length, label: files.length === 1 ? 'archivo' : 'archivos' },
+                { n: items.length, label: items.length === 1 ? 'presentación' : 'presentaciones' },
+              ]
+        }
+      >
+        <div className="kv-hero-bar">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar carpetas y archivos"
+            aria-label="Buscar carpetas y archivos"
+            style={{ ...input, flex: '1 1 200px', maxWidth: 360, width: 'auto', border: 'none', background: '#fff', color: '#081134', fontSize: 13 }}
+          />
+          <div role="group" aria-label="Forma de ver" style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 11, background: 'rgba(255,255,255,0.1)' }}>
+            {(['tarjetas', 'lista'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => chooseView(v)}
+                style={{ ...softBtn, padding: '7px 14px', background: view === v ? '#fff' : 'transparent', color: view === v ? '#081134' : '#fff' }}
+              >
+                {v === 'tarjetas' ? 'Tarjetas' : 'Lista'}
+              </button>
+            ))}
+          </div>
+          <div style={{ flex: 1 }} />
+          <button type="button" style={heroBtn} onClick={() => { setEditing(null); setFolderForm({ id: null, name: '' }); }}>
+            <IconPlus size={14} /> Carpeta
+          </button>
+          <button type="button" style={heroBtn} onClick={() => { setFolderForm(null); setEditing('new'); }}>
+            <IconPlus size={14} /> Página HTML
+          </button>
+          <input ref={uploadRef} type="file" multiple accept={FILE_ACCEPT} onChange={(e) => void upload(e.target.files)} style={{ display: 'none' }} />
+          <button type="button" style={{ ...primaryBtn, background: '#22d3ee', color: '#081134', opacity: busy ? 0.7 : 1 }} disabled={Boolean(busy)} onClick={() => uploadRef.current?.click()}>
+            <IconPlus size={14} /> {busy || 'Subir archivos'}
+          </button>
         </div>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar"
-          aria-label="Buscar carpetas y archivos"
-          style={{ ...input, flex: '1 1 150px', maxWidth: 220, width: 'auto', border: 'none', background: 'var(--hero-field-bg, #fff)', color: `var(--hero-field-text, ${HERO_BG})`, fontSize: 13 }}
-        />
-        <div role="group" aria-label="Forma de ver" style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: 'rgba(255,255,255,0.12)' }}>
-          {(['tarjetas', 'lista'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => chooseView(v)}
-              style={{ ...softBtn, padding: '6px 12px', background: view === v ? 'var(--hero-tab-bg, #fff)' : 'transparent', color: view === v ? `var(--hero-tab-text, ${HERO_BG})` : '#fff' }}
-            >
-              {v === 'tarjetas' ? 'Tarjetas' : 'Lista'}
-            </button>
-          ))}
-        </div>
-        <button type="button" style={heroBtn} onClick={() => { setEditing(null); setFolderForm({ id: null, name: '' }); }}>
-          <IconPlus size={14} /> Carpeta
-        </button>
-        <button type="button" style={heroBtn} onClick={() => { setFolderForm(null); setEditing('new'); }}>
-          <IconPlus size={14} /> Página HTML
-        </button>
-        <input ref={uploadRef} type="file" multiple accept={FILE_ACCEPT} onChange={(e) => void upload(e.target.files)} style={{ display: 'none' }} />
-        <button type="button" style={{ ...primaryBtn, opacity: busy ? 0.7 : 1 }} disabled={Boolean(busy)} onClick={() => uploadRef.current?.click()}>
-          <IconPlus size={14} /> {busy || 'Subir archivos'}
-        </button>
-      </header>
+      </CreativeHeader>
 
       {folderForm ? (
         <form

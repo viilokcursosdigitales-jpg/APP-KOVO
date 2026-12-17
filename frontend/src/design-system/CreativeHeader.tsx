@@ -6,7 +6,7 @@ export type HeroChip = { n: string | number; label: string; warn?: boolean };
  * Cabecera creativa de módulo (estilo aprobado el 2026-12-15): banner azul noche con ramas de colores que nacen de la flecha,
  * título grande en dos líneas (la segunda con degradado), frase corta y contadores. Se usa en los módulos nuevos.
  */
-export function CreativeHeader({ kicker, line1, line2, sub, chips, children }: { kicker: string; line1: string; line2: string; sub?: string; chips?: HeroChip[]; children?: ReactNode }) {
+export function CreativeHeader({ logo, kicker, line1, line2, sub, chips, children }: { logo?: ReactNode; kicker: string; line1: string; line2: string; sub?: string; chips?: HeroChip[]; children?: ReactNode }) {
   return (
     <header className="kv-hero">
       <svg className="kv-hero-roots" viewBox="0 0 900 230" fill="none" aria-hidden>
@@ -42,6 +42,7 @@ export function CreativeHeader({ kicker, line1, line2, sub, chips, children }: {
           <circle key={`${cx}-${cy}`} cx={cx as number} cy={cy as number} r={r as number} fill={fill as string} stroke="#fff" strokeWidth="3" />
         ))}
       </svg>
+      {logo ? <div className="kv-hero-logo">{logo}</div> : null}
       <div className="kv-hero-kick">
         <i />
         {kicker}
