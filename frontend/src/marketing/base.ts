@@ -4,10 +4,20 @@ export type PuntoId =
   | 'enemigos' | 'mecanismo' | 'diferenciador'
   | 'oferta' | 'objeciones' | 'mensaje' | 'angulos'
   | 'funnel' | 'estrategia' | 'prueba';
-export type Punto = { texto: string; porque: string; estado: 'propuesto' | 'aprobado' | 'otra' | 'revisar'; nota: string; rev: number };
+/** De dónde sale una propuesta, de lo más firme a lo más flojo. `persona` lo pone KOVO cuando ella escribe el texto. */
+export type Evidencia = 'propia' | 'cliente' | 'competencia' | 'hipotesis' | 'persona';
+export const EVIDENCIA: Record<Evidencia, { texto: string; tono: 'good' | 'info' | 'warn' | 'neutral' }> = {
+  propia: { texto: 'Datos propios', tono: 'good' },
+  cliente: { texto: 'Lo dicen tus clientes', tono: 'good' },
+  competencia: { texto: 'Lo hace la competencia', tono: 'info' },
+  hipotesis: { texto: 'Hipótesis: falta comprobar', tono: 'warn' },
+  persona: { texto: 'Lo escribiste tú', tono: 'neutral' },
+};
+export type AnuncioRevisado = { anunciante: string; enlace: string; dias_activo: number | null; copias: number; escalando: boolean; angulo: string; oferta: string };
+export type Punto = { texto: string; porque: string; evidencia?: Evidencia; validar?: string; estado: 'propuesto' | 'aprobado' | 'otra' | 'revisar'; nota: string; rev: number };
 export type Base = {
   idea: { que_vendo: string; pais: string; ya_vendido: string; enlaces: string } | null;
-  investigacion: { resumen: string; competencia: string; anuncios: string; ganadores?: string; dolores: string; fuentes: string[] } | null;
+  investigacion: { resumen: string; competencia: string; anuncios: string; ganadores?: string; anuncios_revisados?: AnuncioRevisado[]; dolores: string; fuentes: string[] } | null;
   puntos: Partial<Record<PuntoId, Punto>>;
   listo: boolean;
   claude: boolean;

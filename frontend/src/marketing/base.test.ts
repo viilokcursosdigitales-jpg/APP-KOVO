@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { abierto, aprobados, fraseParaClaude, PUNTOS, type Base, type Punto } from './base';
+import { abierto, aprobados, EVIDENCIA, fraseParaClaude, PUNTOS, type Base, type Punto } from './base';
 
 const p = (estado: Punto['estado']): Punto => ({ texto: 'x', porque: '', estado, nota: '', rev: 1 });
 const todos = (estado: Punto['estado']) => Object.fromEntries(PUNTOS.map((x) => [x.id, p(estado)])) as Base['puntos'];
 const idea = { que_vendo: 'algo', pais: '', ya_vendido: '', enlaces: '' };
 const investigacion = { resumen: 'x', competencia: '', anuncios: '', dolores: '', fuentes: ['a'] };
+
+describe('evidencia', () => {
+  it('tiene una etiqueta para cada nivel, incluido el de la persona', () => {
+    expect(Object.keys(EVIDENCIA).sort()).toEqual(['cliente', 'competencia', 'hipotesis', 'persona', 'propia']);
+    expect(EVIDENCIA.hipotesis.tono).toBe('warn');
+  });
+});
 
 describe('base de marketing', () => {
   it('abre los bloques en orden', () => {

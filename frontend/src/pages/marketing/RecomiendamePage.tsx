@@ -14,7 +14,7 @@ import { buttonSt } from '../../fisico/format';
 import { Notice } from '../../fisico/ui';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { area, input } from '../../marketing/shared';
-import { abierto, aprobados, BLOQUES, fraseParaClaude, PUNTOS, type Base, type Bloque, type PuntoId } from '../../marketing/base';
+import { abierto, aprobados, BLOQUES, EVIDENCIA, fraseParaClaude, PUNTOS, type Base, type Bloque, type PuntoId } from '../../marketing/base';
 
 const API = '/api/cerebro/base';
 
@@ -119,6 +119,13 @@ function FormIdea({ inicial, onGuardar, onCancelar }: { inicial: Base['idea']; o
   );
 }
 
+const TONO: Record<'good' | 'info' | 'warn' | 'neutral', CSSProperties> = {
+  good: { background: ds.successBg, color: ds.successText },
+  info: { background: ds.infoBg, color: ds.infoText },
+  warn: { background: ds.warningBg, color: ds.warningText },
+  neutral: { background: ds.bgSubtle, color: ds.textSecondary },
+};
+
 function Investigacion({ inv }: { inv: NonNullable<Base['investigacion']> }) {
   const [ver, setVer] = useState(false);
   const bloque = (t: string, c: ReactNode) => (
@@ -139,6 +146,27 @@ function Investigacion({ inv }: { inv: NonNullable<Base['investigacion']> }) {
         <>
           {inv.competencia ? bloque('Competencia', <p style={texto}>{inv.competencia}</p>) : null}
           {inv.anuncios ? bloque('Qué está funcionando', <p style={texto}>{inv.anuncios}</p>) : null}
+          {inv.anuncios_revisados?.length
+            ? bloque(
+                'Anuncios de la competencia, del que más tiempo lleva al que menos',
+                <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none', display: 'grid', gap: 8 }}>
+                  {inv.anuncios_revisados.map((a, i) => (
+                    <li key={i} style={{ fontSize: 12.5, lineHeight: 1.55, background: ds.bgSubtle, borderRadius: 10, padding: '8px 10px', overflowWrap: 'anywhere' }}>
+                      <div style={{ ...row, gap: 6 }}>
+                        <b>{a.anunciante || 'Anunciante'}</b>
+                        <span style={{ color: ds.textSecondary }}>{a.dias_activo == null ? 'días activo: no se ven' : `${a.dias_activo} días activo`}</span>
+                        {a.escalando ? <span style={{ ...TONO.good, borderRadius: 999, padding: '1px 8px', fontWeight: 700, fontSize: 11.5 }}>Se repite en {a.copias} versiones</span> : null}
+                      </div>
+                      {a.angulo ? <div>Ángulo: {a.angulo}</div> : null}
+                      {a.oferta ? <div>Oferta: {a.oferta}</div> : null}
+                      {/^https?:\/\//i.test(a.enlace) ? (
+                        <a href={a.enlace} target="_blank" rel="noopener noreferrer" style={{ color: ds.brand }}>Ver el anuncio</a>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>,
+              )
+            : null}
           {inv.ganadores ? bloque('Ángulos y ofertas ganadoras', <p style={texto}>{inv.ganadores}</p>) : null}
           {inv.dolores ? bloque('De qué se queja el cliente', <p style={texto}>{inv.dolores}</p>) : null}
           {bloque(
@@ -198,7 +226,18 @@ function TarjetaBloque({ bloque, n, base, canEdit, busy, aprobar, abrir }: { blo
           </div>
           {libre && p ? (
             <>
+              {p.evidencia && EVIDENCIA[p.evidencia] ? (
+                <span style={{ ...TONO[EVIDENCIA[p.evidencia].tono], justifySelf: 'start', borderRadius: 999, padding: '2px 10px', fontSize: 11.5, fontWeight: 700 }}>
+                  {EVIDENCIA[p.evidencia].texto}
+                </span>
+              ) : null}
               <p style={texto}>{p.texto}</p>
+              {p.validar ? (
+                <p style={{ ...muted, fontSize: 12.5, ...TONO.warn, borderRadius: 10, padding: '8px 10px' }}>
+                  <b>Comprueba esto antes de gastar dinero: </b>
+                  {p.validar}
+                </p>
+              ) : null}
               {p.porque ? (
                 <p style={{ ...muted, fontSize: 12.5, background: ds.bgSubtle, borderRadius: 10, padding: '8px 10px' }}>
                   <b>Por qué: </b>

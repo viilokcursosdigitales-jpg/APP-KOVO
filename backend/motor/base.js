@@ -20,6 +20,32 @@ const titulo = (id) => PUNTOS.find(([x]) => x === id)[1];
 
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 
+/**
+ * De dónde sale cada propuesta, de lo más firme a lo más flojo:
+ * propia (datos o anuncios de la propia empresa) > cliente (lo que dicen sus clientes: reseñas, mensajes,
+ * comentarios) > competencia (lo que hace o paga la competencia) > hipotesis (una idea sin dato todavía).
+ * `persona` no lo pone Claude: lo pone KOVO cuando la persona escribe o corrige el texto ella misma.
+ */
+const EVIDENCIAS = ['propia', 'cliente', 'competencia', 'hipotesis'];
+// Un anuncio repetido en varias versiones suele ser un anuncio que se está escalando.
+const COPIAS_ESCALANDO = 3;
+
+function limpiarAnuncios(v) {
+  if (v == null) return [];
+  if (!Array.isArray(v)) throw new MotorError('`anuncios_revisados` tiene que ser una lista.');
+  const lista = v.slice(0, 40).map((a, i) => {
+    const enlace = str(a && a.enlace, 500);
+    if (!/^https?:\/\//i.test(enlace)) throw new MotorError(`El anuncio ${i + 1} necesita su enlace real (empieza con http). Si no lo viste, no lo anotes.`);
+    const dias = a.dias_activo == null || a.dias_activo === '' ? null : Number(a.dias_activo);
+    if (dias != null && (!Number.isInteger(dias) || dias < 0 || dias > 5000)) throw new MotorError(`Los días activo del anuncio ${i + 1} tienen que ser un número entero, o vacío si no se ven.`);
+    const copias = a.copias == null || a.copias === '' ? 1 : Number(a.copias);
+    if (!Number.isInteger(copias) || copias < 1 || copias > 500) throw new MotorError(`Las copias del anuncio ${i + 1} tienen que ser un número entero desde 1.`);
+    return { anunciante: str(a.anunciante, 160), enlace, dias_activo: dias, copias, escalando: copias >= COPIAS_ESCALANDO, angulo: str(a.angulo, 400), oferta: str(a.oferta, 400) };
+  });
+  // Los que llevan más tiempo pagándose primero: si siguen vivos, es que dan resultado.
+  return lista.sort((x, y) => (y.dias_activo ?? -1) - (x.dias_activo ?? -1));
+}
+
 function limpiarIdea(v) {
   const idea = { que_vendo: str(v && v.que_vendo, 2000), pais: str(v && v.pais, 160), ya_vendido: str(v && v.ya_vendido, 300), enlaces: str(v && v.enlaces, 2000) };
   if (!idea.que_vendo) throw new MotorError('Cuenta qué quieres vender.');
@@ -33,6 +59,7 @@ function limpiarInvestigacion(v) {
     anuncios: str(v && v.anuncios, 6000),
     ganadores: str(v && v.ganadores, 8000),
     dolores: str(v && v.dolores, 6000),
+    anuncios_revisados: limpiarAnuncios(v && v.anuncios_revisados),
     fuentes: (Array.isArray(v && v.fuentes) ? v.fuentes : []).map((f) => str(f, 500)).filter(Boolean).slice(0, 60),
   };
   if (!inv.resumen) throw new MotorError('La investigación necesita un resumen.');
@@ -108,7 +135,11 @@ function createBase({ pool }) {
           if (!texto) throw new MotorError(`La propuesta de «${titulo(id)}» llegó vacía.`);
           const antes = d.puntos[id];
           if (antes && antes.estado === 'aprobado') throw new MotorError(`«${titulo(id)}» ya está aprobado por la persona. Para cambiarlo, ella tiene que tocar Modificar o Dame otra en KOVO.`);
-          d.puntos[id] = { texto, porque: str(x.porque, 2000), estado: 'propuesto', nota: '', rev: (antes ? antes.rev : 0) + 1 };
+          const evidencia = str(x.evidencia, 20);
+          if (!EVIDENCIAS.includes(evidencia)) throw new MotorError(`«${titulo(id)}»: di de dónde sale con \`evidencia\`: ${EVIDENCIAS.join(', ')}. Si no hay dato, es hipotesis.`);
+          const validar = str(x.validar, 1500);
+          if (evidencia === 'hipotesis' && !validar) throw new MotorError(`«${titulo(id)}» es una hipótesis: di en \`validar\` qué hay que comprobar antes de gastar dinero en ello.`);
+          d.puntos[id] = { texto, porque: str(x.porque, 2000), evidencia, validar, estado: 'propuesto', nota: '', rev: (antes ? antes.rev : 0) + 1 };
         }
       });
     },
@@ -130,7 +161,7 @@ function createBase({ pool }) {
       if (!texto) throw new MotorError('Escribe el texto antes de guardar.');
       return cambiar(orgId, (d) => {
         const p = puntoVigente(d, id, v.rev);
-        d.puntos[id] = { ...p, texto, porque: '', estado: 'propuesto', nota: '', rev: p.rev + 1 };
+        d.puntos[id] = { ...p, texto, porque: '', evidencia: 'persona', validar: '', estado: 'propuesto', nota: '', rev: p.rev + 1 };
         marcarPosteriores(d.puntos, id);
       });
     },
@@ -143,4 +174,4 @@ function createBase({ pool }) {
   };
 }
 
-module.exports = { createBase, IDS };
+module.exports = { createBase, IDS, EVIDENCIAS };

@@ -81,12 +81,20 @@ function buildTools(motor, pool, cerebro, base) {
     },
     {
       name: 'kovo_proponer_base',
-      description: 'Guarda en KOVO la investigación de mercado y/o propuestas para los puntos de la base. Orden de trabajo: 1) lee kovo_base y kovo_cerebro; 2) investiga de verdad en la web (competencia, anuncios activos, de qué se queja la gente y con qué palabras) y manda `investigacion` con sus fuentes; 3) manda en `puntos` los 13 puntos propuestos, cada uno con su porqué apoyado en la investigación. Escribe para un dueño de negocio, en español claro y sin tecnicismos. No inventes cifras, fuentes, testimonios ni casos: lo que no esté comprobado, dilo como hipótesis. No puedes aprobar ni cambiar puntos aprobados: aprueba la persona en KOVO.',
+      description: 'Guarda en KOVO la investigación de mercado y/o propuestas para los puntos de la base. Orden de trabajo: 1) lee kovo_base y kovo_cerebro; 2) investiga de verdad en la web (competencia, anuncios activos, de qué se queja la gente y con qué palabras) y manda `investigacion` con sus fuentes; 3) manda en `puntos` los 13 puntos propuestos, cada uno con su porqué apoyado en la investigación. Escribe para un dueño de negocio, en español claro y sin tecnicismos. REGLAS: 1) Nada inventado: ni cifras, ni fuentes, ni testimonios, ni casos, ni frases de clientes; lo que no esté comprobado va como hipótesis. 2) Cada punto dice de dónde sale en `evidencia`, de lo más firme a lo más flojo: propia (datos o anuncios de la propia empresa), cliente (lo que dicen sus clientes: reseñas, mensajes, comentarios), competencia (lo que hace o paga la competencia) o hipotesis (idea sin dato); una hipótesis lleva en `validar` qué comprobar antes de gastar dinero. Prefiere la evidencia más firme que haya y no marques un punto con más firmeza de la que tiene. 3) Cero genérico: si el texto le serviría a cualquier competidor cambiando solo el nombre, reescríbelo con un detalle que solo tenga esta empresa o este cliente (un momento, un objeto, una frase textual, una cifra real); y en `porque` cita ese detalle. 4) Anuncios de la competencia: ordénalos por cuánto tiempo llevan activos (un anuncio que sigue pagándose desde hace meses suele estar dando resultado) y fíjate en los repetidos en varias versiones (suelen estar escalando); anótalos en `anuncios_revisados` solo si viste el anuncio y tienes su enlace. No puedes aprobar ni cambiar puntos aprobados: aprueba la persona en KOVO.',
       inputSchema: obj({
         investigacion: obj({
           resumen: S('Lo esencial del mercado en pocas líneas'),
           competencia: S('Quiénes venden algo parecido, qué prometen y a qué precio'),
-          anuncios: S('Qué anuncios o contenidos llevan tiempo funcionando'),
+          anuncios: S('Qué anuncios o contenidos llevan tiempo funcionando y qué tienen en común'),
+          anuncios_revisados: many(obj({
+            anunciante: S('Quién lo paga'),
+            enlace: S('Enlace real del anuncio o de la Biblioteca de Anuncios'),
+            dias_activo: { type: 'integer', description: 'Días que lleva activo, si se ven; vacío si no' },
+            copias: { type: 'integer', description: 'Cuántas versiones casi iguales de este anuncio hay activas (1 si es uno solo)' },
+            angulo: S('El ángulo o gancho que usa'),
+            oferta: S('Lo que ofrece: qué incluye, precio, garantía'),
+          }, ['anunciante', 'enlace'])),
           ganadores: S('Los ángulos de venta y las ofertas que están ganando en este mercado: quién los usa, gancho, promesa, qué incluye, precio, garantía y qué evidencia hay de que funcionan (días activo, repetición)'),
           dolores: S('De qué se queja el cliente, con sus palabras'),
           fuentes: many(S('Enlace revisado, o «Conocimiento de la persona»')),
@@ -94,8 +102,10 @@ function buildTools(motor, pool, cerebro, base) {
         puntos: many(obj({
           punto: { type: 'string', enum: ['segmento', 'avatares', 'sofisticacion', 'enemigos', 'mecanismo', 'diferenciador', 'oferta', 'objeciones', 'mensaje', 'angulos', 'funnel', 'estrategia', 'prueba'] },
           texto: S('La propuesta completa. avatares: uno o varios, numerados. sofisticacion: en qué nivel está el mercado (1 nadie le ha prometido esto, 2 ya oyó la promesa, 3 ya oyó promesas grandes y pide un mecanismo, 4 ya oyó mecanismos y pide uno mejor, 5 no cree en nada y compra por identidad), la evidencia, y cómo hay que hablarle por eso, con un ejemplo de qué decir y qué no. mecanismo: el mecanismo único, con nombre propio, sus pasos y por qué logra el resultado; solo cosas que la empresa de verdad puede entregar. diferenciador: en qué es distinto de la competencia encontrada, comparado con ella. enemigos: contra qué se posiciona la marca (una creencia, una forma vieja de hacerlo, una alternativa que no funciona), sin atacar a personas ni empresas con nombre. oferta: promesa de valor, qué incluye y precio sugerido. angulos: de 3 a 5, cada uno con su gancho. oferta y angulos parten de los ganadores encontrados: di qué se toma de cada uno y cómo se comunica distinto, sin copiar textos. objeciones: las 5 a 8 objeciones reales y con qué se responde cada una (garantía, demostración o caso); si falta la prueba, dilo, no la inventes. funnel: por dónde entra la persona (anuncio o contenido), qué se le dice en WhatsApp, cómo se diagnostica, cómo se cierra y cómo se le hace seguimiento. estrategia: cuándo orgánico, cuándo anuncios, presupuesto y los números: precio, cuánto se puede pagar por un cliente y cuántas ventas hacen falta para la meta de la empresa, mostrando la cuenta; los datos que no tengas, márcalos como supuestos. prueba: la primera prueba, de 2 a 3 semanas, con UN avatar, UNA oferta y UN mensaje elegidos de lo anterior, el número que debe dar para darla por buena y qué avatares y ángulos quedan en fila para después'),
-          porque: S('Por qué lo recomiendas, según la investigación'),
-        }, ['punto', 'texto', 'porque'])),
+          porque: S('Por qué lo recomiendas, según la investigación, citando el detalle concreto que lo hace propio de esta empresa'),
+          evidencia: { type: 'string', enum: ['propia', 'cliente', 'competencia', 'hipotesis'], description: 'De dónde sale: propia, cliente, competencia o hipotesis (sin dato)' },
+          validar: S('Solo si es hipótesis: qué hay que comprobar antes de gastar dinero en ello'),
+        }, ['punto', 'texto', 'porque', 'evidencia'])),
       }),
       run: async (ctx, a) => {
         const r = await base.proponer(ctx.orgId, a);
