@@ -6,7 +6,8 @@
  */
 const path = require('path');
 
-const PAGE = path.join(__dirname, 'raizko', 'index.html');
+const file = (name) => path.join(__dirname, 'raizko', `${name}.html`);
+const PAGES = { '/': file('index'), '/terminos': file('terminos'), '/reembolsos': file('reembolsos'), '/privacidad': file('privacidad') };
 
 function raizkoSite(req, res, next) {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
@@ -14,10 +15,13 @@ function raizkoSite(req, res, next) {
   if (host !== 'raizko.com' && host !== 'www.raizko.com') return next();
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();
   if (host === 'www.raizko.com') return res.redirect(302, `https://raizko.com${req.originalUrl}`);
+  const page = PAGES[req.path.replace(/(.)\/+$/, '$1')];
+  if (page) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.sendFile(page);
+  }
   if (req.path === '/.well-known/kovo-domain' || /^\/[a-z0-9-]+(\/.*)?$/.test(req.path)) return next();
-  if (req.path !== '/') return res.redirect(302, 'https://raizko.com/');
-  res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.sendFile(PAGE);
+  return res.redirect(302, 'https://raizko.com/');
 }
 
 module.exports = { raizkoSite };
