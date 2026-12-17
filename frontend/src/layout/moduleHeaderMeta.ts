@@ -10,11 +10,7 @@ const ROUTES: Record<string, ModuleHeaderMeta> = {
 
   '/marketing/tablero': m('marketing', 'Tablero de marketing', 'De tus anuncios a tus ventas'),
   '/marketing/servicios': m('marketing', 'Marketing', 'El ciclo de cada mes y qué toca hacer hoy'),
-  '/marketing/servicios/estrategia': m('marketing', 'Estrategia', 'Tu plan de marketing, paso a paso'),
-  '/marketing/servicios/inteligencia': m('marketing', 'Inteligencia de mercado', 'Lo que está funcionando en tu mercado'),
   '/marketing/servicios/resultados': m('marketing', 'Resultados', 'Qué trajo tu marketing'),
-  '/marketing/servicios/pruebas': m('marketing', 'Pruebas y aprendizajes', 'Una sola cosa por prueba'),
-  '/marketing/servicios/traspaso': m('marketing', 'Traspaso a Venta', 'Cuando la persona escribe, empieza la venta'),
   '/embudo/servicios': m('marketing', 'Embudo completo', 'Del dinero invertido al dinero cobrado'),
   '/meta-ads': m('marketing', 'Campañas Meta', 'Tus campañas y lo que cuestan'),
   '/embudos': m('marketing', 'Ciclos de venta', 'Cada embudo, paso a paso'),

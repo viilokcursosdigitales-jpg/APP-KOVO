@@ -29,15 +29,11 @@ describe('todos', () => {
   it('sin nada que hacer no inventa tareas', () => {
     expect(todos(ready, [], [], null)).toEqual([]);
   });
-  it('leads sin responder van primero', () => {
-    const t = todos(ready, [], [lead({ id: 1 }), lead({ id: 2 }), lead({ id: 3, responded_min: 5 })], null);
-    expect(t[0].text).toContain('2 leads sin respuesta');
-  });
-  it('avisa de piezas en revisión y de pasos pendientes', () => {
+  it('avisa de piezas en revisión y ya no manda a pantallas quitadas', () => {
     const strat = [done('investigacion'), { ...done('segmento'), status: 'pendiente' as const }];
-    const t = todos(strat, [piece({ stage: 'revision' })], [], null).map((x) => x.text);
-    expect(t.some((x) => x.includes('espera tu revisión'))).toBe(true);
-    expect(t.some((x) => x.includes('Segmento'))).toBe(true);
+    const t = todos(strat, [piece({ stage: 'revision' })], [lead({ id: 1 })], null);
+    expect(t.some((x) => x.text.includes('espera tu revisión'))).toBe(true);
+    expect(t.some((x) => /estrategia|inteligencia|pruebas|traspaso/.test(x.to))).toBe(false);
   });
   it('propone impulsar una pieza orgánica que rinde el doble', () => {
     const pieces = [piece({ id: 1, title: 'Gana' }), piece({ id: 2, title: 'Normal' }), piece({ id: 3, title: 'Otra' })];

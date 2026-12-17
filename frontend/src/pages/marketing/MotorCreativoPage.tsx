@@ -236,9 +236,6 @@ function Referencias({ s }: PanelProps) {
           ) : null}
         </div>
       ))}
-      <div style={row}>
-        <Link to="/marketing/servicios/inteligencia" style={soft}>Abrir Inteligencia de mercado</Link>
-      </div>
     </>
   );
 }
@@ -263,9 +260,7 @@ function HojaEstrategia({ s, canEdit, save, busy }: PanelProps) {
         </div>
       ))}
       <div style={row}>
-        {s.estrategia_aprobada ? (
-          <Link to="/marketing/servicios/estrategia" style={soft}>Abrir Estrategia</Link>
-        ) : canEdit ? (
+        {!s.estrategia_aprobada && canEdit ? (
           <button type="button" style={primary} disabled={busy} onClick={() => void save('/estrategia/aprobar', 'POST', {})}>
             Aprobar estrategia
           </button>
@@ -333,7 +328,6 @@ function Revision({ s, canEdit, save, busy }: PanelProps) {
             Empezar otra ola
           </button>
         ) : null}
-        <Link to="/marketing/servicios/pruebas" style={soft}>Abrir Pruebas y aprendizajes</Link>
       </div>
     </div>
   );

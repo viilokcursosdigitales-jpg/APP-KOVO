@@ -12,21 +12,10 @@ export function countdown(clients: number, closePct: number, budget: number): Co
 
 export type Todo = { tone: 'bad' | 'warn' | 'info'; text: string; to: string };
 
-const STEP_NAME: Record<string, string> = {
-  investigacion: 'Investigación del cliente',
-  segmento: 'Segmento',
-  oferta: 'Oferta',
-  mecanismo: 'Mecanismo único',
-  mensaje: 'Mensaje',
-  meta: 'Meta y presupuesto',
-};
 const BASE = '/marketing/servicios';
 
 export function todos(strategy: StrategyStep[], pieces: Piece[], leads: Lead[], results: Results | null): Todo[] {
   const out: Todo[] = [];
-  const waiting = leads.filter((l) => l.status === 'nuevo' && l.responded_min == null).length;
-  if (waiting > 0) out.push({ tone: 'bad', text: `Hay ${waiting} ${waiting === 1 ? 'lead sin respuesta' : 'leads sin respuesta'}: contéstalos primero.`, to: `${BASE}/traspaso` });
-
   const meta = strategy.find((s) => s.step === 'meta');
   const maxCpl = meta ? Number(meta.data.max_cpl) || 0 : 0;
   const pago = results ? results.by_type.find((t) => t.type === 'pago') : null;
@@ -42,9 +31,6 @@ export function todos(strategy: StrategyStep[], pieces: Piece[], leads: Lead[], 
 
   const review = pieces.filter((p) => p.stage === 'revision').length;
   if (review > 0) out.push({ tone: 'warn', text: `${review} ${review === 1 ? 'pieza espera' : 'piezas esperan'} tu revisión.`, to: `${BASE}/produccion` });
-
-  const pending = strategy.filter((s) => s.step !== 'traspaso' && s.status !== 'listo');
-  if (pending.length) out.push({ tone: 'warn', text: `Completa en Estrategia: ${STEP_NAME[pending[0].step] || pending[0].step}.`, to: `${BASE}/estrategia` });
 
   if (!pieces.some((p) => p.stage !== 'idea' && p.stage !== 'publicada') && pieces.length > 0) {
     out.push({ tone: 'info', text: 'No tienes piezas en producción: pasa una idea a guion.', to: `${BASE}/produccion` });

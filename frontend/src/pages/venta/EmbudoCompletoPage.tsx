@@ -191,7 +191,7 @@ function MetaRitmo({ d }: { d: FunnelData }) {
   if (!p) {
     return (
       <Notice>
-        Aún no hay meta de clientes. Escríbela en <Link to="/marketing/servicios/estrategia">Estrategia, paso «Meta y presupuesto»</Link> para ver el ritmo.
+        Aún no hay meta de clientes, por eso no se calcula el ritmo del mes.
       </Notice>
     );
   }

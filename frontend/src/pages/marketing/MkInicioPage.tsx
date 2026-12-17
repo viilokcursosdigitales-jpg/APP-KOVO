@@ -11,12 +11,9 @@ import { monthNow } from '../../marketing/shared';
 
 const BASE = '/marketing/servicios';
 const CYCLE: [string, string][] = [
-  ['Estrategia', 'estrategia'],
-  ['Mercado', 'inteligencia'],
+  ['Motor creativo', 'motor'],
   ['Producción creativa', 'produccion'],
   ['Resultados', 'resultados'],
-  ['Pruebas', 'pruebas'],
-  ['Venta', 'traspaso'],
 ];
 const toneColor = { bad: ds.dangerText, warn: ds.warningText, info: ds.infoText };
 
@@ -75,7 +72,7 @@ export default function MkInicioPage() {
         {!ready ? (
           <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary }}>Cargando…</p>
         ) : list.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary }}>Todo al día. Agrega ideas en Producción creativa o registra leads para ver recomendaciones.</p>
+          <p style={{ margin: 0, fontSize: 13, color: ds.textSecondary }}>Todo al día. Agrega ideas en Producción creativa para ver recomendaciones.</p>
         ) : (
           <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {list.map((x, i) => (
