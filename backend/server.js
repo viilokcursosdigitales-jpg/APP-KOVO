@@ -391,6 +391,7 @@ app.use(
 app.use(require('./routes/pdfPublico').createSharedPdfMiddleware({ pool }));
 
 // Presentaciones públicas: por dominio propio (presentaciones.raizko.com/<slug>/) o por /p/<public_id>/.
+app.use(require('./sites/raizkoSite').raizkoSite);
 const presentacionesModule = require('./routes/presentaciones');
 const presentationDomainCache = presentacionesModule.createDomainCache(pool);
 app.use(presentacionesModule.createPresentationHostMiddleware({ pool, domainCache: presentationDomainCache }));
