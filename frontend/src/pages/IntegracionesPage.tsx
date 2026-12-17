@@ -12,7 +12,7 @@ import { IconPlus, IconRefresh } from '../design-system/icons';
  * se sigue creando y gestionando en su pantalla de siempre.
  */
 
-type ProviderId = 'claude' | 'shopify' | 'meta' | 'pancake' | 'crm' | 'dropi' | 'whop' | 'dominio' | 'drive';
+type ProviderId = 'claude' | 'claudeapi' | 'shopify' | 'meta' | 'pancake' | 'crm' | 'dropi' | 'whop' | 'dominio' | 'drive';
 
 type Provider = {
   id: ProviderId;
@@ -38,6 +38,15 @@ const PROVIDERS: Provider[] = [
     path: '/conexion-claude',
     description: 'Tu cuenta de Claude, conectada a esta empresa para trabajar el Motor creativo.',
     bullets: ['Avatares y ángulos', 'Guiones y textos de anuncios', 'Qué repetir y qué cambiar'],
+    models: ['servicio'],
+  },
+  {
+    id: 'claudeapi',
+    name: 'Claude API',
+    moduleId: '',
+    path: '/conexion-claude-api',
+    description: 'La llave de la API de Anthropic de esta empresa, con un tope de gasto mensual. El gasto queda en la cuenta del cliente.',
+    bullets: ['Llave cifrada, una por cliente', 'Tope de gasto del mes', 'Base para investigar con un clic'],
     models: ['servicio'],
   },
   {
@@ -122,6 +131,7 @@ type ConnectionCard = {
 
 const PROVIDER_LOGOS: Record<ProviderId, { src: string; alt: string }> = {
   claude: { src: '/integraciones/claude.svg', alt: 'Claude' },
+  claudeapi: { src: '/integraciones/claude.svg', alt: 'Claude API' },
   shopify: { src: '/integraciones/shopify.png', alt: 'Shopify' },
   meta: { src: '/integraciones/meta-ads.jpg', alt: 'Meta Ads' },
   pancake: { src: '/integraciones/pancake.webp', alt: 'Pancake' },
@@ -383,6 +393,19 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
       })().catch(() => undefined),
     );
   }
+  if (allowed.has('claudeapi')) {
+    jobs.push(
+      (async () => {
+        clearApiGetCache('/api/ia');
+        const r = await apiFetch('/api/ia');
+        if (!r.ok) return;
+        const j = (await r.json()) as { conectada?: boolean; ultimos4?: string | null; estado?: string };
+        if (!j.conectada) return;
+        const ok = j.estado === 'ok';
+        out.push({ key: 'claudeapi', provider: 'claudeapi', title: 'Claude API', subtitle: `Llave terminada en ${j.ultimos4 || '····'}`, ok, statusLabel: ok ? 'Conectada' : 'Llave rechazada' });
+      })().catch(() => undefined),
+    );
+  }
   if (allowed.has('shopify')) {
     jobs.push(
       (async () => {
@@ -557,7 +580,7 @@ async function fetchConnectionCards(allowed: Set<ProviderId>): Promise<Connectio
   }
 
   await Promise.all(jobs);
-  const order: ProviderId[] = ['claude', 'shopify', 'meta', 'pancake', 'crm', 'dropi', 'whop', 'dominio', 'drive'];
+  const order: ProviderId[] = ['claude', 'claudeapi', 'shopify', 'meta', 'pancake', 'crm', 'dropi', 'whop', 'dominio', 'drive'];
   out.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.title.localeCompare(b.title));
   return out;
 }
@@ -616,7 +639,7 @@ export default function IntegracionesPage() {
   };
 
   const counts = useMemo(() => {
-    const c: Record<ProviderId, number> = { claude: 0, shopify: 0, meta: 0, pancake: 0, crm: 0, dropi: 0, whop: 0, dominio: 0, drive: 0 };
+    const c: Record<ProviderId, number> = { claude: 0, claudeapi: 0, shopify: 0, meta: 0, pancake: 0, crm: 0, dropi: 0, whop: 0, dominio: 0, drive: 0 };
     for (const card of cards) c[card.provider] += 1;
     return c;
   }, [cards]);

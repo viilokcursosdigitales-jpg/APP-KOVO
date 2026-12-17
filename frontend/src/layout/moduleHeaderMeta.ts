@@ -86,6 +86,7 @@ const ROUTES: Record<string, ModuleHeaderMeta> = {
   '/conexion-pancake': m('integraciones', 'Conexión Pancake', 'Tus conversaciones de venta'),
   '/conexion-pancake-crm': m('integraciones', 'Conexión CRM de Pancake', 'Los estados de tus prospectos'),
   '/conexion-claude': m('integraciones', 'Conexión con Claude', 'Tu Claude trabajando con esta empresa'),
+  '/conexion-claude-api': m('integraciones', 'Claude API', 'La llave de IA de esta empresa'),
   '/conexion-whop': m('integraciones', 'Conexión con Whop', 'Tus cobros conectados a KOVO'),
 
   '/profile': m('configuracion', 'Cuenta', 'Tus datos, tu sesión y tu seguridad'),
@@ -99,7 +100,7 @@ const ROUTES: Record<string, ModuleHeaderMeta> = {
 };
 
 /** Pantallas con encabezado propio o que no llevan: se quedan como están. */
-const OWN_HEADER = ['/admin/comprobantes', '/marketing/servicios/cerebro', '/marketing/servicios/recomiendame', '/marketing/servicios/motor', '/marketing/servicios/produccion', '/organigrama', '/archivos', '/panel', '/conexion-dominio', '/conexion-drive', '/reporte-dropi'];
+const OWN_HEADER = ['/admin/comprobantes', '/marketing/servicios/cerebro', '/marketing/servicios/recomiendame', '/conexion-claude-api', '/marketing/servicios/motor', '/marketing/servicios/produccion', '/organigrama', '/archivos', '/panel', '/conexion-dominio', '/conexion-drive', '/reporte-dropi'];
 
 const clean = (pathname: string) => pathname.replace(/\/+$/, '') || '/';
 

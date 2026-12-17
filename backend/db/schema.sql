@@ -1332,3 +1332,27 @@ CREATE TABLE IF NOT EXISTS mk_base (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE mk_base ENABLE ROW LEVEL SECURITY;
+
+-- Llave de la API de Anthropic de cada empresa (cifrada) y su tope de gasto; y el gasto de IA por uso.
+CREATE TABLE IF NOT EXISTS mk_ai_keys (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  key_enc TEXT,
+  last4 TEXT,
+  verified_at TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'ok',
+  cap_usd NUMERIC(10,2) NOT NULL DEFAULT 30,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE mk_ai_keys ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS mk_ai_usage (
+  id BIGSERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  kind TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd NUMERIC(10,4) NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS mk_ai_usage_org_created ON mk_ai_usage (organization_id, created_at);
+ALTER TABLE mk_ai_usage ENABLE ROW LEVEL SECURITY;
