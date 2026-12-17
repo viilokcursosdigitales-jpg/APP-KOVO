@@ -1317,3 +1317,9 @@ CREATE TABLE IF NOT EXISTS access_activity_days (
 );
 CREATE INDEX IF NOT EXISTS access_activity_days_by_org ON access_activity_days (organization_id);
 ALTER TABLE access_activity_days ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS mk_brain (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE mk_brain ENABLE ROW LEVEL SECURITY;

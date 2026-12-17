@@ -1462,7 +1462,12 @@ app.use(
   '/api/motor-creativo',
   require('./routes/motorCreativo')({ pool, motor: motorCreativo, verifyToken, scopeToOrganization, requireRole }),
 );
-app.use(require('./routes/claudeConector')({ pool, motor: motorCreativo, verifyToken, getRoleTier, computeSubscriptionAccess }));
+const cerebroMarketing = require('./motor/cerebro').createCerebro({ pool });
+app.use(
+  '/api/cerebro',
+  require('./routes/cerebro')({ pool, cerebro: cerebroMarketing, verifyToken, scopeToOrganization, requireRole }),
+);
+app.use(require('./routes/claudeConector')({ pool, motor: motorCreativo, cerebro: cerebroMarketing, verifyToken, getRoleTier, computeSubscriptionAccess }));
 
 // Proyectos en curso para empresas de servicios: etapas, entregas, tareas y horas.
 app.use('/api/proyectos', require('./routes/proyectos')({ pool, verifyToken, scopeToOrganization, requireRole }));

@@ -44,14 +44,34 @@ const many = (items) => ({ type: 'array', items });
 
 const TICKET_TTL_S = 600;
 
-function buildTools(motor, pool) {
+function buildTools(motor, pool, cerebro) {
   const TIPO = { type: 'string', enum: ['servicio', 'fisico', 'plataforma', 'curso'], description: 'Para qué son los creativos: servicio, fisico (productos físicos), plataforma o curso. Cada tipo tiene su propio avance.' };
   const conTipo = (schema) => ({ ...schema, properties: { tipo: TIPO, ...schema.properties }, required: ['tipo', ...(schema.required || [])] });
   const after = async (ctx, tipo, mensaje) => {
     const e = await motor.estadoParaClaude(ctx.orgId, ctx.empresa, tipo);
     return { guardado: mensaje, etapa: e.etapa, le_toca_a_la_persona: e.le_toca_a_la_persona, que_haces_tu: e.que_haces_tu };
   };
+  const fila = (props, req) => many(obj(props, req));
   return [
+    {
+      name: 'kovo_cerebro',
+      description: 'Devuelve el Cerebro de marketing de la empresa: quién es, su marca y tono, sus ofertas, sus avatares y lo que ya aprendió. Léelo antes de investigar, escribir o proponer cualquier cosa para esta empresa, y antes de guardar cambios en él.',
+      inputSchema: obj({}),
+      readOnly: true,
+      run: async (ctx) => ({ empresa: ctx.empresa, ...(await cerebro.leer(ctx.orgId)) }),
+    },
+    {
+      name: 'kovo_guardar_cerebro',
+      description: 'Guarda secciones del Cerebro de marketing. Cada sección que mandes REEMPLAZA entera a la anterior (manda también lo que quieras conservar, leído con kovo_cerebro); las que no mandes no cambian. Para llenarlo, entrevista a la persona con pocas preguntas cada vez, enséñale lo que vas a guardar y guarda cuando diga que sí. No inventes datos, cifras ni casos.',
+      inputSchema: obj({
+        empresa: obj({ dueno: S('Quién es el dueño'), que_hace: S('Qué hace la empresa'), meta: S('Meta del negocio'), historia: S('Historia real'), tiempo: S('Cuánto tiempo puede dedicar la persona al marketing') }),
+        marca: obj({ colores: many(S('Color en formato #rrggbb')), tono: S('Cómo habla la marca'), si_decimos: S('Palabras y expresiones que sí usa'), nunca_decimos: S('Lo que nunca dice'), pilares: S('Pilares de contenido') }),
+        ofertas: fila({ nombre: S('Nombre de la oferta'), descripcion: S('Qué es y para quién'), precio: S('Precio con moneda; vacío si no se sabe') }, ['nombre']),
+        avatares: fila({ nombre: S('Nombre corto del avatar'), descripcion: S('Quién es, qué le duele, qué quiere') }, ['nombre']),
+        aprendizajes: fila({ tema: S('Gancho, formato, objeción, descartado…'), texto: S('Qué se aprendió y con qué evidencia') }, ['texto']),
+      }),
+      run: async (ctx, a) => ({ guardado: 'Cerebro actualizado. La persona lo ve en KOVO, en Marketing › Cerebro.', ...(await cerebro.guardar(ctx.orgId, a)) }),
+    },
     {
       name: 'kovo_estado',
       description: 'Úsala siempre primero. Sin tipo, devuelve en qué va cada uno de los 4 tipos de Motor creativo. Con tipo, devuelve la etapa de ese Motor, qué debes hacer ahora, las reglas y todo lo guardado.',
@@ -161,9 +181,9 @@ function buildTools(motor, pool) {
   ];
 }
 
-module.exports = function createClaudeConector({ pool, motor, verifyToken, getRoleTier, computeSubscriptionAccess }) {
+module.exports = function createClaudeConector({ pool, motor, cerebro, verifyToken, getRoleTier, computeSubscriptionAccess }) {
   const root = express.Router();
-  const tools = buildTools(motor, pool);
+  const tools = buildTools(motor, pool, cerebro);
 
   function baseUrl(req) {
     const fixed = String(process.env.MCP_PUBLIC_URL || process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
@@ -447,7 +467,7 @@ module.exports = function createClaudeConector({ pool, motor, verifyToken, getRo
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: {} },
           serverInfo: { name: 'kovo', title: 'KOVO · Motor creativo', version: '1.0.0' },
-          instructions: 'KOVO guía la estrategia creativa de una empresa de servicios en 9 etapas. Llama a kovo_estado antes de hacer nada: ahí están la etapa actual, qué toca y las reglas.',
+          instructions: 'KOVO guía el marketing de una empresa. kovo_cerebro tiene quién es la empresa, su marca, ofertas, avatares y aprendizajes: léelo antes de crear cualquier cosa. Para creativos, llama a kovo_estado antes de hacer nada: ahí están la etapa actual del Motor creativo, qué toca y las reglas.',
         });
       }
       case 'ping':

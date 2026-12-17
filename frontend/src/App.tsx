@@ -53,6 +53,7 @@ const PlanPage = lazy(() => import('./pages/control/PlanPage'));
 const EquilibrioPage = lazy(() => import('./pages/control/EquilibrioPage'));
 const MkProduccionPage = lazy(() => import('./pages/marketing/MkProduccionPage'));
 const MkResultadosPage = lazy(() => import('./pages/marketing/MkResultadosPage'));
+const CerebroPage = lazy(() => import('./pages/marketing/CerebroPage'));
 const MotorCreativoPage = lazy(() => import('./pages/marketing/MotorCreativoPage'));
 const ConexionClaudePage = lazy(() => import('./pages/ConexionClaudePage'));
 const ConectarClaudePage = lazy(() => import('./pages/ConectarClaudePage'));
@@ -273,6 +274,7 @@ export default function App() {
               <Route path="/control/plan" element={<RouteErrorBoundary><PlanPage /></RouteErrorBoundary>} />
               <Route path="/control/equilibrio" element={<RouteErrorBoundary><EquilibrioPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios" element={<Navigate to="/marketing/servicios/motor" replace />} />
+              <Route path="/marketing/servicios/cerebro" element={<RouteErrorBoundary><CerebroPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/motor" element={<RouteErrorBoundary><MotorCreativoPage /></RouteErrorBoundary>} />
               <Route path="/conexion-claude" element={<RouteErrorBoundary><ConexionClaudePage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/estrategia" element={<Navigate to="/marketing/servicios/motor" replace />} />
