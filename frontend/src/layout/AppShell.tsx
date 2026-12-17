@@ -249,6 +249,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/permisos', label: 'Permisos', icon: <IconShield />, moduleId: null, models: EMPRESA },
     { to: '/sistema', label: 'Estado del sistema', icon: <IconShield />, moduleId: null, kovoOrgOnly: true },
     { to: '/admin/dashboard-content', label: 'Contenido inicio', icon: <IconLayout />, moduleId: null, kovoOrgOnly: true },
+    { to: '/admin/comprobantes', label: 'Comprobantes de acceso', icon: <IconShield />, moduleId: null, kovoOrgOnly: true },
   ];
 
   const visibleByAccess = (items: NavItem[]) =>

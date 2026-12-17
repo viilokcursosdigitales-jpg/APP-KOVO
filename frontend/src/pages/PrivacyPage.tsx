@@ -52,6 +52,16 @@ export default function PrivacyPage() {
         </section>
 
         <section style={{ marginBottom: 18 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Registro de uso y dirección IP</h2>
+          <p style={{ margin: 0 }}>
+            KOVO registra la fecha en que aceptas los términos, los días y las sesiones en que usas la plataforma y la
+            dirección IP desde la que entras. Se usa para dar soporte, proteger la cuenta y acreditar la prestación del
+            servicio: en caso de revisión o disputa de un pago, este registro puede entregarse a la pasarela de pagos o
+            al banco.
+          </p>
+        </section>
+
+        <section style={{ marginBottom: 18 }}>
           <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Correos que envía KOVO</h2>
           <p style={{ margin: 0 }}>
             Al crear tu cuenta, KOVO te envía correos sobre ella, como la bienvenida o el cambio de contraseña. Solo te
@@ -77,6 +87,46 @@ export default function PrivacyPage() {
         </section>
 
         <section style={{ marginBottom: 18 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Integración con Pancake</h2>
+          <ul style={{ margin: 0, paddingLeft: 20 }}>
+            <li><b>Conversaciones:</b> nombre y teléfono del comprador, canal, fechas, número de mensajes, etiquetas y el anuncio del que llegó.</li>
+            <li><b>Mensajes:</b> KOVO los lee de forma automática para detectar en qué etapa va la venta (por ejemplo, si se envió un precio o un link de pago). Guarda la etapa, las fechas y los conteos, no el texto de los mensajes.</li>
+            <li><b>Pedidos:</b> nombre y teléfono del comprador, valor, estado, fechas y número de guía.</li>
+            <li><b>CRM:</b> estado, canal y etiquetas de cada prospecto.</li>
+            <li>KOVO no le escribe mensajes a tus compradores. En Pancake solo puede poner o quitar etiquetas de etapa y adelantar el estado de un prospecto, si tú activas esas funciones.</li>
+          </ul>
+        </section>
+
+        <section style={{ marginBottom: 18 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Integración con Dropi</h2>
+          <p style={{ margin: 0 }}>
+            Autorizas la conexión desde tu propia cuenta de Dropi: KOVO no te pide tu contraseña de Dropi. KOVO solo lee tus pedidos: nombre y teléfono del comprador, ciudad, valor, forma de pago, productos, estado, transportadora y número de guía. No crea ni modifica pedidos.
+          </p>
+        </section>
+
+        <section style={{ marginBottom: 18 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Datos de tus compradores</h2>
+          <p style={{ margin: 0 }}>
+            La tienda es la responsable de los datos personales de sus compradores y debe contar con su autorización para tratarlos, conforme a la Ley 1581 de 2012 en Colombia o la norma que aplique en su país. KOVO actúa como encargado: trata esos datos por cuenta de la tienda y únicamente para prestarle el servicio. No los vende, no los usa para contactar a los compradores ni los mezcla con los de otras tiendas.
+          </p>
+        </section>
+
+        <section style={{ marginBottom: 18 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Cuánto se guardan y cómo se borran</h2>
+          <p style={{ margin: 0 }}>
+            Los datos se guardan mientras tu suscripción esté activa. Si cancelas o termina tu prueba, a los 30 días borramos lo importado de tus integraciones (conversaciones, pedidos, métricas y conexiones), después de avisarte por correo con al menos 7 días de anticipación. Lo que escribiste tú en KOVO, como tus costos y gastos, se conserva mientras tu cuenta exista. Puedes desconectar una integración cuando quieras y KOVO deja de leerla: al desconectar Dropi se borran los pedidos importados de Dropi; lo importado de Pancake se conserva hasta que pidas borrarlo. Para eliminar tus datos o tu cuenta escribe a{' '}
+            <a href="mailto:shopfypartners@outlook.com">shopfypartners@outlook.com</a> desde el correo de tu cuenta y lo hacemos en un máximo de 15 días hábiles, salvo lo que la ley nos obligue a conservar.
+          </p>
+        </section>
+
+        <section style={{ marginBottom: 18 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Relación con otras plataformas</h2>
+          <p style={{ margin: 0 }}>
+            KOVO es un servicio independiente. No está afiliado, patrocinado ni avalado por Pancake, Dropi, Shopify, Meta ni WhatsApp. Sus nombres y marcas pertenecen a sus titulares.
+          </p>
+        </section>
+
+        <section style={{ marginBottom: 18 }}>
           <h2 style={{ margin: '0 0 8px', fontSize: 19 }}>Seguridad de los datos</h2>
           <p style={{ margin: 0 }}>
             KOVO aplica medidas técnicas y organizativas razonables para proteger la confidencialidad e
@@ -93,7 +143,7 @@ export default function PrivacyPage() {
         </section>
 
         <footer style={{ borderTop: '1px solid #e2e8f0', paddingTop: 14, fontSize: 13, color: '#475569' }}>
-          Fecha de última actualización: 12 de diciembre de 2026
+          Fecha de última actualización: 17 de diciembre de 2026
         </footer>
       </article>
     </main>

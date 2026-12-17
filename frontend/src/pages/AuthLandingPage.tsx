@@ -209,6 +209,7 @@ export default function AuthLandingPage() {
   const [regError, setRegError] = useState('');
   const [bizChoice, setBizChoice] = useState<BusinessModelChoice | null>(null);
   const [regMarketing, setRegMarketing] = useState(false);
+  const [regTerms, setRegTerms] = useState(false);
   const [regSuccess, setRegSuccess] = useState(false);
   const [regLoading, setRegLoading] = useState(false);
 
@@ -327,6 +328,10 @@ export default function AuthLandingPage() {
       setRegError(bizChoice?.model === 'fisico' ? 'Elige si trabajas con dropshipping o con producto propio' : 'Elige qué tipo de negocio tienes');
       return;
     }
+    if (!regTerms) {
+      setRegError('Para crear tu cuenta acepta los términos y la política de reembolsos');
+      return;
+    }
     setRegLoading(true);
     try {
       const res = await fetch(apiUrl('/api/auth/register'), {
@@ -339,6 +344,7 @@ export default function AuthLandingPage() {
           business_model: bizChoice?.model,
           physical_variant: bizChoice?.variant ?? null,
           marketing_consent: regMarketing,
+          accept_terms: regTerms,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -502,6 +508,15 @@ export default function AuthLandingPage() {
                       />
                       Acepto recibir correos con novedades, consejos y ofertas de Kovo. Puedo darme de baja cuando quiera.
                     </label>
+                    <label style={{ display: 'flex', gap: 9, alignItems: 'flex-start', marginTop: 14, fontSize: 12.5, lineHeight: 1.5, color: K.muted, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={regTerms} onChange={(e) => setRegTerms(e.target.checked)} style={{ marginTop: 3, accentColor: K.blue }} />
+                      <span>
+                        Acepto los{' '}
+                        <Link to="/terminos" target="_blank" style={{ color: K.blue }}>términos del servicio</Link>, la{' '}
+                        <Link to="/reembolsos" target="_blank" style={{ color: K.blue }}>política de reembolsos</Link> y la{' '}
+                        <Link to="/privacy" target="_blank" style={{ color: K.blue }}>política de privacidad</Link>.
+                      </span>
+                    </label>
                     {regError && <div role="alert" style={{ ...alertBox(ds.dangerBg, ds.dangerText), margin: '14px 0 0' }}>{regError}</div>}
                     <button
                       type="submit"
@@ -519,13 +534,6 @@ export default function AuthLandingPage() {
                       )}
                     </button>
                   </form>
-                  <p style={{ margin: '14px 0 0', fontSize: 12, lineHeight: 1.55, color: K.muted, textAlign: 'center' }}>
-                    Al registrarte, aceptas nuestra{' '}
-                    <Link to="/privacy" target="_blank" style={{ color: K.muted, textDecoration: 'underline' }}>
-                      política de privacidad
-                    </Link>
-                    .
-                  </p>
                   <p style={{ margin: '18px 0 0', fontSize: 14, textAlign: 'center' }}>
                     ¿Ya tienes una cuenta?{' '}
                     <Link to="/login" style={{ color: K.blue, fontWeight: 700, textDecoration: 'none' }}>

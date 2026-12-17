@@ -1296,3 +1296,24 @@ CREATE TABLE IF NOT EXISTS mc_upload_tickets (
 );
 ALTER TABLE mk_piece_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mc_upload_tickets ENABLE ROW LEVEL SECURITY;
+
+-- Comprobantes de acceso: prueba de entrega del servicio para la pasarela de pagos.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_ip TEXT;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS integration_purge_warned_at TIMESTAMPTZ;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS access_activated_at TIMESTAMPTZ;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS access_email_sent_at TIMESTAMPTZ;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS access_reminder_sent_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS access_activity_days (
+  user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  organization_id INTEGER NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+  day DATE NOT NULL,
+  sessions INTEGER NOT NULL DEFAULT 1,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ip TEXT,
+  PRIMARY KEY (user_id, organization_id, day)
+);
+CREATE INDEX IF NOT EXISTS access_activity_days_by_org ON access_activity_days (organization_id);
+ALTER TABLE access_activity_days ENABLE ROW LEVEL SECURITY;

@@ -107,6 +107,8 @@ const createPancakeRouter = require('./routes/pancake');
 const createDropiRouter = require('./routes/dropi');
 const createEmbudosRouter = require('./routes/embudos');
 const whopBilling = require('./billing/whop');
+const accessProof = require('./accessProof');
+const { runIntegrationPurge } = require('./accessProof/integrationPurge');
 const { deleteBlockReason, deleteWarning, deleteUnpaidUser } = require('./adminDeleteUsers');
 const { syncAllOrganizations: syncAllPancakeOrganizations, quickSyncAllOrganizations: quickSyncPancake } = require('./pancake/pancakeSync');
 const { syncAllOrganizations: syncAllDropiOrganizations } = require('./dropi/dropiSync');
@@ -975,6 +977,7 @@ async function verifyToken(req, res, next) {
   if (r === 'user') {
     return res.status(401).json({ error: 'Usuario no válido' });
   }
+  accessProof.trackActivity(pool, req);
   next();
 }
 
@@ -2801,6 +2804,9 @@ app.post('/api/auth/register', async (req, res) => {
     if (needsSetup && (!req.body?.business_model || (req.body.business_model === 'fisico' && !req.body?.physical_variant))) {
       return res.status(400).json({ error: 'Elige qué tipo de negocio tienes' });
     }
+    if (needsSetup && req.body?.accept_terms !== true) {
+      return res.status(400).json({ error: 'Para crear tu cuenta acepta los términos y la política de reembolsos' });
+    }
     const bm = parseBusinessModel(req.body);
     if (bm.error) return res.status(400).json({ error: bm.error });
     const pic = parseUserPhoto(req.body?.photo_data_url);
@@ -2841,6 +2847,12 @@ app.post('/api/auth/register', async (req, res) => {
        VALUES ($1, $2, 'owner', true) ON CONFLICT (user_id, organization_id) DO NOTHING`,
       [userIns.rows[0].id, orgId],
     );
+
+    if (req.body?.accept_terms === true) {
+      await accessProof
+        .recordTerms(pool, userIns.rows[0].id, req)
+        .catch((e) => console.warn('[comprobantes] términos no registrados:', e.message));
+    }
 
     // Sin esperar: si el correo falla, la cuenta queda creada igual.
     sendWelcomeEmail({ to: em, name: n })
@@ -4086,6 +4098,20 @@ app.put('/api/auth/profile', verifyToken, async (req, res) => {
     return res.status(500).json({ error: 'Error al actualizar el perfil' });
   }
 });
+
+app.use(
+  '/api/admin/comprobantes',
+  accessProof.router({
+    pool,
+    verifyToken,
+    isAdminEmail: canAccessRegisteredUsersModule,
+    ownEmails: [ADMIN_USERS_EMAIL, SUBSCRIPTION_BYPASS_EMAIL, 'carlitos.viilok@gmail.com'],
+    planLabel: (planId) => {
+      const entry = whopBilling.PLAN_CATALOG.find((p) => p.key === whopBilling.planKeyForPlanId(planId));
+      return entry ? `${entry.label} · ${entry.price} USD` : 'Suscripción en Whop';
+    },
+  }),
+);
 
 app.get('/api/admin/users', verifyToken, async (req, res) => {
   try {
@@ -10365,6 +10391,10 @@ app.post('/api/whop/webhook', async (req, res) => {
     if (!dup.rowCount) return res.status(200).json({ received: true, duplicate: true });
     const result = await whopBilling.applyWhopEvent(pool, req.body || {});
     console.log('[whop]', req.body && req.body.type, JSON.stringify(result));
+    if (result && result.orgId && !result.ignored) {
+      // Sin esperar: un fallo aquí no debe hacer que Whop reintente el aviso.
+      accessProof.onWhopApplied(pool, result.orgId).catch((e) => console.warn('[comprobantes] activación:', e.message));
+    }
     return res.status(200).json({ received: true });
   } catch (e) {
     console.error('[whop webhook]', e);
@@ -13494,6 +13524,14 @@ async function start() {
   // Empresas eliminadas (no archivadas): sus datos se borran del todo a los 30 días
   cron.schedule('30 3 * * *', () => {
     purgeDeletedOrganizations().catch((e) => console.error('[purge-orgs]', e));
+  });
+
+  // Sin acceso a Kovo: aviso a los 23 días y borrado de lo importado por las integraciones a los 30
+  cron.schedule('15 10 * * *', () => {
+    runIntegrationPurge(pool, {
+      trialDays: TRIAL_DAYS,
+      protectedEmails: [ADMIN_USERS_EMAIL, SUBSCRIPTION_BYPASS_EMAIL, 'carlitos.viilok@gmail.com'],
+    }).catch((e) => console.error('[purge-integraciones]', e));
   });
 
   const cronTz = META_SNAPSHOT_TIMEZONE;

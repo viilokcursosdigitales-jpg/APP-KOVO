@@ -86,6 +86,9 @@ const VentasCursosPage = lazy(() => import('./pages/coaching/VentasCursosPage'))
 const LogisticaComplementarioPage = lazy(() => import('./pages/fisico/LogisticaComplementarioPage'));
 const PedidosPage = lazy(() => import('./pages/PedidosPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const TermsPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.TermsPage })));
+const RefundsPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.RefundsPage })));
+const ComprobantesPage = lazy(() => import('./pages/ComprobantesPage'));
 const RelacionPagosMoticoPage = lazy(() => import('./pages/RelacionPagosMoticoPage'));
 const Profile = lazy(() => import('./pages/Profile'));
 const AcceptInvitation = lazy(() => import('./pages/AcceptInvitation'));
@@ -191,6 +194,8 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terminos" element={<TermsPage />} />
+        <Route path="/reembolsos" element={<RefundsPage />} />
 
         <Route element={<PrivateRoute />}>
           <Route path="/conectar-claude/:id" element={<RouteErrorBoundary><ConectarClaudePage /></RouteErrorBoundary>} />
@@ -308,6 +313,7 @@ export default function App() {
             <Route path="/reporte-dropi" element={<ReporteDropiPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/dashboard-content" element={<AdminDashboardContentPage />} />
+            <Route path="/admin/comprobantes" element={<ComprobantesPage />} />
             <Route element={<AdminRoute />}>
               <Route path="/settings" element={<Settings />} />
               <Route path="/configuracion" element={<Settings />} />

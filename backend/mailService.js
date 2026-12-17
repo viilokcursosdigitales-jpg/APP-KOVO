@@ -204,6 +204,55 @@ async function sendWelcomeEmail({ to, name }) {
   return sendTransactionalEmail({ to, subject: 'Tu cuenta de Kovo está lista', text, html });
 }
 
+function firstNameHello(name) {
+  const first = String(name || '').trim().split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30);
+  return first ? `Hola, ${first}:` : 'Hola:';
+}
+
+function simpleAccessEmail({ to, name, subject, body }) {
+  const url = `${getPublicAppUrl()}/login`;
+  const hello = firstNameHello(name);
+  const text = [hello, '', body, url, '', '— Kovo'].join('\n');
+  const html = `
+    <p>${escapeHtml(hello)}</p>
+    <p>${escapeHtml(body)}</p>
+    <p><a href="${escapeAttr(url)}" style="display:inline-block;padding:10px 18px;background:#1d5bd8;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">Entrar a Kovo</a></p>
+    <p>— Kovo</p>
+  `;
+  return sendTransactionalEmail({ to, subject, text, html });
+}
+
+/** Constancia de entrega: se envía una vez, cuando Whop confirma la suscripción. */
+function sendAccessActiveEmail({ to, name }) {
+  return simpleAccessEmail({
+    to,
+    name,
+    subject: 'Tu acceso a Kovo está activo',
+    body: 'Recibimos tu suscripción y tu acceso a Kovo ya está activo. Entra con tu correo y conecta tus plataformas para empezar a ver tus números:',
+  });
+}
+
+/** Aviso previo al borrado de lo importado por las integraciones de una empresa sin suscripción. */
+function sendIntegrationPurgeWarningEmail({ to, name, company, deleteOn }) {
+  const day = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long', timeZone: 'America/Bogota' }).format(new Date(deleteOn));
+  return simpleAccessEmail({
+    to,
+    name,
+    subject: `Tus datos conectados a Kovo se borrarán el ${day}`,
+    body: `La suscripción de «${company}» en Kovo no está activa. A partir del ${day} borraremos lo importado de tus integraciones (Pancake, Dropi, Shopify, Meta y demás) y sus conexiones. Lo que escribiste tú en Kovo, como tus costos y gastos, no se borra. Si quieres conservarlo todo, reactiva tu plan antes de esa fecha:`,
+  });
+}
+
+/** Recordatorio para quien pagó y todavía no usa Kovo. */
+function sendAccessReminderEmail({ to, name }) {
+  return simpleAccessEmail({
+    to,
+    name,
+    subject: '¿Te ayudamos a empezar en Kovo?',
+    body: 'Tu suscripción a Kovo está activa. Si algo te frenó para empezar o para conectar tus plataformas, escríbenos y te ayudamos. Puedes entrar aquí:',
+  });
+}
+
 /**
  * @param {{ to: string, organizationName: string, inviterName: string, roleLabel: string, acceptUrl: string }} opts
  * @returns {Promise<{ ok: boolean, error?: string, skipped?: boolean }>}
@@ -286,4 +335,7 @@ module.exports = {
   sendInvitationEmail,
   sendPasswordResetEmail,
   sendWelcomeEmail,
+  sendAccessActiveEmail,
+  sendAccessReminderEmail,
+  sendIntegrationPurgeWarningEmail,
 };
