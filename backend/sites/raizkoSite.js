@@ -8,6 +8,7 @@ const path = require('path');
 
 const file = (name) => path.join(__dirname, 'raizko', `${name}.html`);
 const PAGES = { '/': file('index'), '/terminos': file('terminos'), '/reembolsos': file('reembolsos'), '/privacidad': file('privacidad') };
+for (const name of ['favicon.ico', 'favicon.png', 'apple-touch-icon.png']) PAGES[`/${name}`] = path.join(__dirname, 'raizko', name);
 
 function raizkoSite(req, res, next) {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
