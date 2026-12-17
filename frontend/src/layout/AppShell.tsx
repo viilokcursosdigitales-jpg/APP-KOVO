@@ -158,13 +158,10 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   // Productos físicos: un tablero por canal de venta; el detalle (campañas, ciclos de venta, productos) se abre desde ahí.
   const marketing: NavItem[] = [
     { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
-    { to: '/marketing/servicios', label: 'Marketing · Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/motor', label: 'Motor creativo', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/marketing/servicios/produccion', label: '1 · Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/marketing/servicios/resultados', label: '2 · Resultados', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/embudo/servicios', label: 'Embudo completo', icon: <IconFunnel />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: NO_FISICO },
-    { to: '/embudos', label: 'Ciclos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: NO_FISICO },
+    { to: '/marketing/servicios/produccion', label: 'Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: ['plataforma', 'coaching'] },
+    { to: '/embudos', label: 'Ciclos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['plataforma', 'coaching'] },
     soonItem('adquisicion', <IconTarget />, ['plataforma']),
     soonItem('lanzamientos', <IconTrendingUp />, ['coaching']),
   ];

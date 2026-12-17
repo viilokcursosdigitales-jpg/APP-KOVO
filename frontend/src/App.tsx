@@ -51,7 +51,6 @@ const CosteoPage = lazy(() => import('./pages/control/CosteoPage'));
 const PrecioFletePage = lazy(() => import('./pages/control/PrecioFletePage'));
 const PlanPage = lazy(() => import('./pages/control/PlanPage'));
 const EquilibrioPage = lazy(() => import('./pages/control/EquilibrioPage'));
-const MkInicioPage = lazy(() => import('./pages/marketing/MkInicioPage'));
 const MkProduccionPage = lazy(() => import('./pages/marketing/MkProduccionPage'));
 const MkResultadosPage = lazy(() => import('./pages/marketing/MkResultadosPage'));
 const MotorCreativoPage = lazy(() => import('./pages/marketing/MotorCreativoPage'));
@@ -273,15 +272,15 @@ export default function App() {
               <Route path="/finanzas/tablero" element={<RouteErrorBoundary><FinanzasTableroPage /></RouteErrorBoundary>} />
               <Route path="/control/plan" element={<RouteErrorBoundary><PlanPage /></RouteErrorBoundary>} />
               <Route path="/control/equilibrio" element={<RouteErrorBoundary><EquilibrioPage /></RouteErrorBoundary>} />
-              <Route path="/marketing/servicios" element={<RouteErrorBoundary><MkInicioPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios" element={<Navigate to="/marketing/servicios/motor" replace />} />
               <Route path="/marketing/servicios/motor" element={<RouteErrorBoundary><MotorCreativoPage /></RouteErrorBoundary>} />
               <Route path="/conexion-claude" element={<RouteErrorBoundary><ConexionClaudePage /></RouteErrorBoundary>} />
-              <Route path="/marketing/servicios/estrategia" element={<Navigate to="/marketing/servicios" replace />} />
-              <Route path="/marketing/servicios/inteligencia" element={<Navigate to="/marketing/servicios" replace />} />
+              <Route path="/marketing/servicios/estrategia" element={<Navigate to="/marketing/servicios/motor" replace />} />
+              <Route path="/marketing/servicios/inteligencia" element={<Navigate to="/marketing/servicios/motor" replace />} />
               <Route path="/marketing/servicios/produccion" element={<RouteErrorBoundary><MkProduccionPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/resultados" element={<RouteErrorBoundary><MkResultadosPage /></RouteErrorBoundary>} />
-              <Route path="/marketing/servicios/pruebas" element={<Navigate to="/marketing/servicios" replace />} />
-              <Route path="/marketing/servicios/traspaso" element={<Navigate to="/marketing/servicios" replace />} />
+              <Route path="/marketing/servicios/pruebas" element={<Navigate to="/marketing/servicios/motor" replace />} />
+              <Route path="/marketing/servicios/traspaso" element={<Navigate to="/marketing/servicios/motor" replace />} />
               <Route path="/venta/servicios" element={<RouteErrorBoundary><VtInicioPage /></RouteErrorBoundary>} />
               <Route path="/venta/servicios/pipeline" element={<RouteErrorBoundary><VtPipelinePage /></RouteErrorBoundary>} />
               <Route path="/venta/servicios/seguimiento" element={<RouteErrorBoundary><VtSeguimientoPage /></RouteErrorBoundary>} />
