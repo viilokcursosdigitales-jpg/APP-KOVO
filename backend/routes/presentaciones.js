@@ -245,7 +245,12 @@ function createPresentationHostMiddleware({ pool, domainCache }) {
         .replace(/:\d+$/, '');
       const p = req.path || '/';
 
-      const orgId = host ? await domainCache.get(host) : null;
+      let orgId = host ? await domainCache.get(host) : null;
+      if (host === 'raizko.com') {
+        // raizko.com hereda las presentaciones del antiguo presentaciones.raizko.com; nunca sirve la app de Kovo.
+        orgId = orgId || (await domainCache.get('presentaciones.raizko.com'));
+        if (!orgId) return res.status(404).type('text/plain').send('No encontrado');
+      }
       if (orgId) {
         if (p === '/.well-known/kovo-domain') return res.json({ kovo: true, domain: host });
         if (p.startsWith('/api')) return res.status(404).type('text/plain').send('No encontrado');
