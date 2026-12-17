@@ -1323,3 +1323,12 @@ CREATE TABLE IF NOT EXISTS mk_brain (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE mk_brain ENABLE ROW LEVEL SECURITY;
+
+-- Base de marketing («Recomiéndame todo»): idea, investigación y los puntos que aprueba la persona.
+CREATE TABLE IF NOT EXISTS mk_base (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE mk_base ENABLE ROW LEVEL SECURITY;

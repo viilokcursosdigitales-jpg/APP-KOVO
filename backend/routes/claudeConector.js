@@ -44,7 +44,7 @@ const many = (items) => ({ type: 'array', items });
 
 const TICKET_TTL_S = 600;
 
-function buildTools(motor, pool, cerebro) {
+function buildTools(motor, pool, cerebro, base) {
   const TIPO = { type: 'string', enum: ['servicio', 'fisico', 'plataforma', 'curso'], description: 'Para qué son los creativos: servicio, fisico (productos físicos), plataforma o curso. Cada tipo tiene su propio avance.' };
   const conTipo = (schema) => ({ ...schema, properties: { tipo: TIPO, ...schema.properties }, required: ['tipo', ...(schema.required || [])] });
   const after = async (ctx, tipo, mensaje) => {
@@ -71,6 +71,36 @@ function buildTools(motor, pool, cerebro) {
         aprendizajes: fila({ tema: S('Gancho, formato, objeción, descartado…'), texto: S('Qué se aprendió y con qué evidencia') }, ['texto']),
       }),
       run: async (ctx, a) => ({ guardado: 'Cerebro actualizado. La persona lo ve en KOVO, en Marketing › Cerebro.', ...(await cerebro.guardar(ctx.orgId, a)) }),
+    },
+    {
+      name: 'kovo_base',
+      description: 'Devuelve la base de marketing de la empresa («Recomiéndame todo»): la idea que escribió la persona, la investigación de mercado y los 13 puntos, que la persona aprueba en 4 bloques: mercado (segmento, avatares, sofisticacion), posición (enemigos, mecanismo, diferenciador), venta (oferta, objeciones, mensaje, angulos) y plan (funnel, estrategia, prueba). Cada punto viene con su estado: propuesto, aprobado, otra (pidió otra propuesta; lee su nota) o revisar (estaba aprobado y cambió algo anterior). `listo` es true cuando los 13 están aprobados. Léela antes de investigar o proponer, y antes de crear cualquier entregable: Instagram, flujo de WhatsApp, página web, calendario de contenido o anuncios NO se crean hasta que `listo` sea true.',
+      inputSchema: obj({}),
+      readOnly: true,
+      run: async (ctx) => ({ empresa: ctx.empresa, ...(await base.leer(ctx.orgId)) }),
+    },
+    {
+      name: 'kovo_proponer_base',
+      description: 'Guarda en KOVO la investigación de mercado y/o propuestas para los puntos de la base. Orden de trabajo: 1) lee kovo_base y kovo_cerebro; 2) investiga de verdad en la web (competencia, anuncios activos, de qué se queja la gente y con qué palabras) y manda `investigacion` con sus fuentes; 3) manda en `puntos` los 13 puntos propuestos, cada uno con su porqué apoyado en la investigación. Escribe para un dueño de negocio, en español claro y sin tecnicismos. No inventes cifras, fuentes, testimonios ni casos: lo que no esté comprobado, dilo como hipótesis. No puedes aprobar ni cambiar puntos aprobados: aprueba la persona en KOVO.',
+      inputSchema: obj({
+        investigacion: obj({
+          resumen: S('Lo esencial del mercado en pocas líneas'),
+          competencia: S('Quiénes venden algo parecido, qué prometen y a qué precio'),
+          anuncios: S('Qué anuncios o contenidos llevan tiempo funcionando'),
+          ganadores: S('Los ángulos de venta y las ofertas que están ganando en este mercado: quién los usa, gancho, promesa, qué incluye, precio, garantía y qué evidencia hay de que funcionan (días activo, repetición)'),
+          dolores: S('De qué se queja el cliente, con sus palabras'),
+          fuentes: many(S('Enlace revisado, o «Conocimiento de la persona»')),
+        }, ['resumen', 'fuentes']),
+        puntos: many(obj({
+          punto: { type: 'string', enum: ['segmento', 'avatares', 'sofisticacion', 'enemigos', 'mecanismo', 'diferenciador', 'oferta', 'objeciones', 'mensaje', 'angulos', 'funnel', 'estrategia', 'prueba'] },
+          texto: S('La propuesta completa. avatares: uno o varios, numerados. sofisticacion: en qué nivel está el mercado (1 nadie le ha prometido esto, 2 ya oyó la promesa, 3 ya oyó promesas grandes y pide un mecanismo, 4 ya oyó mecanismos y pide uno mejor, 5 no cree en nada y compra por identidad), la evidencia, y cómo hay que hablarle por eso, con un ejemplo de qué decir y qué no. mecanismo: el mecanismo único, con nombre propio, sus pasos y por qué logra el resultado; solo cosas que la empresa de verdad puede entregar. diferenciador: en qué es distinto de la competencia encontrada, comparado con ella. enemigos: contra qué se posiciona la marca (una creencia, una forma vieja de hacerlo, una alternativa que no funciona), sin atacar a personas ni empresas con nombre. oferta: promesa de valor, qué incluye y precio sugerido. angulos: de 3 a 5, cada uno con su gancho. oferta y angulos parten de los ganadores encontrados: di qué se toma de cada uno y cómo se comunica distinto, sin copiar textos. objeciones: las 5 a 8 objeciones reales y con qué se responde cada una (garantía, demostración o caso); si falta la prueba, dilo, no la inventes. funnel: por dónde entra la persona (anuncio o contenido), qué se le dice en WhatsApp, cómo se diagnostica, cómo se cierra y cómo se le hace seguimiento. estrategia: cuándo orgánico, cuándo anuncios, presupuesto y los números: precio, cuánto se puede pagar por un cliente y cuántas ventas hacen falta para la meta de la empresa, mostrando la cuenta; los datos que no tengas, márcalos como supuestos. prueba: la primera prueba, de 2 a 3 semanas, con UN avatar, UNA oferta y UN mensaje elegidos de lo anterior, el número que debe dar para darla por buena y qué avatares y ángulos quedan en fila para después'),
+          porque: S('Por qué lo recomiendas, según la investigación'),
+        }, ['punto', 'texto', 'porque'])),
+      }),
+      run: async (ctx, a) => {
+        const r = await base.proponer(ctx.orgId, a);
+        return { guardado: 'Listo. La persona lo revisa y lo aprueba en KOVO, en Marketing › Recomiéndame todo.', ...r };
+      },
     },
     {
       name: 'kovo_estado',
@@ -181,9 +211,9 @@ function buildTools(motor, pool, cerebro) {
   ];
 }
 
-module.exports = function createClaudeConector({ pool, motor, cerebro, verifyToken, getRoleTier, computeSubscriptionAccess }) {
+module.exports = function createClaudeConector({ pool, motor, cerebro, base, verifyToken, getRoleTier, computeSubscriptionAccess }) {
   const root = express.Router();
-  const tools = buildTools(motor, pool, cerebro);
+  const tools = buildTools(motor, pool, cerebro, base);
 
   function baseUrl(req) {
     const fixed = String(process.env.MCP_PUBLIC_URL || process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
@@ -467,7 +497,7 @@ module.exports = function createClaudeConector({ pool, motor, cerebro, verifyTok
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: {} },
           serverInfo: { name: 'kovo', title: 'KOVO · Motor creativo', version: '1.0.0' },
-          instructions: 'KOVO guía el marketing de una empresa. kovo_cerebro tiene quién es la empresa, su marca, ofertas, avatares y aprendizajes: léelo antes de crear cualquier cosa. Para creativos, llama a kovo_estado antes de hacer nada: ahí están la etapa actual del Motor creativo, qué toca y las reglas.',
+          instructions: 'KOVO guía el marketing de una empresa. kovo_cerebro tiene quién es la empresa, su marca, ofertas, avatares y aprendizajes: léelo antes de crear cualquier cosa. Cuando la persona quiera que investigues y le recomiendes cómo vender algo, usa kovo_base y kovo_proponer_base: primero investigación, luego la base que ella aprueba punto por punto, y solo después los entregables. Para creativos, llama a kovo_estado antes de hacer nada: ahí están la etapa actual del Motor creativo, qué toca y las reglas.',
         });
       }
       case 'ping':
