@@ -1356,3 +1356,99 @@ CREATE TABLE IF NOT EXISTS mk_ai_usage (
 );
 CREATE INDEX IF NOT EXISTS mk_ai_usage_org_created ON mk_ai_usage (organization_id, created_at);
 ALTER TABLE mk_ai_usage ENABLE ROW LEVEL SECURITY;
+
+-- Sistema agéntico: agentes por empresa, con cerebro, horario y responsable. Todo acotado por organization_id.
+CREATE TABLE IF NOT EXISTS ag_config (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  pausado BOOLEAN NOT NULL DEFAULT false,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE ag_config ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS ag_agentes (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  descripcion TEXT NOT NULL DEFAULT '',
+  tecnico BOOLEAN NOT NULL DEFAULT false,
+  activo BOOLEAN NOT NULL DEFAULT false,
+  autonomia TEXT NOT NULL DEFAULT 'propone',
+  horario JSONB NOT NULL DEFAULT '{}'::jsonb,
+  cerebro JSONB NOT NULL DEFAULT '{}'::jsonb,
+  responsable_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, slug)
+);
+ALTER TABLE ag_agentes ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS ag_errores (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  agente_id INTEGER NOT NULL REFERENCES ag_agentes(id) ON DELETE CASCADE,
+  que_paso TEXT NOT NULL,
+  leccion TEXT NOT NULL DEFAULT '',
+  guardada_en TEXT NOT NULL DEFAULT '',
+  estado TEXT NOT NULL DEFAULT 'abierto',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ag_errores_org ON ag_errores (organization_id, created_at DESC);
+ALTER TABLE ag_errores ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS ag_tareas (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  agente_id INTEGER NOT NULL REFERENCES ag_agentes(id) ON DELETE CASCADE,
+  titulo TEXT NOT NULL,
+  detalle TEXT NOT NULL DEFAULT '',
+  objetivo TEXT NOT NULL DEFAULT '',
+  estado TEXT NOT NULL DEFAULT 'sin',
+  progreso INTEGER NOT NULL DEFAULT 0,
+  nota TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ag_tareas_org ON ag_tareas (organization_id, estado);
+ALTER TABLE ag_tareas ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS ag_historial (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  agente_id INTEGER REFERENCES ag_agentes(id) ON DELETE SET NULL,
+  accion TEXT NOT NULL,
+  detalle TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ag_historial_org ON ag_historial (organization_id, created_at DESC);
+ALTER TABLE ag_historial ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS ag_informes (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+  semaforo TEXT NOT NULL DEFAULT 'verde',
+  hallazgos JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ag_informes_org ON ag_informes (organization_id, fecha DESC);
+ALTER TABLE ag_informes ENABLE ROW LEVEL SECURITY;
+
+-- Foto del agente (data URL pequeña); vacío = avatar ilustrado por defecto.
+ALTER TABLE ag_agentes ADD COLUMN IF NOT EXISTS avatar TEXT;
+
+-- Flujos guardados: una cadena de pasos (agente + texto) que el cliente lanza cuando quiera.
+CREATE TABLE IF NOT EXISTS ag_flujos (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  nombre TEXT NOT NULL,
+  pasos JSONB NOT NULL DEFAULT '[]'::jsonb,
+  veces INTEGER NOT NULL DEFAULT 0,
+  ultima_vez TIMESTAMPTZ,
+  created_by INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE ag_flujos ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS idx_ag_flujos_org ON ag_flujos (organization_id);

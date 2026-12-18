@@ -1464,6 +1464,11 @@ app.use(
 );
 const cerebroMarketing = require('./motor/cerebro').createCerebro({ pool });
 const baseMarketing = require('./motor/base').createBase({ pool });
+const agentesMarketing = require('./motor/agentes').createAgentes({ pool });
+app.use(
+  '/api/agentes',
+  require('./routes/agentes')({ pool, agentes: agentesMarketing, verifyToken, scopeToOrganization, requireRole }),
+);
 const iaMarketing = require('./motor/ia').createIa({ pool });
 app.use(
   '/api/cerebro',

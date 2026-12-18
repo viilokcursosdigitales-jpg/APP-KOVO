@@ -1,0 +1,366 @@
+'use strict';
+
+/**
+ * Sistema agéntico: agentes de la empresa, cada uno con cerebro, horario, nivel de autonomía y una persona responsable.
+ * Reglas que no se pueden saltar (ni desde la pantalla ni desde el conector):
+ *  - un agente no se activa sin cerebro completo, horario y responsable;
+ *  - todos llevan la regla «nunca inventa» (REGLA_FIJA), que no se guarda ni se puede editar;
+ *  - todo cambio queda en el historial y los errores guardan su lección en el cerebro del agente.
+ * Todo va acotado por empresa (orgId).
+ */
+
+const { MotorError } = require('./datos');
+
+const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+
+const REGLA_FIJA =
+  'Nunca inventes nada: ni cifras, ni precios, ni garantías, ni testimonios, ni datos de clientes. Si no tienes el dato, pregunta o pasa a la persona responsable.';
+
+const BLOQUES = ['rol', 'reglas', 'conocimiento', 'herramientas', 'ejemplos'];
+const AUTONOMIAS = ['propone', 'publica_aprobado', 'solo_reglas'];
+const AUTONOMIA_TECNICO = 'nivel_1';
+
+/** Plantillas con rol y reglas de partida; la persona completa el resto del cerebro antes de activar. */
+const PLANTILLAS = [
+  { slug: 'estratega', nombre: 'Estratega de marketing', descripcion: 'Plan y ángulos', horario: { dias: [1, 2, 3, 4, 5], desde: '08:00', hasta: '18:00' }, rol: 'Eres el estratega de marketing de la empresa. Propones el plan y los ángulos de venta a partir del Cerebro y de la base aprobada.', reglas: 'Propones, no publicas. Cada propuesta dice de dónde sale: propia, cliente, competencia o hipótesis.' },
+  { slug: 'contenido', nombre: 'Creador de contenido', descripcion: 'Guiones y copys', horario: { dias: [1, 2, 3, 4, 5], desde: '08:00', hasta: '18:00' }, rol: 'Escribes guiones y copys con el tono de la marca, para un solo tipo de cliente por pieza.', reglas: 'Respeta el tono y las palabras prohibidas del Cerebro. Una idea por pieza.' },
+  { slug: 'whatsapp', nombre: 'Ventas por WhatsApp', descripcion: 'Responde y cierra pedidos', horario: { dias: [1, 2, 3, 4, 5, 6, 7], desde: '07:00', hasta: '22:00' }, rol: 'Atiendes los mensajes de WhatsApp, resuelves dudas y llevas a la persona a comprar o agendar.', reglas: 'Solo citas precios y condiciones del Cerebro. Ante una queja o una duda que no sabes, pasa a la persona responsable.' },
+  { slug: 'anuncios', nombre: 'Gestor de anuncios', descripcion: 'Crea y optimiza anuncios', horario: { dias: [1, 2, 3, 4, 5], desde: '08:00', hasta: '18:00' }, rol: 'Preparas y optimizas los anuncios de Meta con la estrategia aprobada.', reglas: 'No gastas por encima del tope. No cambias presupuestos sin aprobación.' },
+  { slug: 'analista', nombre: 'Analista de resultados', descripcion: 'Informe semanal', horario: { dias: [1], desde: '07:00', hasta: '08:00' }, rol: 'Lees los resultados reales y dices qué repetir y qué cambiar.', reglas: 'Solo trabajas con datos reales. Si faltan datos, lo dices.' },
+  { slug: 'auditor', nombre: 'Auditor técnico', descripcion: 'Revisa y arregla nivel 1', tecnico: true, horario: { dias: [1, 2, 3, 4, 5, 6, 7], desde: '02:00', hasta: '03:00' }, rol: 'Revisas cada noche que todo funcione: sistemas, agentes y pantallas, y redactas el informe.', reglas: 'Solo arreglas fallos pequeños y seguros, en una rama aparte con pruebas. Lo demás lo reportas. Nunca ves datos personales de clientes.' },
+];
+
+
+/** Objetivos que la persona puede pedir. Cada uno reparte trabajo entre agentes; ninguno gasta dinero ni publica por sí solo. */
+const OBJETIVOS = {
+  whatsapp: { area: 'whatsapp', nombre: 'Conseguir más clientes por WhatsApp', descripcion: 'Responder rápido y hacer seguimiento', pasos: [['estratega', 'Elegir el ángulo según tu Cerebro'], ['contenido', 'Escribir 3 piezas con tu tono'], ['whatsapp', 'Preparar las respuestas y el seguimiento']] },
+  contenido: { area: 'contenido', nombre: 'Tener contenido listo para esta semana', descripcion: 'Guiones y textos para publicar', pasos: [['estratega', 'Definir los temas de la semana'], ['contenido', 'Escribir los guiones y los textos'], ['analista', 'Revisar qué funcionó la semana pasada']] },
+  anuncio: { area: 'anuncios', nombre: 'Lanzar un anuncio nuevo', descripcion: 'Idea, texto y preparación', pasos: [['estratega', 'Elegir el ángulo y la oferta'], ['contenido', 'Escribir el texto del anuncio'], ['anuncios', 'Preparar el borrador del anuncio, sin gastar']] },
+  guion_video: { area: 'contenido', nombre: 'Guion de un vídeo de ventas', descripcion: 'Gancho, cuerpo y cierre', pasos: [['estratega', 'Elegir el mensaje principal del vídeo'], ['contenido', 'Escribir el guion: gancho, cuerpo y cierre']] },
+  preguntas_frecuentes: { area: 'whatsapp', nombre: 'Respuestas a preguntas frecuentes', descripcion: 'Para tu WhatsApp, con datos de tu Cerebro', pasos: [['whatsapp', 'Redactar las respuestas a las preguntas más comunes, sin inventar datos']] },
+  seguimiento: { area: 'whatsapp', nombre: 'Seguimiento a quien no compró', descripcion: 'Tres mensajes de recuperación', pasos: [['whatsapp', 'Escribir 3 mensajes de seguimiento'], ['analista', 'Definir cómo medir cuántos responden']] },
+  informe_semana: { area: 'estrategia', nombre: 'Informe de la semana', descripcion: 'Qué funcionó y qué repetir', pasos: [['analista', 'Preparar el informe con los datos que existan, sin inventar cifras']] },
+};
+
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function limpiarHorario(v) {
+  const dias = Array.isArray(v && v.dias) ? [...new Set(v.dias.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 7))].sort() : [];
+  const desde = str(v && v.desde, 5);
+  const hasta = str(v && v.hasta, 5);
+  if (!dias.length) throw new MotorError('El horario necesita al menos un día.');
+  if (!HORA.test(desde) || !HORA.test(hasta)) throw new MotorError('El horario necesita hora de inicio y de fin, con el formato 08:00.');
+  return { dias, desde, hasta };
+}
+
+function limpiarCerebro(v, actual) {
+  const out = { ...(actual || {}) };
+  for (const k of BLOQUES) if (v && Object.prototype.hasOwnProperty.call(v, k)) out[k] = str(v[k], 4000);
+  return out;
+}
+
+const bloquesLlenos = (cerebro) => BLOQUES.filter((k) => str(cerebro && cerebro[k], 4000)).length;
+
+/** Lo que falta para poder activar un agente, en palabras de la persona. */
+function faltaParaActivar(a) {
+  const falta = [];
+  const n = bloquesLlenos(a.cerebro);
+  if (n < BLOQUES.length) falta.push(`completar el cerebro (faltan ${BLOQUES.length - n} de ${BLOQUES.length} bloques)`);
+  if (!a.horario || !a.horario.dias || !a.horario.dias.length) falta.push('ponerle un horario');
+  if (!a.responsable_id) falta.push('asignarle una persona responsable');
+  return falta;
+}
+
+function createAgentes({ pool }) {
+  async function historial(orgId, userId, agenteId, accion, detalle) {
+    await pool.query('INSERT INTO ag_historial (organization_id, user_id, agente_id, accion, detalle) VALUES ($1,$2,$3,$4,$5)', [orgId, userId || null, agenteId || null, str(accion, 80), str(detalle, 500)]);
+  }
+
+  /** Crea los agentes de la empresa la primera vez. Quedan apagados y con rol y reglas de partida. */
+  async function sembrar(orgId, userId) {
+    const hay = await pool.query('SELECT 1 FROM ag_agentes WHERE organization_id=$1 LIMIT 1', [orgId]);
+    if (hay.rows[0]) return;
+    for (const p of PLANTILLAS) {
+      await pool.query(
+        `INSERT INTO ag_agentes (organization_id, slug, nombre, descripcion, tecnico, horario, cerebro, responsable_id)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) ON CONFLICT (organization_id, slug) DO NOTHING`,
+        [orgId, p.slug, p.nombre, p.descripcion, !!p.tecnico, JSON.stringify(p.horario), JSON.stringify({ rol: p.rol, reglas: p.reglas, lecciones: [] }), userId || null],
+      );
+    }
+    await pool.query('INSERT INTO ag_config (organization_id) VALUES ($1) ON CONFLICT DO NOTHING', [orgId]);
+  }
+
+  const vista = (a, pausado) => ({
+    id: a.id,
+    slug: a.slug,
+    nombre: a.nombre,
+    descripcion: a.descripcion,
+    tecnico: a.tecnico,
+    activo: a.activo,
+    trabajando: a.activo && !pausado,
+    autonomia: a.tecnico ? AUTONOMIA_TECNICO : a.autonomia,
+    horario: a.horario,
+    cerebro: a.cerebro,
+    bloques: bloquesLlenos(a.cerebro),
+    bloques_total: BLOQUES.length,
+    falta: faltaParaActivar(a),
+    responsable: a.responsable_nombre || null,
+    responsable_id: a.responsable_id,
+    avatar: a.avatar || '',
+  });
+
+  const enSerie = async (fns) => {
+    const out = [];
+    for (const f of fns) out.push(await f());
+    return out;
+  };
+
+  async function leer(orgId, userId) {
+    await sembrar(orgId, userId);
+    // Una consulta a la vez: el pool de la base es pequeño y se comparte con toda la app.
+    const [ag, cfg, err, tar, his, inf, mem, flu] = await enSerie([
+      () => pool.query(
+        `SELECT a.*, u.name AS responsable_nombre FROM ag_agentes a LEFT JOIN users u ON u.id=a.responsable_id
+         WHERE a.organization_id=$1 ORDER BY a.id`,
+        [orgId],
+      ),
+      () => pool.query('SELECT pausado FROM ag_config WHERE organization_id=$1', [orgId]),
+      () => pool.query(
+        `SELECT e.id, e.agente_id, a.nombre AS agente, e.que_paso, e.leccion, e.guardada_en, e.estado, e.created_at
+         FROM ag_errores e JOIN ag_agentes a ON a.id=e.agente_id WHERE e.organization_id=$1 ORDER BY e.created_at DESC LIMIT 30`,
+        [orgId],
+      ),
+      () => pool.query(
+        `SELECT t.id, t.agente_id, a.nombre AS agente, a.slug, t.titulo, t.detalle, t.objetivo, t.estado, t.progreso, t.nota, t.updated_at
+         FROM ag_tareas t JOIN ag_agentes a ON a.id=t.agente_id WHERE t.organization_id=$1 ORDER BY t.updated_at DESC LIMIT 80`,
+        [orgId],
+      ),
+      () => pool.query(
+        `SELECT h.id, h.accion, h.detalle, h.created_at, u.name AS persona, a.nombre AS agente
+         FROM ag_historial h LEFT JOIN users u ON u.id=h.user_id LEFT JOIN ag_agentes a ON a.id=h.agente_id
+         WHERE h.organization_id=$1 ORDER BY h.created_at DESC LIMIT 12`,
+        [orgId],
+      ),
+      () => pool.query('SELECT id, fecha, semaforo, hallazgos FROM ag_informes WHERE organization_id=$1 ORDER BY fecha DESC, id DESC LIMIT 1', [orgId]),
+      () => pool.query(
+        `SELECT u.id, u.name FROM organization_members m JOIN users u ON u.id=m.user_id
+         WHERE m.organization_id=$1 AND m.is_active AND m.role IN ('owner','admin') ORDER BY u.name`,
+        [orgId],
+      ),
+      () => pool.query('SELECT id, nombre, pasos, veces, ultima_vez FROM ag_flujos WHERE organization_id=$1 ORDER BY updated_at DESC LIMIT 30', [orgId]),
+    ]);
+    const pausado = !!(cfg.rows[0] && cfg.rows[0].pausado);
+    return {
+      pausado,
+      regla_fija: REGLA_FIJA,
+      agentes: ag.rows.map((a) => vista(a, pausado)),
+      errores: err.rows,
+      tareas: tar.rows,
+      objetivos: Object.entries(OBJETIVOS).map(([id, o]) => ({ id, area: o.area, nombre: o.nombre, descripcion: o.descripcion, pasos: o.pasos.map(([slug, texto]) => ({ slug, texto })) })),
+      historial: his.rows,
+      informe: inf.rows[0] || null,
+      responsables: mem.rows,
+      flujos: flu.rows,
+    };
+  }
+
+  async function agente(orgId, id) {
+    const q = await pool.query('SELECT * FROM ag_agentes WHERE id=$1 AND organization_id=$2', [Number(id) || 0, orgId]);
+    if (!q.rows[0]) throw new MotorError('No encontré ese agente en tu empresa.');
+    return q.rows[0];
+  }
+
+  /** Cambia solo lo que viene en `cambios`. Activar exige cerebro, horario y responsable. */
+  async function actualizar(orgId, userId, id, cambios) {
+    const a = await agente(orgId, id);
+    const c = cambios || {};
+    const sig = { ...a };
+    if (Object.prototype.hasOwnProperty.call(c, 'cerebro')) sig.cerebro = limpiarCerebro(c.cerebro, a.cerebro);
+    if (Object.prototype.hasOwnProperty.call(c, 'horario')) sig.horario = limpiarHorario(c.horario);
+    if (Object.prototype.hasOwnProperty.call(c, 'autonomia')) {
+      if (a.tecnico) throw new MotorError('El auditor técnico solo trabaja en nivel 1.');
+      if (!AUTONOMIAS.includes(c.autonomia)) throw new MotorError(`La autonomía debe ser: ${AUTONOMIAS.join(', ')}.`);
+      sig.autonomia = c.autonomia;
+    }
+    if (Object.prototype.hasOwnProperty.call(c, 'responsable_id')) {
+      const rid = Number(c.responsable_id);
+      const ok = await pool.query(
+        `SELECT 1 FROM organization_members WHERE organization_id=$1 AND user_id=$2 AND is_active AND role IN ('owner','admin')`,
+        [orgId, rid || 0],
+      );
+      if (!ok.rows[0]) throw new MotorError('El responsable debe ser el dueño o un administrador de tu empresa.');
+      sig.responsable_id = rid;
+    }
+    if (Object.prototype.hasOwnProperty.call(c, 'avatar')) {
+      const v = typeof c.avatar === 'string' ? c.avatar.trim() : '';
+      if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || v.length > 250000)) {
+        throw new MotorError('La foto debe ser una imagen JPG, PNG o WebP pequeña.');
+      }
+      sig.avatar = v;
+    }
+    if (Object.prototype.hasOwnProperty.call(c, 'activo')) {
+      sig.activo = !!c.activo;
+      if (sig.activo) {
+        const falta = faltaParaActivar(sig);
+        if (falta.length) throw new MotorError(`Para activar a ${a.nombre} falta: ${falta.join(', ')}.`);
+      }
+    }
+    // Un agente activo no puede quedar sin lo mínimo: si lo vacían, se apaga solo.
+    if (sig.activo && faltaParaActivar(sig).length) sig.activo = false;
+    await pool.query(
+      `UPDATE ag_agentes SET activo=$3, autonomia=$4, horario=$5::jsonb, cerebro=$6::jsonb, responsable_id=$7, avatar=$8, updated_at=now()
+       WHERE id=$1 AND organization_id=$2`,
+      [a.id, orgId, sig.activo, sig.autonomia, JSON.stringify(sig.horario), JSON.stringify(sig.cerebro), sig.responsable_id, sig.avatar || null],
+    );
+    const cambio = Object.keys(c).filter((k) => ['cerebro', 'horario', 'autonomia', 'responsable_id', 'activo', 'avatar'].includes(k));
+    await historial(orgId, userId, a.id, sig.activo !== a.activo ? (sig.activo ? 'Activó' : 'Apagó') : 'Editó', `${a.nombre}: ${cambio.join(', ') || 'sin cambios'}`);
+    return leer(orgId, userId);
+  }
+
+  async function pausar(orgId, userId, pausado) {
+    await pool.query(
+      `INSERT INTO ag_config (organization_id, pausado) VALUES ($1,$2)
+       ON CONFLICT (organization_id) DO UPDATE SET pausado=EXCLUDED.pausado, updated_at=now()`,
+      [orgId, !!pausado],
+    );
+    await historial(orgId, userId, null, pausado ? 'Pausó todos los agentes' : 'Reactivó los agentes', '');
+    return leer(orgId, userId);
+  }
+
+  /** Registra un error. Si trae lección y está corregido, la lección pasa al cerebro del agente. */
+  async function registrarError(orgId, userId, id, datos) {
+    const a = await agente(orgId, id);
+    const quePaso = str(datos && datos.que_paso, 1000);
+    if (!quePaso) throw new MotorError('Cuenta qué falló.');
+    const leccion = str(datos && datos.leccion, 1000);
+    const corregido = !!leccion && !!(datos && datos.corregido);
+    const guardada = corregido ? `${a.nombre} › Lecciones` : '';
+    await pool.query('INSERT INTO ag_errores (organization_id, agente_id, que_paso, leccion, guardada_en, estado) VALUES ($1,$2,$3,$4,$5,$6)', [orgId, a.id, quePaso, leccion, guardada, corregido ? 'corregido' : 'abierto']);
+    if (corregido) await guardarLeccion(orgId, a, leccion);
+    await historial(orgId, userId, a.id, 'Registró un error', `${a.nombre}: ${quePaso.slice(0, 120)}`);
+    return leer(orgId, userId);
+  }
+
+  async function guardarLeccion(orgId, a, leccion) {
+    const lecciones = Array.isArray(a.cerebro && a.cerebro.lecciones) ? a.cerebro.lecciones : [];
+    const cerebro = { ...(a.cerebro || {}), lecciones: [...lecciones, leccion].slice(-100) };
+    await pool.query('UPDATE ag_agentes SET cerebro=$3::jsonb, updated_at=now() WHERE id=$1 AND organization_id=$2', [a.id, orgId, JSON.stringify(cerebro)]);
+  }
+
+  /** Cierra un error abierto escribiendo su lección, que queda guardada en el cerebro del agente. */
+  async function corregirError(orgId, userId, errorId, leccion) {
+    const q = await pool.query('SELECT * FROM ag_errores WHERE id=$1 AND organization_id=$2', [Number(errorId) || 0, orgId]);
+    const e = q.rows[0];
+    if (!e) throw new MotorError('No encontré ese error en tu empresa.');
+    const texto = str(leccion, 1000);
+    if (!texto) throw new MotorError('Escribe la lección: qué debe hacer distinto el agente.');
+    const a = await agente(orgId, e.agente_id);
+    await pool.query('UPDATE ag_errores SET leccion=$3, guardada_en=$4, estado=$5 WHERE id=$1 AND organization_id=$2', [e.id, orgId, texto, `${a.nombre} › Lecciones`, 'corregido']);
+    await guardarLeccion(orgId, a, texto);
+    await historial(orgId, userId, a.id, 'Guardó una lección', `${a.nombre}: ${texto.slice(0, 120)}`);
+    return leer(orgId, userId);
+  }
+
+  /** Crea las tareas de un plan (catálogo o flujo): una por paso, ya en marcha. Pide que los agentes estén activos y sin pausa. */
+  async function lanzarPlan(orgId, userId, pasos, etiqueta, nombre) {
+    const cfg = await pool.query('SELECT pausado FROM ag_config WHERE organization_id=$1', [orgId]);
+    if (cfg.rows[0] && cfg.rows[0].pausado) throw new MotorError('Los agentes están en pausa. Reactívalos para pedir trabajo.');
+    const ag = await pool.query('SELECT id, slug, nombre, activo FROM ag_agentes WHERE organization_id=$1 AND slug = ANY($2)', [orgId, pasos.map((x) => x[0])]);
+    const porSlug = Object.fromEntries(ag.rows.map((a) => [a.slug, a]));
+    const apagados = pasos.map((x) => porSlug[x[0]]).filter((a) => !a || !a.activo).map((a) => (a ? a.nombre : 'un agente'));
+    if (apagados.length) throw new MotorError(`Para empezar, activa primero: ${[...new Set(apagados)].join(', ')}.`);
+    for (const [slug, texto] of pasos) {
+      await pool.query(
+        `INSERT INTO ag_tareas (organization_id, agente_id, titulo, objetivo, estado, created_by) VALUES ($1,$2,$3,$4,'run',$5)`,
+        [orgId, porSlug[slug].id, texto, etiqueta, userId || null],
+      );
+    }
+    await historial(orgId, userId, null, 'Pidió', nombre);
+  }
+
+  async function pedir(orgId, userId, objetivo) {
+    const o = OBJETIVOS[objetivo];
+    if (!o) throw new MotorError('Elige una de las tareas de la lista.');
+    await lanzarPlan(orgId, userId, o.pasos, objetivo, o.nombre);
+    return leer(orgId, userId);
+  }
+
+  const SLUGS_FLUJO = PLANTILLAS.filter((p) => !p.tecnico).map((p) => p.slug);
+
+  function limpiarFlujo(v) {
+    const nombre = str(v && v.nombre, 80);
+    if (nombre.length < 3) throw new MotorError('Ponle un nombre al flujo (mínimo 3 letras).');
+    const pasos = Array.isArray(v && v.pasos) ? v.pasos : [];
+    if (!pasos.length || pasos.length > 8) throw new MotorError('Un flujo necesita entre 1 y 8 pasos.');
+    const limpios = pasos.map((p) => {
+      const slug = str(p && p.slug, 30);
+      const texto = str(p && p.texto, 140);
+      if (!SLUGS_FLUJO.includes(slug)) throw new MotorError('Cada paso necesita un agente de la lista.');
+      if (texto.length < 3) throw new MotorError('Cada paso necesita decir qué hace el agente.');
+      return { slug, texto };
+    });
+    return { nombre, pasos: limpios };
+  }
+
+  async function guardarFlujo(orgId, userId, id, datos) {
+    const f = limpiarFlujo(datos);
+    if (id) {
+      const r = await pool.query('UPDATE ag_flujos SET nombre=$3, pasos=$4::jsonb, updated_at=now() WHERE id=$1 AND organization_id=$2', [Number(id) || 0, orgId, f.nombre, JSON.stringify(f.pasos)]);
+      if (!r.rowCount) throw new MotorError('No encontré ese flujo en tu empresa.');
+      await historial(orgId, userId, null, 'Editó el flujo', f.nombre);
+    } else {
+      const n = await pool.query('SELECT count(*)::int AS n FROM ag_flujos WHERE organization_id=$1', [orgId]);
+      if (n.rows[0].n >= 20) throw new MotorError('Ya tienes 20 flujos. Borra alguno para crear otro.');
+      await pool.query('INSERT INTO ag_flujos (organization_id, nombre, pasos, created_by) VALUES ($1,$2,$3::jsonb,$4)', [orgId, f.nombre, JSON.stringify(f.pasos), userId || null]);
+      await historial(orgId, userId, null, 'Creó el flujo', f.nombre);
+    }
+    return leer(orgId, userId);
+  }
+
+  async function borrarFlujo(orgId, userId, id) {
+    const r = await pool.query('DELETE FROM ag_flujos WHERE id=$1 AND organization_id=$2 RETURNING nombre', [Number(id) || 0, orgId]);
+    if (!r.rows[0]) throw new MotorError('No encontré ese flujo en tu empresa.');
+    await historial(orgId, userId, null, 'Borró el flujo', r.rows[0].nombre);
+    return leer(orgId, userId);
+  }
+
+  async function lanzarFlujo(orgId, userId, id) {
+    const q = await pool.query('SELECT id, nombre, pasos FROM ag_flujos WHERE id=$1 AND organization_id=$2', [Number(id) || 0, orgId]);
+    const f = q.rows[0];
+    if (!f) throw new MotorError('No encontré ese flujo en tu empresa.');
+    await lanzarPlan(orgId, userId, f.pasos.map((p) => [p.slug, p.texto]), `flujo:${f.id}`, `Flujo ${f.nombre}`);
+    await pool.query('UPDATE ag_flujos SET veces=veces+1, ultima_vez=now() WHERE id=$1 AND organization_id=$2', [f.id, orgId]);
+    return leer(orgId, userId);
+  }
+
+  const TRANSICIONES = { empezar: ['sin', 'run'], enviar: ['run', 'apr'], aprobar: ['apr', 'fin'], cambiar: ['apr', 'sin'] };
+  const VERBO = { empezar: 'Empezó', enviar: 'Pasó a aprobación', aprobar: 'Aprobó', cambiar: 'Pidió cambios en' };
+
+  /** Mueve una tarea de estado. Solo permite los pasos que tienen sentido y exige agente activo para empezar. */
+  async function moverTarea(orgId, userId, tareaId, accion, nota) {
+    const t = TRANSICIONES[accion];
+    if (!t) throw new MotorError(`La acción debe ser: ${Object.keys(TRANSICIONES).join(', ')}.`);
+    const q = await pool.query(
+      `SELECT t.*, a.nombre AS agente_nombre, a.activo FROM ag_tareas t JOIN ag_agentes a ON a.id=t.agente_id WHERE t.id=$1 AND t.organization_id=$2`,
+      [Number(tareaId) || 0, orgId],
+    );
+    const row = q.rows[0];
+    if (!row) throw new MotorError('No encontré esa tarea en tu empresa.');
+    if (row.estado !== t[0]) throw new MotorError('Esa tarea ya no está en el paso anterior. Recarga la pantalla.');
+    if (accion === 'empezar') {
+      const cfg = await pool.query('SELECT pausado FROM ag_config WHERE organization_id=$1', [orgId]);
+      if (!row.activo) throw new MotorError(`Activa primero a ${row.agente_nombre}.`);
+      if (cfg.rows[0] && cfg.rows[0].pausado) throw new MotorError('Los agentes están en pausa.');
+    }
+    await pool.query(
+      `UPDATE ag_tareas SET estado=$3, progreso=$4, nota=$5, updated_at=now() WHERE id=$1 AND organization_id=$2`,
+      [row.id, orgId, t[1], t[1] === 'sin' ? 0 : t[1] === 'fin' || t[1] === 'apr' ? 100 : 0, accion === 'cambiar' ? str(nota, 500) : row.nota],
+    );
+    await historial(orgId, userId, row.agente_id, VERBO[accion], `${row.agente_nombre}: ${row.titulo}`);
+    return leer(orgId, userId);
+  }
+
+  return { leer, actualizar, pausar, registrarError, corregirError, pedir, moverTarea, guardarFlujo, borrarFlujo, lanzarFlujo };
+}
+
+module.exports = { createAgentes, REGLA_FIJA, BLOQUES, PLANTILLAS, OBJETIVOS, limpiarHorario, faltaParaActivar };

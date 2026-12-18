@@ -160,6 +160,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
     { to: '/marketing/servicios/cerebro', label: 'Cerebro', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/recomiendame', label: 'Recomiéndame todo', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/agentes', label: 'Sistema agéntico', icon: <IconShield />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/motor', label: 'Motor creativo', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/produccion', label: 'Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: ['plataforma', 'coaching'] },

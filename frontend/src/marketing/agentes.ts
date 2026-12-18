@@ -1,0 +1,106 @@
+/** Sistema agéntico: tipos y textos de la pantalla. Las reglas (activar, horarios) las valida el servidor. */
+export type Horario = { dias: number[]; desde: string; hasta: string };
+
+export type Agente = {
+  id: number;
+  slug: string;
+  avatar: string;
+  nombre: string;
+  descripcion: string;
+  tecnico: boolean;
+  activo: boolean;
+  trabajando: boolean;
+  autonomia: 'propone' | 'publica_aprobado' | 'solo_reglas' | 'nivel_1';
+  horario: Horario;
+  cerebro: Partial<Record<BloqueId, string>> & { lecciones?: string[] };
+  bloques: number;
+  bloques_total: number;
+  falta: string[];
+  responsable: string | null;
+  responsable_id: number | null;
+};
+
+export type ErrorAgente = { id: number; agente_id: number; agente: string; que_paso: string; leccion: string; guardada_en: string; estado: 'abierto' | 'corregido'; created_at: string };
+export type EstadoTarea = 'sin' | 'run' | 'apr' | 'fin';
+export type Tarea = { id: number; agente_id: number; agente: string; slug: string; titulo: string; detalle: string; objetivo: string; estado: EstadoTarea; progreso: number; nota: string; updated_at: string };
+export type Flujo = { id: number; nombre: string; pasos: { slug: string; texto: string }[]; veces: number; ultima_vez: string | null };
+export type Objetivo = { id: string; area: string; nombre: string; descripcion: string; pasos: { slug: string; texto: string }[] };
+export type Hallazgo = { titulo: string; que_paso?: string; por_que?: string; que_hizo?: string; para_que_no_se_repita?: string; estado?: string };
+export type Informe = { id: number; fecha: string; semaforo: 'verde' | 'amarillo' | 'rojo'; hallazgos: Hallazgo[] };
+export type Movimiento = { id: number; accion: string; detalle: string; persona: string | null; agente: string | null; created_at: string };
+
+export type Datos = {
+  pausado: boolean;
+  regla_fija: string;
+  agentes: Agente[];
+  errores: ErrorAgente[];
+  tareas: Tarea[];
+  objetivos: Objetivo[];
+  historial: Movimiento[];
+  informe: Informe | null;
+  responsables: { id: number; name: string }[];
+  flujos: Flujo[];
+};
+
+export type BloqueId = 'rol' | 'reglas' | 'conocimiento' | 'herramientas' | 'ejemplos';
+
+export const BLOQUES: { id: BloqueId; label: string; ayuda: string }[] = [
+  { id: 'rol', label: 'Rol', ayuda: 'Quién es y qué trabajo tiene' },
+  { id: 'reglas', label: 'Reglas', ayuda: 'Qué sí hace, qué nunca hace y cuándo pasa a una persona' },
+  { id: 'conocimiento', label: 'Conocimiento', ayuda: 'Lo que debe saber: productos, precios reales, preguntas frecuentes' },
+  { id: 'herramientas', label: 'Herramientas', ayuda: 'Qué puede usar: WhatsApp, Meta Ads, tu Cerebro…' },
+  { id: 'ejemplos', label: 'Ejemplos', ayuda: 'Dos o tres respuestas o piezas reales que estén bien hechas' },
+];
+
+export const AUTONOMIAS: { id: Exclude<Agente['autonomia'], 'nivel_1'>; label: string }[] = [
+  { id: 'propone', label: 'Solo propone' },
+  { id: 'publica_aprobado', label: 'Publica lo aprobado' },
+  { id: 'solo_reglas', label: 'Actúa solo con reglas' },
+];
+
+export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+/** «Lun a vie · 8:00 a 18:00», «Todos los días · 7:00 a 22:00» o «Lun, mié · 7:00 a 8:00». */
+export function textoHorario(h: Horario | undefined): string {
+  if (!h || !h.dias || !h.dias.length) return 'Sin horario';
+  const dias = [...h.dias].sort((a, b) => a - b);
+  const hora = (t: string) => t.replace(/^0/, '');
+  let cuando: string;
+  if (dias.length === 7) cuando = 'Todos los días';
+  else if (dias.length > 1 && dias.every((d, i) => i === 0 || d === dias[i - 1] + 1)) cuando = `${DIAS[dias[0] - 1]} a ${DIAS[dias[dias.length - 1] - 1].toLowerCase()}`;
+  else cuando = dias.map((d, i) => (i ? DIAS[d - 1].toLowerCase() : DIAS[d - 1])).join(', ');
+  return `${cuando} · ${hora(h.desde)} a ${hora(h.hasta)}`;
+}
+
+export const COLUMNAS: { id: EstadoTarea; titulo: string; vacio: string; color: string }[] = [
+  { id: 'sin', titulo: 'Sin iniciar', vacio: 'Nada pendiente de empezar.', color: '#878787' },
+  { id: 'run', titulo: 'En ejecución', vacio: 'Nada en marcha ahora.', color: '#1d5bd8' },
+  { id: 'apr', titulo: 'Esperando tu aprobación', vacio: 'Nada espera tu respuesta.', color: '#BA7517' },
+  { id: 'fin', titulo: 'Terminado', vacio: 'Aún no hay nada terminado.', color: '#1D9E75' },
+];
+
+/** Ayudas para llenar cada bloque del cerebro: la pregunta en palabras normales y frases que se insertan con un clic. */
+export const AYUDA_BLOQUE: Record<BloqueId, { nombre: string; pregunta: string; sugerencias: string[] }> = {
+  rol: { nombre: 'Quién es', pregunta: '¿Qué trabajo tiene este agente?', sugerencias: ['Atiende y vende', 'Solo responde dudas', 'Escribe contenido'] },
+  reglas: { nombre: 'Qué nunca hace', pregunta: '¿Qué sí puede hacer y qué nunca?', sugerencias: ['Nunca promete descuentos', 'Pasa a una persona si hay una queja', 'No gasta sin aprobación'] },
+  conocimiento: { nombre: 'Qué sabe', pregunta: '¿Qué debe saber para responder bien? Productos, precios reales, envíos.', sugerencias: ['Lista de productos y precios', 'Tiempos y costos de envío', 'Preguntas frecuentes'] },
+  herramientas: { nombre: 'Qué puede usar', pregunta: '¿Con qué herramientas trabaja?', sugerencias: ['WhatsApp', 'Pedidos', 'Mi Cerebro de marketing'] },
+  ejemplos: { nombre: 'Cómo responde bien', pregunta: 'Pega 2 o 3 respuestas o piezas tuyas que te gusten.', sugerencias: [] },
+};
+
+export const porEstado = (tareas: Tarea[], estado: EstadoTarea) => tareas.filter((t) => t.estado === estado);
+
+export const abiertos = (errores: ErrorAgente[]) => errores.filter((e) => e.estado === 'abierto').length;
+
+export const AREAS: { id: string; label: string }[] = [
+  { id: 'todas', label: 'Todas' },
+  { id: 'contenido', label: 'Contenido' },
+  { id: 'whatsapp', label: 'WhatsApp' },
+  { id: 'anuncios', label: 'Anuncios' },
+  { id: 'estrategia', label: 'Estrategia' },
+];
+
+/** Filtra el catálogo por área; «todas» devuelve todo. */
+export function porArea<T extends { area: string }>(items: T[], area: string): T[] {
+  return area === 'todas' ? items : items.filter((i) => i.area === area);
+}
