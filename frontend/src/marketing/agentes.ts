@@ -22,8 +22,11 @@ export type Agente = {
 
 export type ErrorAgente = { id: number; agente_id: number; agente: string; que_paso: string; leccion: string; guardada_en: string; estado: 'abierto' | 'corregido'; created_at: string };
 export type EstadoTarea = 'sin' | 'run' | 'apr' | 'fin';
-export type Tarea = { id: number; agente_id: number; agente: string; slug: string; titulo: string; detalle: string; objetivo: string; estado: EstadoTarea; progreso: number; nota: string; updated_at: string };
-export type Flujo = { id: number; nombre: string; pasos: { slug: string; texto: string }[]; veces: number; ultima_vez: string | null };
+export type TipoPaso = 'tu' | 'auto' | 'agente';
+export type Paso = { id: string; tipo: TipoPaso; slug?: string; texto: string; despues: string[] };
+export type Tarea = { id: number; agente_id: number | null; agente: string; slug: string; tipo: TipoPaso; espera: number[]; titulo: string; detalle: string; objetivo: string; estado: EstadoTarea; progreso: number; nota: string; updated_at: string };
+export type Flujo = { id: number; nombre: string; pasos: Paso[]; veces: number; ultima_vez: string | null };
+export type Receta = { id: string; nombre: string; descripcion: string; pasos: Paso[] };
 export type Objetivo = { id: string; area: string; nombre: string; descripcion: string; pasos: { slug: string; texto: string }[] };
 export type Hallazgo = { titulo: string; que_paso?: string; por_que?: string; que_hizo?: string; para_que_no_se_repita?: string; estado?: string };
 export type Informe = { id: number; fecha: string; semaforo: 'verde' | 'amarillo' | 'rojo'; hallazgos: Hallazgo[] };
@@ -40,6 +43,7 @@ export type Datos = {
   informe: Informe | null;
   responsables: { id: number; name: string }[];
   flujos: Flujo[];
+  recetas: Receta[];
 };
 
 export type BloqueId = 'rol' | 'reglas' | 'conocimiento' | 'herramientas' | 'ejemplos';
@@ -104,3 +108,29 @@ export const AREAS: { id: string; label: string }[] = [
 export function porArea<T extends { area: string }>(items: T[], area: string): T[] {
   return area === 'todas' ? items : items.filter((i) => i.area === area);
 }
+
+export const TIPOS_PASO: { id: TipoPaso; label: string }[] = [
+  { id: 'agente', label: 'Lo hace un agente' },
+  { id: 'tu', label: 'Lo haces tú' },
+  { id: 'auto', label: 'Automático (por ahora lo marcas tú)' },
+];
+
+export const MAX_PASOS = 12;
+
+/** Agrupa los pasos por nivel: los de un mismo nivel pueden correr a la vez; cada uno espera a los de niveles anteriores. */
+export function niveles(pasos: Paso[]): Paso[][] {
+  const nivel: Record<string, number> = {};
+  const filas: Paso[][] = [];
+  for (const p of pasos) {
+    const n = p.despues.length ? Math.max(...p.despues.map((d) => (nivel[d] ?? -1))) + 1 : 0;
+    nivel[p.id] = n;
+    (filas[n] = filas[n] || []).push(p);
+  }
+  return filas.filter(Boolean);
+}
+
+/** Id para un paso nuevo: p1, p2… sin repetir. */
+export const idNuevo = (pasos: Paso[]) => `p${Math.max(0, ...pasos.map((p) => Number(p.id.slice(1)) || 0)) + 1}`;
+
+/** Lo que espera una respuesta de la persona: lo que un agente dejó para aprobar y los pasos que le tocan a ella. */
+export const teEsperan = (tareas: Tarea[]) => tareas.filter((t) => t.estado === 'apr' || (t.estado === 'run' && t.tipo !== 'agente'));

@@ -42,6 +42,49 @@ const OBJETIVOS = {
   informe_semana: { area: 'estrategia', nombre: 'Informe de la semana', descripcion: 'Qué funcionó y qué repetir', pasos: [['analista', 'Preparar el informe con los datos que existan, sin inventar cifras']] },
 };
 
+/** Flujos ya armados que la persona copia a sus flujos y ajusta. tipo: tu (lo hace la persona), auto (lo hará el sistema; por ahora lo marca la persona), agente. */
+const RECETAS = [
+  {
+    id: 'semana_contenido', nombre: 'Semana de contenido desde tu competencia', descripcion: 'Mira a tu competencia y tus resultados, decide qué conecta y prepara carruseles y guiones',
+    pasos: [
+      { id: 'p1', tipo: 'tu', texto: 'Escribe quiénes son tu competencia y qué cuenta tuya analizar', despues: [] },
+      { id: 'p2', tipo: 'auto', texto: 'Leer lo que publica tu competencia en Instagram', despues: ['p1'] },
+      { id: 'p3', tipo: 'auto', texto: 'Leer lo que publica tu competencia en YouTube', despues: ['p1'] },
+      { id: 'p4', tipo: 'agente', slug: 'analista', texto: 'Leer tus resultados de la última semana', despues: ['p1'] },
+      { id: 'p5', tipo: 'agente', slug: 'analista', texto: 'Ver qué está funcionando ahora en tu contenido y tus anuncios', despues: ['p1'] },
+      { id: 'p6', tipo: 'agente', slug: 'estratega', texto: 'Decidir qué conecta con tu cliente y armar el plan de la semana', despues: ['p2', 'p3', 'p4', 'p5'] },
+      { id: 'p7', tipo: 'agente', slug: 'contenido', texto: 'Escribir los carruseles de la semana', despues: ['p6'] },
+      { id: 'p8', tipo: 'agente', slug: 'contenido', texto: 'Escribir los guiones de los reels', despues: ['p6'] },
+      { id: 'p9', tipo: 'agente', slug: 'contenido', texto: 'Escribir el guion del vídeo de YouTube', despues: ['p6'] },
+      { id: 'p10', tipo: 'tu', texto: 'Revisa y aprueba la semana de contenido', despues: ['p7', 'p8', 'p9'] },
+    ],
+  },
+  {
+    id: 'revision_resultados', nombre: 'Revisión de resultados y siguiente prueba', descripcion: 'Lee los números, decide qué repetir y deja una sola prueba para aprobar',
+    pasos: [
+      { id: 'p1', tipo: 'agente', slug: 'analista', texto: 'Leer los resultados reales y decir qué repetir y qué cambiar', despues: [] },
+      { id: 'p2', tipo: 'agente', slug: 'estratega', texto: 'Proponer una sola prueba para la siguiente semana', despues: ['p1'] },
+      { id: 'p3', tipo: 'tu', texto: 'Aprueba la prueba o pide cambios', despues: ['p2'] },
+    ],
+  },
+];
+
+const TIPOS_PASO = ['tu', 'auto', 'agente'];
+const MAX_PASOS = 12;
+
+/** Lee los pasos guardados sin lanzar errores: los flujos viejos no traían id, tipo ni dependencias (se lanzaban todos a la vez). */
+function pasosCompletos(pasos) {
+  const lista = Array.isArray(pasos) ? pasos : [];
+  const ids = lista.map((p, i) => str(p && p.id, 12) || `p${i + 1}`);
+  return lista.map((p, i) => ({
+    id: ids[i],
+    tipo: TIPOS_PASO.includes(p && p.tipo) ? p.tipo : 'agente',
+    slug: p && p.slug ? str(p.slug, 30) : undefined,
+    texto: str(p && p.texto, 140),
+    despues: (Array.isArray(p && p.despues) ? p.despues : []).map((d) => str(d, 12)).filter((d) => ids.slice(0, i).includes(d)),
+  }));
+}
+
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function limpiarHorario(v) {
@@ -131,8 +174,9 @@ function createAgentes({ pool }) {
         [orgId],
       ),
       () => pool.query(
-        `SELECT t.id, t.agente_id, a.nombre AS agente, a.slug, t.titulo, t.detalle, t.objetivo, t.estado, t.progreso, t.nota, t.updated_at
-         FROM ag_tareas t JOIN ag_agentes a ON a.id=t.agente_id WHERE t.organization_id=$1 ORDER BY t.updated_at DESC LIMIT 80`,
+        `SELECT t.id, t.agente_id, COALESCE(a.nombre, CASE t.tipo WHEN 'tu' THEN 'Tú' ELSE 'Automático' END) AS agente, COALESCE(a.slug, '') AS slug,
+                t.tipo, t.espera, t.titulo, t.detalle, t.objetivo, t.estado, t.progreso, t.nota, t.updated_at
+         FROM ag_tareas t LEFT JOIN ag_agentes a ON a.id=t.agente_id WHERE t.organization_id=$1 ORDER BY t.updated_at DESC LIMIT 150`,
         [orgId],
       ),
       () => pool.query(
@@ -160,7 +204,8 @@ function createAgentes({ pool }) {
       historial: his.rows,
       informe: inf.rows[0] || null,
       responsables: mem.rows,
-      flujos: flu.rows,
+      flujos: flu.rows.map((f) => ({ ...f, pasos: pasosCompletos(f.pasos) })),
+      recetas: RECETAS,
     };
   }
 
@@ -261,27 +306,46 @@ function createAgentes({ pool }) {
     return leer(orgId, userId);
   }
 
-  /** Crea las tareas de un plan (catálogo o flujo): una por paso, ya en marcha. Pide que los agentes estén activos y sin pausa. */
+  /**
+   * Crea las tareas de un plan (catálogo o flujo): una por paso. Los pasos sin dependencias empiezan en marcha;
+   * los demás quedan «sin iniciar» y pasan solos a «en ejecución» cuando los pasos de los que dependen ya terminaron su trabajo.
+   * Pide que los agentes usados estén activos y sin pausa.
+   */
   async function lanzarPlan(orgId, userId, pasos, etiqueta, nombre) {
     const cfg = await pool.query('SELECT pausado FROM ag_config WHERE organization_id=$1', [orgId]);
     if (cfg.rows[0] && cfg.rows[0].pausado) throw new MotorError('Los agentes están en pausa. Reactívalos para pedir trabajo.');
-    const ag = await pool.query('SELECT id, slug, nombre, activo FROM ag_agentes WHERE organization_id=$1 AND slug = ANY($2)', [orgId, pasos.map((x) => x[0])]);
+    const deAgente = pasos.filter((p) => p.tipo === 'agente');
+    const ag = await pool.query('SELECT id, slug, nombre, activo FROM ag_agentes WHERE organization_id=$1 AND slug = ANY($2)', [orgId, deAgente.map((x) => x.slug)]);
     const porSlug = Object.fromEntries(ag.rows.map((a) => [a.slug, a]));
-    const apagados = pasos.map((x) => porSlug[x[0]]).filter((a) => !a || !a.activo).map((a) => (a ? a.nombre : 'un agente'));
+    const apagados = deAgente.map((x) => porSlug[x.slug]).filter((a) => !a || !a.activo).map((a) => (a ? a.nombre : 'un agente'));
     if (apagados.length) throw new MotorError(`Para empezar, activa primero: ${[...new Set(apagados)].join(', ')}.`);
-    for (const [slug, texto] of pasos) {
-      await pool.query(
-        `INSERT INTO ag_tareas (organization_id, agente_id, titulo, objetivo, estado, created_by) VALUES ($1,$2,$3,$4,'run',$5)`,
-        [orgId, porSlug[slug].id, texto, etiqueta, userId || null],
+    const idTarea = {};
+    for (const p of pasos) {
+      const espera = p.despues.map((d) => idTarea[d]).filter(Boolean);
+      const r = await pool.query(
+        `INSERT INTO ag_tareas (organization_id, agente_id, titulo, objetivo, estado, created_by, tipo, espera) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id`,
+        [orgId, p.tipo === 'agente' ? porSlug[p.slug].id : null, p.texto, etiqueta, espera.length ? 'sin' : 'run', userId || null, p.tipo, JSON.stringify(espera)],
       );
+      idTarea[p.id] = r.rows[0].id;
     }
     await historial(orgId, userId, null, 'Pidió', nombre);
+  }
+
+  /** Cuando una tarea termina su trabajo (pasa a aprobación o a terminado), arranca las que solo la esperaban a ella y a otras ya listas. */
+  async function promover(orgId, tareaId) {
+    const q = await pool.query(`SELECT id, espera FROM ag_tareas WHERE organization_id=$1 AND estado='sin' AND espera @> $2::jsonb`, [orgId, JSON.stringify([tareaId])]);
+    for (const t of q.rows) {
+      const dep = await pool.query(`SELECT count(*)::int AS n FROM ag_tareas WHERE organization_id=$1 AND id = ANY($2::int[]) AND estado IN ('apr','fin')`, [orgId, t.espera]);
+      if (dep.rows[0].n === t.espera.length) {
+        await pool.query(`UPDATE ag_tareas SET estado='run', updated_at=now() WHERE id=$1 AND organization_id=$2 AND estado='sin'`, [t.id, orgId]);
+      }
+    }
   }
 
   async function pedir(orgId, userId, objetivo) {
     const o = OBJETIVOS[objetivo];
     if (!o) throw new MotorError('Elige una de las tareas de la lista.');
-    await lanzarPlan(orgId, userId, o.pasos, objetivo, o.nombre);
+    await lanzarPlan(orgId, userId, o.pasos.map(([slug, texto], i) => ({ id: `p${i + 1}`, tipo: 'agente', slug, texto, despues: [] })), objetivo, o.nombre);
     return leer(orgId, userId);
   }
 
@@ -290,16 +354,22 @@ function createAgentes({ pool }) {
   function limpiarFlujo(v) {
     const nombre = str(v && v.nombre, 80);
     if (nombre.length < 3) throw new MotorError('Ponle un nombre al flujo (mínimo 3 letras).');
-    const pasos = Array.isArray(v && v.pasos) ? v.pasos : [];
-    if (!pasos.length || pasos.length > 8) throw new MotorError('Un flujo necesita entre 1 y 8 pasos.');
-    const limpios = pasos.map((p) => {
-      const slug = str(p && p.slug, 30);
-      const texto = str(p && p.texto, 140);
-      if (!SLUGS_FLUJO.includes(slug)) throw new MotorError('Cada paso necesita un agente de la lista.');
-      if (texto.length < 3) throw new MotorError('Cada paso necesita decir qué hace el agente.');
-      return { slug, texto };
+    const crudos = Array.isArray(v && v.pasos) ? v.pasos : [];
+    if (!crudos.length || crudos.length > MAX_PASOS) throw new MotorError(`Un flujo necesita entre 1 y ${MAX_PASOS} pasos.`);
+    const pasos = pasosCompletos(crudos);
+    const vistos = new Set();
+    pasos.forEach((p, i) => {
+      if (!/^[A-Za-z0-9_]{1,12}$/.test(p.id) || vistos.has(p.id)) throw new MotorError('Cada paso necesita un identificador distinto (por ejemplo p1, p2…).');
+      vistos.add(p.id);
+      const orig = crudos[i] || {};
+      if (orig.tipo !== undefined && !TIPOS_PASO.includes(orig.tipo)) throw new MotorError('Cada paso es «tu», «auto» o «agente».');
+      if (p.tipo === 'agente' && !SLUGS_FLUJO.includes(p.slug)) throw new MotorError('Cada paso de agente necesita un agente de la lista.');
+      if (p.tipo !== 'agente') delete p.slug;
+      if (p.texto.length < 3) throw new MotorError('Cada paso necesita decir qué se hace.');
+      const pedidas = Array.isArray(orig.despues) ? orig.despues.length : 0;
+      if (pedidas !== p.despues.length) throw new MotorError('Un paso solo puede esperar a pasos que van antes que él.');
     });
-    return { nombre, pasos: limpios };
+    return { nombre, pasos };
   }
 
   async function guardarFlujo(orgId, userId, id, datos) {
@@ -328,34 +398,44 @@ function createAgentes({ pool }) {
     const q = await pool.query('SELECT id, nombre, pasos FROM ag_flujos WHERE id=$1 AND organization_id=$2', [Number(id) || 0, orgId]);
     const f = q.rows[0];
     if (!f) throw new MotorError('No encontré ese flujo en tu empresa.');
-    await lanzarPlan(orgId, userId, f.pasos.map((p) => [p.slug, p.texto]), `flujo:${f.id}`, `Flujo ${f.nombre}`);
+    await lanzarPlan(orgId, userId, pasosCompletos(f.pasos), `flujo:${f.id}`, `Flujo ${f.nombre}`);
     await pool.query('UPDATE ag_flujos SET veces=veces+1, ultima_vez=now() WHERE id=$1 AND organization_id=$2', [f.id, orgId]);
     return leer(orgId, userId);
   }
 
-  const TRANSICIONES = { empezar: ['sin', 'run'], enviar: ['run', 'apr'], aprobar: ['apr', 'fin'], cambiar: ['apr', 'sin'] };
-  const VERBO = { empezar: 'Empezó', enviar: 'Pasó a aprobación', aprobar: 'Aprobó', cambiar: 'Pidió cambios en' };
+  const TRANSICIONES = { empezar: ['sin', 'run'], enviar: ['run', 'apr'], aprobar: ['apr', 'fin'], cambiar: ['apr', 'sin'], terminar: ['run', 'fin'] };
+  const VERBO = { empezar: 'Empezó', enviar: 'Pasó a aprobación', aprobar: 'Aprobó', cambiar: 'Pidió cambios en', terminar: 'Terminó' };
 
   /** Mueve una tarea de estado. Solo permite los pasos que tienen sentido y exige agente activo para empezar. */
   async function moverTarea(orgId, userId, tareaId, accion, nota) {
     const t = TRANSICIONES[accion];
     if (!t) throw new MotorError(`La acción debe ser: ${Object.keys(TRANSICIONES).join(', ')}.`);
     const q = await pool.query(
-      `SELECT t.*, a.nombre AS agente_nombre, a.activo FROM ag_tareas t JOIN ag_agentes a ON a.id=t.agente_id WHERE t.id=$1 AND t.organization_id=$2`,
+      `SELECT t.*, COALESCE(a.nombre, CASE t.tipo WHEN 'tu' THEN 'Tú' ELSE 'Automático' END) AS agente_nombre, a.activo FROM ag_tareas t LEFT JOIN ag_agentes a ON a.id=t.agente_id WHERE t.id=$1 AND t.organization_id=$2`,
       [Number(tareaId) || 0, orgId],
     );
     const row = q.rows[0];
     if (!row) throw new MotorError('No encontré esa tarea en tu empresa.');
     if (row.estado !== t[0]) throw new MotorError('Esa tarea ya no está en el paso anterior. Recarga la pantalla.');
+    const espera = Array.isArray(row.espera) ? row.espera : [];
+    if (accion === 'terminar' && row.tipo === 'agente') throw new MotorError('Un agente termina su trabajo enviándolo a aprobación.');
+    if (row.tipo !== 'agente' && ['enviar', 'aprobar', 'cambiar'].includes(accion)) throw new MotorError('Este paso lo marcas tú como terminado.');
     if (accion === 'empezar') {
-      const cfg = await pool.query('SELECT pausado FROM ag_config WHERE organization_id=$1', [orgId]);
-      if (!row.activo) throw new MotorError(`Activa primero a ${row.agente_nombre}.`);
-      if (cfg.rows[0] && cfg.rows[0].pausado) throw new MotorError('Los agentes están en pausa.');
+      if (espera.length) {
+        const dep = await pool.query(`SELECT count(*)::int AS n FROM ag_tareas WHERE organization_id=$1 AND id = ANY($2::int[]) AND estado IN ('apr','fin')`, [orgId, espera]);
+        if (dep.rows[0].n < espera.length) throw new MotorError('Espera a que terminen los pasos anteriores.');
+      }
+      if (row.tipo === 'agente') {
+        const cfg = await pool.query('SELECT pausado FROM ag_config WHERE organization_id=$1', [orgId]);
+        if (!row.activo) throw new MotorError(`Activa primero a ${row.agente_nombre}.`);
+        if (cfg.rows[0] && cfg.rows[0].pausado) throw new MotorError('Los agentes están en pausa.');
+      }
     }
     await pool.query(
       `UPDATE ag_tareas SET estado=$3, progreso=$4, nota=$5, updated_at=now() WHERE id=$1 AND organization_id=$2`,
-      [row.id, orgId, t[1], t[1] === 'sin' ? 0 : t[1] === 'fin' || t[1] === 'apr' ? 100 : 0, accion === 'cambiar' ? str(nota, 500) : row.nota],
+      [row.id, orgId, t[1], t[1] === 'sin' ? 0 : t[1] === 'fin' || t[1] === 'apr' ? 100 : 0, accion === 'cambiar' || accion === 'terminar' ? str(nota, 500) : row.nota],
     );
+    if (t[1] === 'apr' || t[1] === 'fin') await promover(orgId, row.id);
     await historial(orgId, userId, row.agente_id, VERBO[accion], `${row.agente_nombre}: ${row.titulo}`);
     return leer(orgId, userId);
   }
@@ -363,4 +443,4 @@ function createAgentes({ pool }) {
   return { leer, actualizar, pausar, registrarError, corregirError, pedir, moverTarea, guardarFlujo, borrarFlujo, lanzarFlujo };
 }
 
-module.exports = { createAgentes, REGLA_FIJA, BLOQUES, PLANTILLAS, OBJETIVOS, limpiarHorario, faltaParaActivar };
+module.exports = { createAgentes, REGLA_FIJA, BLOQUES, PLANTILLAS, OBJETIVOS, RECETAS, TIPOS_PASO, MAX_PASOS, pasosCompletos, limpiarHorario, faltaParaActivar };

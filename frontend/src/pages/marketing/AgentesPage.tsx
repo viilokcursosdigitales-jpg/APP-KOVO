@@ -3,7 +3,7 @@
  * Nada se activa sin cerebro completo, horario y responsable (lo valida el servidor). Lo que proponen pasa por aprobación.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { IconBrandWhatsapp, IconCheck, IconChartLine, IconCompass, IconLock, IconPencil, IconPlayerPause, IconPlayerPlay, IconShieldCheck, IconSpeakerphone, IconX } from '@tabler/icons-react';
+import { IconBolt, IconBrandWhatsapp, IconCheck, IconChartLine, IconCompass, IconLock, IconPencil, IconPlayerPause, IconPlayerPlay, IconShieldCheck, IconSpeakerphone, IconUser, IconX } from '@tabler/icons-react';
 import { Page } from '../../control/ui';
 import { getJson } from '../../control/api';
 import { sendJson } from '../../fisico/data';
@@ -14,7 +14,7 @@ import { Notice } from '../../fisico/ui';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { area, input } from '../../marketing/shared';
 import { useAuth } from '../../auth/AuthContext';
-import { abiertos, AREAS, AUTONOMIAS, AYUDA_BLOQUE, BLOQUES, COLUMNAS, DIAS, porArea, porEstado, textoHorario, type Agente, type BloqueId, type Datos, type Flujo, type Horario, type Tarea } from '../../marketing/agentes';
+import { abiertos, AREAS, AUTONOMIAS, AYUDA_BLOQUE, BLOQUES, COLUMNAS, DIAS, idNuevo, MAX_PASOS, niveles, porArea, porEstado, teEsperan, textoHorario, TIPOS_PASO, type Agente, type BloqueId, type Datos, type Horario, type Paso, type Tarea, type TipoPaso } from '../../marketing/agentes';
 
 const API = '/api/agentes';
 
@@ -337,7 +337,33 @@ function Bloque({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-function Tablero({ d, canEdit, accion }: { d: Datos; canEdit: boolean; accion: (t: Tarea, a: 'empezar' | 'enviar' | 'aprobar' | 'cambiar') => void }) {
+type AccionTarea = 'empezar' | 'enviar' | 'aprobar' | 'cambiar' | 'terminar';
+
+const TIPO_LOOK: Record<TipoPaso, { nombre: string; color: string; fondo: string; Icon: typeof IconCompass }> = {
+  tu: { nombre: 'Tú', color: '#BA7517', fondo: '#fbf1dc', Icon: IconUser },
+  auto: { nombre: 'Automático', color: '#5f6b7a', fondo: ds.bgSubtle, Icon: IconBolt },
+  agente: { nombre: 'Agente', color: '#7c4ddb', fondo: '#f1ecfc', Icon: IconPencil },
+};
+
+/** Botones de una tarea según en qué punto está. */
+function AccionesTarea({ t, d, accion }: { t: Tarea; d: Datos; accion: (t: Tarea, a: AccionTarea) => void }) {
+  const esperaA = t.espera.map((id) => d.tareas.find((x) => x.id === id)).filter((x): x is Tarea => !!x && x.estado !== 'apr' && x.estado !== 'fin');
+  return (
+    <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+      {t.estado === 'sin' && !esperaA.length ? <button type="button" style={primary} onClick={() => accion(t, 'empezar')}>Empezar</button> : null}
+      {t.estado === 'run' && t.tipo === 'agente' ? <button type="button" style={soft} onClick={() => accion(t, 'enviar')}>Pasar a aprobación</button> : null}
+      {t.estado === 'run' && t.tipo !== 'agente' ? <button type="button" style={primary} onClick={() => accion(t, 'terminar')}>{t.tipo === 'tu' ? 'Responder y terminar' : 'Marcar como hecho'}</button> : null}
+      {t.estado === 'apr' ? (
+        <>
+          <button type="button" style={soft} onClick={() => accion(t, 'cambiar')}>Pedir cambios</button>
+          <button type="button" style={primary} onClick={() => accion(t, 'aprobar')}>Aprobar</button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function Tablero({ d, canEdit, accion }: { d: Datos; canEdit: boolean; accion: (t: Tarea, a: AccionTarea) => void }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
       {COLUMNAS.map((c) => {
@@ -349,26 +375,19 @@ function Tablero({ d, canEdit, accion }: { d: Datos; canEdit: boolean; accion: (
               <span style={pill()}>{lista.length}</span>
             </div>
             {lista.length ? null : <div style={{ ...muted, padding: '6px 2px' }}>{c.vacio}</div>}
-            {lista.map((t) => (
-              <div key={t.id} style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 10, marginBottom: 8, fontSize: 13 }}>
-                <div style={{ fontWeight: 600, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{t.titulo}</div>
-                <div style={muted}>{t.agente}</div>
-                {t.nota ? <div style={{ ...muted, marginTop: 4 }}>Tu cambio: {t.nota}</div> : null}
-                {canEdit ? (
-                  <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                    {c.id === 'sin' ? <button type="button" style={primary} onClick={() => accion(t, 'empezar')}>Empezar</button> : null}
-                    {c.id === 'run' ? <button type="button" style={soft} onClick={() => accion(t, 'enviar')}>Pasar a aprobación</button> : null}
-                    {c.id === 'apr' ? (
-                      <>
-                        <button type="button" style={soft} onClick={() => accion(t, 'cambiar')}>Pedir cambios</button>
-                        <button type="button" style={primary} onClick={() => accion(t, 'aprobar')}>Aprobar</button>
-                      </>
-                    ) : null}
-                  </div>
-                ) : null}
-                {c.id === 'fin' ? <div style={{ ...muted, marginTop: 4 }}><IconCheck size={13} style={{ verticalAlign: -2 }} aria-hidden /> Hecho</div> : null}
-              </div>
-            ))}
+            {lista.map((t) => {
+              const esperaA = t.espera.map((id) => d.tareas.find((x) => x.id === id)).filter((x): x is Tarea => !!x && x.estado !== 'apr' && x.estado !== 'fin');
+              return (
+                <div key={t.id} style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 10, marginBottom: 8, fontSize: 13 }}>
+                  <div style={{ fontWeight: 600, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{t.titulo}</div>
+                  <div style={muted}>{t.tipo === 'agente' ? t.agente : <span style={{ color: TIPO_LOOK[t.tipo].color, fontWeight: 600 }}>{TIPO_LOOK[t.tipo].nombre}</span>}</div>
+                  {c.id === 'sin' && esperaA.length ? <div style={{ ...muted, marginTop: 4 }}>Espera a: {esperaA.map((x) => x.titulo).join('; ')}</div> : null}
+                  {t.nota ? <div style={{ ...muted, marginTop: 4 }}>{t.tipo === 'agente' ? 'Tu cambio' : 'Tu respuesta'}: {t.nota}</div> : null}
+                  {canEdit ? <AccionesTarea t={t} d={d} accion={accion} /> : null}
+                  {c.id === 'fin' ? <div style={{ ...muted, marginTop: 4 }}><IconCheck size={13} style={{ verticalAlign: -2 }} aria-hidden /> Hecho</div> : null}
+                </div>
+              );
+            })}
           </div>
         );
       })}
@@ -376,16 +395,102 @@ function Tablero({ d, canEdit, accion }: { d: Datos; canEdit: boolean; accion: (
   );
 }
 
-const AREA_ICON: Record<string, typeof IconCompass> = { whatsapp: IconBrandWhatsapp, contenido: IconPencil, anuncios: IconSpeakerphone, estrategia: IconCompass };
-type Plan = { clave: string; nombre: string; descripcion: string; pasos: { slug: string; texto: string }[] };
+/** Lo que espera una respuesta tuya: aprobaciones y pasos que te tocan. */
+function TeEsperan({ d, accion }: { d: Datos; accion: (t: Tarea, a: AccionTarea) => void }) {
+  const lista = teEsperan(d.tareas);
+  if (!lista.length) return null;
+  return (
+    <section aria-label="Te esperan" style={{ border: `1px solid #e8c98a`, background: '#fdf6e6', borderRadius: 14, padding: '12px 14px' }}>
+      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', color: '#8a5a0c', marginBottom: 6 }}>TE ESPERAN · {lista.length}</div>
+      {lista.map((t, i) => (
+        <div key={t.id} style={{ ...fila, borderTop: i ? '1px solid #efdcae' : 'none', paddingTop: i ? 10 : 0 }}>
+          <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+            <b style={{ color: ds.textPrimary, overflowWrap: 'anywhere' }}>{t.estado === 'apr' ? 'Revisa: ' : t.tipo === 'tu' ? 'Falta algo tuyo: ' : 'Marca cuando esté hecho: '}{t.titulo}</b>
+            <div style={muted}>{t.estado === 'apr' ? `${t.agente} terminó y espera tu aprobación` : t.tipo === 'tu' ? 'Es un paso que te toca a ti' : 'Lo hará el sistema; por ahora lo marcas tú'}</div>
+          </div>
+          <AccionesTarea t={t} d={d} accion={accion} />
+        </div>
+      ))}
+    </section>
+  );
+}
 
-function EditorFlujo({ d, inicial, onGuardar, onCancelar }: { d: Datos; inicial: Flujo | null; onGuardar: (nombre: string, pasos: { slug: string; texto: string }[]) => Promise<void>; onCancelar: () => void }) {
+const AREA_ICON: Record<string, typeof IconCompass> = { whatsapp: IconBrandWhatsapp, contenido: IconPencil, anuncios: IconSpeakerphone, estrategia: IconCompass };
+type Plan = { clave: string; nombre: string; descripcion: string; pasos: Paso[] };
+type Borrador = { id: number | null; nombre: string; pasos: Paso[] };
+
+/** Cómo se llama quien hace un paso. */
+const quienDe = (d: Datos) => (p: Paso) => (p.tipo === 'tu' ? 'Tú' : p.tipo === 'auto' ? 'Automático' : d.agentes.find((a) => a.slug === p.slug)?.nombre || p.slug || 'Agente');
+
+function DiagramaFlujo({ pasos, quien }: { pasos: Paso[]; quien: (p: Paso) => string }) {
+  const filas = niveles(pasos);
+  const num = (id: string) => pasos.findIndex((p) => p.id === id) + 1;
+  return (
+    <div role="img" aria-label="Diagrama del flujo" style={{ display: 'grid', gap: 2 }}>
+      {filas.map((fila1, i) => (
+        <div key={i}>
+          {i ? <div aria-hidden style={{ textAlign: 'center', color: ds.textMuted, fontSize: 16, lineHeight: '18px' }}>↓</div> : null}
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {fila1.map((p) => {
+              const l = TIPO_LOOK[p.tipo];
+              return (
+                <div key={p.id} style={{ flex: '1 1 100px', maxWidth: 190, border: `1px ${p.tipo === 'auto' ? 'dashed' : 'solid'} ${l.color}`, background: l.fondo, borderRadius: 10, padding: '8px 10px', fontSize: 12.5 }}>
+                  <div style={{ fontWeight: 700, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{num(p.id)} · {p.texto}</div>
+                  <div style={{ color: l.color, fontWeight: 600, marginTop: 3 }}>{quien(p)}</div>
+                  {p.despues.length ? <div style={muted}>Después de {p.despues.map((x) => num(x)).join(', ')}</div> : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ListaFlujo({ pasos, quien }: { pasos: Paso[]; quien: (p: Paso) => string }) {
+  const num = (id: string) => pasos.findIndex((p) => p.id === id) + 1;
+  return (
+    <div>
+      {pasos.map((p, i) => {
+        const l = TIPO_LOOK[p.tipo];
+        return (
+          <div key={p.id} style={{ ...fila, flexWrap: 'nowrap', borderTop: i ? fila.borderTop : 'none' }}>
+            <l.Icon size={20} style={{ color: l.color, flex: 'none' }} aria-hidden />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <b style={{ fontWeight: 700, color: ds.textPrimary }}>{i + 1} · {quien(p)}</b>
+              <div style={muted}>{p.texto}{p.despues.length ? ` · después de ${p.despues.map((x) => num(x)).join(', ')}` : p.tipo === 'agente' || p.tipo === 'auto' ? ' · empieza de inmediato' : ''}</div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function VistaFlujo({ pasos, quien }: { pasos: Paso[]; quien: (p: Paso) => string }) {
+  const [vista, setVista] = useState<'diagrama' | 'lista'>('diagrama');
+  const b = (id: 'diagrama' | 'lista', t: string) => (
+    <button type="button" aria-pressed={vista === id} onClick={() => setVista(id)} style={{ ...pill(vista === id), border: 0, cursor: 'pointer' }}>{t}</button>
+  );
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{b('diagrama', 'Diagrama')}{b('lista', 'Lista')}</div>
+      {vista === 'diagrama' ? <DiagramaFlujo pasos={pasos} quien={quien} /> : <ListaFlujo pasos={pasos} quien={quien} />}
+    </div>
+  );
+}
+
+function EditorFlujo({ d, inicial, onGuardar, onCancelar }: { d: Datos; inicial: Borrador; onGuardar: (nombre: string, pasos: Paso[]) => Promise<void>; onCancelar: () => void }) {
   const posibles = d.agentes.filter((a) => !a.tecnico);
-  const [nombre, setNombre] = useState(inicial?.nombre || '');
-  const [pasos, setPasos] = useState<{ slug: string; texto: string }[]>(inicial?.pasos?.length ? inicial.pasos : [{ slug: posibles[0]?.slug || 'estratega', texto: '' }]);
+  const primero = posibles[0]?.slug || 'estratega';
+  const [nombre, setNombre] = useState(inicial.nombre);
+  const [pasos, setPasos] = useState<Paso[]>(inicial.pasos.length ? inicial.pasos : [{ id: 'p1', tipo: 'agente', slug: primero, texto: '', despues: [] }]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const cambiar = (i: number, c: Partial<{ slug: string; texto: string }>) => setPasos((x) => x.map((p, j) => (j === i ? { ...p, ...c } : p)));
+  const cambiar = (i: number, c: Partial<Paso>) => setPasos((x) => x.map((p, j) => (j === i ? { ...p, ...c } : p)));
+  const quitar = (i: number) => setPasos((x) => x.filter((_, j) => j !== i).map((p) => ({ ...p, despues: p.despues.filter((id) => id !== x[i].id) })));
+  const alternar = (i: number, id: string) => cambiar(i, { despues: pasos[i].despues.includes(id) ? pasos[i].despues.filter((v) => v !== id) : [...pasos[i].despues, id] });
   const guardar = async () => {
     setBusy(true);
     setError('');
@@ -398,33 +503,58 @@ function EditorFlujo({ d, inicial, onGuardar, onCancelar }: { d: Datos; inicial:
   };
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <h2 style={{ ...h2, fontSize: 19, margin: '2px 0 0' }}>{inicial ? 'Editar flujo' : 'Crear flujo'}</h2>
+      <h2 style={{ ...h2, fontSize: 19, margin: '2px 0 0' }}>{inicial.id ? 'Editar flujo' : 'Crear flujo'}</h2>
       <label style={label}>
         Nombre del flujo
         <input style={input} value={nombre} maxLength={80} placeholder="Lanzamiento de una oferta" onChange={(e) => setNombre(e.target.value)} />
       </label>
       <div style={{ ...label, gap: 8 }}>
-        Pasos, en orden
+        Pasos. Los que no esperan a nadie empiezan a la vez
         {pasos.map((p, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '150px 1fr auto', gap: 6, alignItems: 'center' }}>
-            <select aria-label={`Agente del paso ${i + 1}`} style={{ ...input, height: 34, fontSize: 13 }} value={p.slug} onChange={(e) => cambiar(i, { slug: e.target.value })}>
-              {posibles.map((a) => (
-                <option key={a.slug} value={a.slug}>{a.nombre}</option>
-              ))}
-            </select>
-            <input aria-label={`Qué hace en el paso ${i + 1}`} style={{ ...input, height: 34, fontSize: 13 }} value={p.texto} maxLength={140} placeholder="Qué hace en este paso" onChange={(e) => cambiar(i, { texto: e.target.value })} />
-            <button type="button" aria-label={`Quitar el paso ${i + 1}`} disabled={pasos.length === 1} onClick={() => setPasos((x) => x.filter((_, j) => j !== i))} style={{ ...soft, padding: '6px 8px' }}>
-              <IconX size={14} aria-hidden />
-            </button>
+          <div key={p.id} style={{ border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 8, display: 'grid', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr 1fr auto', gap: 6, alignItems: 'center' }}>
+              <b style={{ color: ds.textPrimary }}>{i + 1}</b>
+              <select aria-label={`Quién hace el paso ${i + 1}`} style={{ ...input, height: 34, fontSize: 13 }} value={p.tipo} onChange={(e) => { const tipo = e.target.value as TipoPaso; cambiar(i, tipo === 'agente' ? { tipo, slug: p.slug || primero } : { tipo, slug: undefined }); }}>
+                {TIPOS_PASO.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </select>
+              {p.tipo === 'agente' ? (
+                <select aria-label={`Agente del paso ${i + 1}`} style={{ ...input, height: 34, fontSize: 13 }} value={p.slug} onChange={(e) => cambiar(i, { slug: e.target.value })}>
+                  {posibles.map((a) => (
+                    <option key={a.slug} value={a.slug}>{a.nombre}</option>
+                  ))}
+                </select>
+              ) : <span />}
+              <button type="button" aria-label={`Quitar el paso ${i + 1}`} disabled={pasos.length === 1} onClick={() => quitar(i)} style={{ ...soft, padding: '6px 8px' }}>
+                <IconX size={14} aria-hidden />
+              </button>
+            </div>
+            <input aria-label={`Qué se hace en el paso ${i + 1}`} style={{ ...input, height: 34, fontSize: 13 }} value={p.texto} maxLength={140} placeholder={p.tipo === 'tu' ? 'Qué le pides a la persona o qué aprueba' : 'Qué se hace en este paso'} onChange={(e) => cambiar(i, { texto: e.target.value })} />
+            {i ? (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontWeight: 400 }}>
+                <span style={muted}>Espera a:</span>
+                {pasos.slice(0, i).map((q, j) => (
+                  <button key={q.id} type="button" aria-pressed={p.despues.includes(q.id)} aria-label={`El paso ${i + 1} espera al paso ${j + 1}`} onClick={() => alternar(i, q.id)} style={{ ...pill(p.despues.includes(q.id)), border: 0, cursor: 'pointer' }}>{j + 1}</button>
+                ))}
+                {!p.despues.length ? <span style={muted}>nadie: empieza de inmediato</span> : null}
+              </div>
+            ) : null}
           </div>
         ))}
-        {pasos.length < 8 ? (
-          <button type="button" style={{ ...soft, justifySelf: 'start' }} onClick={() => setPasos((x) => [...x, { slug: posibles[0]?.slug || 'estratega', texto: '' }])}>+ Añadir paso</button>
+        {pasos.length < MAX_PASOS ? (
+          <button type="button" style={{ ...soft, justifySelf: 'start' }} onClick={() => setPasos((x) => [...x, { id: idNuevo(x), tipo: 'agente', slug: primero, texto: '', despues: x.length ? [x[x.length - 1].id] : [] }])}>+ Añadir paso</button>
         ) : null}
       </div>
+      {pasos.length > 1 ? (
+        <div>
+          <div style={{ ...label, marginBottom: 6 }}>Así se verá</div>
+          <DiagramaFlujo pasos={pasos} quien={quienDe(d)} />
+        </div>
+      ) : null}
       <p style={{ ...muted, margin: 0 }}>
         <IconLock size={13} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden />
-        Cada paso pasa por tu aprobación y ningún agente inventa datos.
+        Lo que hace un agente pasa por tu aprobación y ningún agente inventa datos.
       </p>
       {error ? <Notice tone="warn">{error}</Notice> : null}
       <div style={{ display: 'flex', gap: 8 }}>
@@ -435,15 +565,15 @@ function EditorFlujo({ d, inicial, onGuardar, onCancelar }: { d: Datos; inicial:
   );
 }
 
-function Pedido({ d, onCerrar, onVer, onPedir, onGuardarFlujo, onBorrarFlujo }: { d: Datos; onCerrar: () => void; onVer: () => void; onPedir: (plan: Plan) => Promise<void>; onGuardarFlujo: (id: number | null, nombre: string, pasos: { slug: string; texto: string }[]) => Promise<void>; onBorrarFlujo: (id: number) => Promise<void> }) {
+function Pedido({ d, inicio, onCerrar, onVer, onPedir, onGuardarFlujo, onBorrarFlujo }: { d: Datos; inicio: 'catalogo' | 'flujos'; onCerrar: () => void; onVer: () => void; onPedir: (plan: Plan) => Promise<void>; onGuardarFlujo: (id: number | null, nombre: string, pasos: Paso[]) => Promise<void>; onBorrarFlujo: (id: number) => Promise<void> }) {
   const [paso, setPaso] = useState(0);
-  const [modo, setModo] = useState<'catalogo' | 'flujos'>('catalogo');
+  const [modo, setModo] = useState<'catalogo' | 'flujos'>(inicio);
   const [area, setArea] = useState('todas');
   const [plan, setPlan] = useState<Plan | null>(null);
-  const [editando, setEditando] = useState<Flujo | 'nuevo' | null>(null);
+  const [editando, setEditando] = useState<Borrador | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const nombreDe = (slug: string) => d.agentes.find((a) => a.slug === slug);
+  const quien = quienDe(d);
 
   const empezar = async () => {
     if (!plan) return;
@@ -480,10 +610,10 @@ function Pedido({ d, onCerrar, onVer, onPedir, onGuardarFlujo, onBorrarFlujo }: 
         {paso === 0 && editando ? (
           <EditorFlujo
             d={d}
-            inicial={editando === 'nuevo' ? null : editando}
+            inicial={editando}
             onCancelar={() => setEditando(null)}
             onGuardar={async (nombre, pasos) => {
-              await onGuardarFlujo(editando === 'nuevo' ? null : editando.id, nombre, pasos);
+              await onGuardarFlujo(editando.id, nombre, pasos);
               setEditando(null);
             }}
           />
@@ -503,7 +633,7 @@ function Pedido({ d, onCerrar, onVer, onPedir, onGuardarFlujo, onBorrarFlujo }: 
                     <button key={a.id} type="button" onClick={() => setArea(a.id)} style={{ ...pill(area === a.id), border: 0, cursor: 'pointer' }}>{a.label}</button>
                   ))}
                 </div>
-                {porArea(d.objetivos, area).map((o) => fila1(o.id, AREA_ICON[o.area] || IconCompass, o.nombre, o.descripcion, () => { setPlan({ clave: o.id, nombre: o.nombre, descripcion: o.descripcion, pasos: o.pasos }); setPaso(1); }))}
+                {porArea(d.objetivos, area).map((o) => fila1(o.id, AREA_ICON[o.area] || IconCompass, o.nombre, o.descripcion, () => { setPlan({ clave: o.id, nombre: o.nombre, descripcion: o.descripcion, pasos: o.pasos.map((p, i) => ({ id: `p${i + 1}`, tipo: 'agente' as const, slug: p.slug, texto: p.texto, despues: [] })) }); setPaso(1); }))}
                 {!porArea(d.objetivos, area).length ? <p style={muted}>No hay tareas en esta área todavía.</p> : null}
               </>
             ) : (
@@ -514,16 +644,22 @@ function Pedido({ d, onCerrar, onVer, onPedir, onGuardarFlujo, onBorrarFlujo }: 
                       <b style={{ color: ds.textPrimary }}>{f.nombre}</b>
                       <span style={muted}>{f.veces ? `Lanzado ${f.veces} ${f.veces === 1 ? 'vez' : 'veces'}` : 'Aún sin lanzar'}</span>
                     </div>
-                    <div style={{ ...muted, margin: '6px 0 8px' }}>{f.pasos.map((p) => nombreDe(p.slug)?.nombre || p.slug).join(' → ')}</div>
+                    <div style={{ ...muted, margin: '6px 0 8px' }}>{f.pasos.length} {f.pasos.length === 1 ? 'paso' : 'pasos'} · {[...new Set(f.pasos.map(quien))].join(' · ')}</div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button type="button" style={primary} onClick={() => { setPlan({ clave: `flujo:${f.id}`, nombre: f.nombre, descripcion: '', pasos: f.pasos }); setPaso(1); }}>Lanzar flujo</button>
-                      <button type="button" style={soft} onClick={() => setEditando(f)}>Editar pasos</button>
+                      <button type="button" style={soft} onClick={() => setEditando({ id: f.id, nombre: f.nombre, pasos: f.pasos })}>Editar pasos</button>
                       <button type="button" style={soft} disabled={busy} onClick={() => { setBusy(true); void onBorrarFlujo(f.id).finally(() => setBusy(false)); }}>Borrar</button>
                     </div>
                   </div>
                 ))}
                 {!d.flujos.length ? <p style={muted}>Aún no tienes flujos. Un flujo es una cadena de pasos que armas una vez y lanzas cuando quieras.</p> : null}
-                <button type="button" style={soft} onClick={() => setEditando('nuevo')}>+ Crear flujo</button>
+                <button type="button" style={soft} onClick={() => setEditando({ id: null, nombre: '', pasos: [] })}>+ Crear flujo</button>
+                {d.recetas.length ? (
+                  <div style={{ marginTop: 16 }}>
+                    <div style={{ ...label, marginBottom: 6 }}>O empieza con una plantilla</div>
+                    {d.recetas.map((r) => fila1(r.id, IconCompass, r.nombre, `${r.descripcion} · ${r.pasos.length} pasos`, () => setEditando({ id: null, nombre: r.nombre, pasos: r.pasos })))}
+                  </div>
+                ) : null}
               </>
             )}
           </>
@@ -533,20 +669,8 @@ function Pedido({ d, onCerrar, onVer, onPedir, onGuardarFlujo, onBorrarFlujo }: 
             <div style={muted}>Paso 2 de 3</div>
             <h2 style={{ ...h2, fontSize: 19, margin: '2px 0 4px' }}>Esto va a hacer tu equipo</h2>
             <div style={{ ...muted, marginBottom: 8 }}>{plan.clave.startsWith('flujo:') ? 'Flujo' : 'Tarea'}: {plan.nombre}</div>
-            {plan.pasos.map((p, i) => {
-              const ag = nombreDe(p.slug);
-              const { color, Icon } = look(p.slug);
-              return (
-                <div key={i + p.slug + p.texto} style={{ ...fila, flexWrap: 'nowrap' }}>
-                  <Icon size={20} style={{ color, flex: 'none' }} aria-hidden />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <b style={{ fontWeight: 700, color: ds.textPrimary }}>{ag ? ag.nombre : p.slug}</b>
-                    <div style={muted}>{p.texto}</div>
-                  </div>
-                  <span style={pill(!!ag?.activo)}>{ag?.activo ? 'Activo' : 'Apagado'}</span>
-                </div>
-              );
-            })}
+            <VistaFlujo pasos={plan.pasos} quien={quien} />
+            {apagadosDe(d, plan.pasos).length ? <Notice tone="warn">Para empezar, activa primero: {apagadosDe(d, plan.pasos).join(', ')}.</Notice> : null}
             <p style={{ ...muted, margin: '10px 0' }}>
               <IconLock size={13} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden />
               Nada se publica ni se gasta sin que tú lo apruebes.
@@ -574,6 +698,9 @@ function Pedido({ d, onCerrar, onVer, onPedir, onGuardarFlujo, onBorrarFlujo }: 
   );
 }
 
+/** Nombres de los agentes del plan que están apagados. */
+const apagadosDe = (d: Datos, pasos: Paso[]) => [...new Set(pasos.filter((p) => p.tipo === 'agente').map((p) => d.agentes.find((a) => a.slug === p.slug)).filter((a) => !a || !a.activo).map((a) => (a ? a.nombre : 'un agente')))];
+
 const SEMAFORO = { verde: '#1f9d55', amarillo: '#e08a14', rojo: '#d23c3c' } as const;
 
 export default function AgentesPage() {
@@ -583,8 +710,8 @@ export default function AgentesPage() {
   const [error, setError] = useState('');
   const [avisos, setAvisos] = useState<Record<number, string>>({});
   const [editando, setEditando] = useState<number | null>(null);
-  const [pidiendo, setPidiendo] = useState(false);
-  const [cambio, setCambio] = useState<{ tarea: Tarea; texto: string } | null>(null);
+  const [pidiendo, setPidiendo] = useState<false | 'catalogo' | 'flujos'>(false);
+  const [cambio, setCambio] = useState<{ tarea: Tarea; texto: string; accion: 'cambiar' | 'terminar' } | null>(null);
   const [nuevo, setNuevo] = useState({ agente: 0, texto: '' });
   const [lecciones, setLecciones] = useState<Record<number, string>>({});
 
@@ -625,12 +752,12 @@ export default function AgentesPage() {
     }
   };
 
-  const enviarTarea = async (t: Tarea, accion: 'empezar' | 'enviar' | 'aprobar' | 'cambiar', nota = '') => {
-    if (accion === 'cambiar' && !nota) {
-      setCambio({ tarea: t, texto: '' });
+  const enviarTarea = async (t: Tarea, accion: AccionTarea, nota?: string) => {
+    if (nota === undefined && (accion === 'cambiar' || accion === 'terminar')) {
+      setCambio({ tarea: t, texto: '', accion });
       return;
     }
-    await enviar(`/tareas/${t.id}`, 'PUT', { accion, nota }, t.agente_id);
+    await enviar(`/tareas/${t.id}`, 'PUT', { accion, nota: nota || '' }, t.agente_id ?? undefined);
   };
 
   const chips: HeroChip[] = d
@@ -652,8 +779,13 @@ export default function AgentesPage() {
         <>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
             {canEdit ? (
-              <button type="button" style={primary} onClick={() => setPidiendo(true)}>
+              <button type="button" style={primary} onClick={() => setPidiendo('catalogo')}>
                 Pedir marketing
+              </button>
+            ) : null}
+            {canEdit ? (
+              <button type="button" style={soft} onClick={() => setPidiendo('flujos')}>
+                Mis flujos{d.flujos.length ? ` (${d.flujos.length})` : ''}
               </button>
             ) : null}
             {canEdit ? (
@@ -685,6 +817,7 @@ export default function AgentesPage() {
             Ningún agente se activa sin cerebro completo, horario y una persona responsable.
           </p>
 
+          {canEdit ? <TeEsperan d={d} accion={(t, a) => void enviarTarea(t, a)} /> : null}
           <div id="panel-trabajo" style={{ scrollMarginTop: 12 }} />
           <Bloque titulo="Qué está pasando ahora">
             <p style={{ ...muted, margin: '0 0 10px' }}>
@@ -801,21 +934,21 @@ export default function AgentesPage() {
       {cambio ? (
         <div role="dialog" aria-modal="true" aria-label="Pedir cambios" style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(8,17,52,.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
           <div style={{ width: 'min(460px, 100%)', background: ds.bgCard, borderRadius: 18, padding: 22, display: 'grid', gap: 12 }}>
-            <h2 style={{ ...h2, fontSize: 18, margin: 0 }}>¿Qué quieres que cambie?</h2>
+            <h2 style={{ ...h2, fontSize: 18, margin: 0 }}>{cambio.accion === 'terminar' ? (cambio.tarea.tipo === 'tu' ? 'Tu respuesta o dato' : 'Dejar constancia') : '¿Qué quieres que cambie?'}</h2>
             <div style={muted}>{cambio.tarea.agente}: {cambio.tarea.titulo}</div>
-            <textarea autoFocus style={{ ...area, minHeight: 90 }} value={cambio.texto} placeholder="Por ejemplo: más corto y con el tono de la marca" onChange={(e) => setCambio({ ...cambio, texto: e.target.value })} />
+            <textarea autoFocus style={{ ...area, minHeight: 90 }} value={cambio.texto} placeholder={cambio.accion === 'terminar' ? (cambio.tarea.tipo === 'tu' ? 'Por ejemplo: mi competencia son la tienda A y la tienda B' : 'Opcional: una nota de lo que se hizo') : 'Por ejemplo: más corto y con el tono de la marca'} onChange={(e) => setCambio({ ...cambio, texto: e.target.value })} />
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 type="button"
                 style={primary}
                 onClick={() => {
                   const texto = cambio.texto.trim();
-                  if (!texto) return;
+                  if (!texto && cambio.accion === 'cambiar') return;
                   setCambio(null);
-                  void enviarTarea(cambio.tarea, 'cambiar', texto);
+                  void enviarTarea(cambio.tarea, cambio.accion, texto);
                 }}
               >
-                Enviar cambios
+                {cambio.accion === 'terminar' ? 'Terminar paso' : 'Enviar cambios'}
               </button>
               <button type="button" style={soft} onClick={() => setCambio(null)}>Cancelar</button>
             </div>
@@ -825,6 +958,7 @@ export default function AgentesPage() {
       {d && pidiendo ? (
         <Pedido
           d={d}
+          inicio={pidiendo || 'catalogo'}
           onCerrar={() => setPidiendo(false)}
           onVer={() => {
             setPidiendo(false);

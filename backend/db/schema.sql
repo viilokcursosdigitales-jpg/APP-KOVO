@@ -1410,6 +1410,10 @@ CREATE TABLE IF NOT EXISTS ag_tareas (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_ag_tareas_org ON ag_tareas (organization_id, estado);
+-- Pasos de flujo que hace una persona o el sistema (sin agente) y dependencias entre pasos.
+ALTER TABLE ag_tareas ALTER COLUMN agente_id DROP NOT NULL;
+ALTER TABLE ag_tareas ADD COLUMN IF NOT EXISTS tipo TEXT NOT NULL DEFAULT 'agente';
+ALTER TABLE ag_tareas ADD COLUMN IF NOT EXISTS espera JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE ag_tareas ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS ag_historial (

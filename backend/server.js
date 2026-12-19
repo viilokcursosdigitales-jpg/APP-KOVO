@@ -1475,7 +1475,7 @@ app.use(
   require('./routes/cerebro')({ pool, cerebro: cerebroMarketing, base: baseMarketing, verifyToken, scopeToOrganization, requireRole }),
 );
 app.use('/api/ia', require('./routes/ia')({ pool, ia: iaMarketing, verifyToken, scopeToOrganization, requireRole }));
-app.use(require('./routes/claudeConector')({ pool, motor: motorCreativo, cerebro: cerebroMarketing, base: baseMarketing, verifyToken, getRoleTier, computeSubscriptionAccess }));
+app.use(require('./routes/claudeConector')({ pool, motor: motorCreativo, cerebro: cerebroMarketing, base: baseMarketing, agentes: agentesMarketing, verifyToken, getRoleTier, computeSubscriptionAccess }));
 
 // Proyectos en curso para empresas de servicios: etapas, entregas, tareas y horas.
 app.use('/api/proyectos', require('./routes/proyectos')({ pool, verifyToken, scopeToOrganization, requireRole }));

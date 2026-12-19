@@ -44,7 +44,7 @@ const many = (items) => ({ type: 'array', items });
 
 const TICKET_TTL_S = 600;
 
-function buildTools(motor, pool, cerebro, base) {
+function buildTools(motor, pool, cerebro, base, agentes) {
   const TIPO = { type: 'string', enum: ['servicio', 'fisico', 'plataforma', 'curso'], description: 'Para qué son los creativos: servicio, fisico (productos físicos), plataforma o curso. Cada tipo tiene su propio avance.' };
   const conTipo = (schema) => ({ ...schema, properties: { tipo: TIPO, ...schema.properties }, required: ['tipo', ...(schema.required || [])] });
   const after = async (ctx, tipo, mensaje) => {
@@ -110,6 +110,48 @@ function buildTools(motor, pool, cerebro, base) {
       run: async (ctx, a) => {
         const r = await base.proponer(ctx.orgId, a);
         return { guardado: 'Listo. La persona lo revisa y lo aprueba en KOVO, en Marketing › Recomiéndame todo.', ...r };
+      },
+    },
+    {
+      name: 'kovo_flujos',
+      description: 'Flujos del Sistema agéntico. Devuelve los agentes que existen (y si están activos), los flujos que ya tiene la persona, las plantillas y las reglas para armar un flujo. Úsala antes de kovo_guardar_flujo.',
+      inputSchema: obj({}),
+      readOnly: true,
+      run: async (ctx) => {
+        const d = await agentes.leer(ctx.orgId, null);
+        return {
+          empresa: ctx.empresa,
+          agentes: d.agentes.filter((a) => !a.tecnico).map((a) => ({ slug: a.slug, nombre: a.nombre, descripcion: a.descripcion, activo: a.activo })),
+          flujos_guardados: d.flujos.map((f) => ({ id: f.id, nombre: f.nombre, pasos: f.pasos.length, veces_lanzado: f.veces })),
+          plantillas: d.recetas.map((r) => ({ id: r.id, nombre: r.nombre, descripcion: r.descripcion, pasos: r.pasos })),
+          reglas: [
+            'Un flujo tiene entre 1 y 12 pasos. Cada paso: id (p1, p2…), tipo, texto (qué se hace, claro y corto) y despues (ids de pasos anteriores que deben terminar antes).',
+            'tipo "tu": lo hace la persona (dar un dato, aprobar). tipo "agente": lo hace un agente (pon su slug). tipo "auto": lo hará el sistema; por ahora la persona lo marca como hecho.',
+            'Los pasos sin "despues" empiezan a la vez. Úsalo para trabajo en paralelo y junta los resultados en un paso que dependa de todos.',
+            'Pon un paso "tu" para pedir datos que solo la persona tiene y otro al final para que apruebe el resultado.',
+            'Nunca inventes datos de la empresa en los textos de los pasos. Si falta un dato, haz un paso "tu" que lo pida.',
+            'Tú solo guardas el flujo. La persona lo lanza desde KOVO, en Sistema agéntico › Pedir marketing › Mis flujos.',
+          ],
+        };
+      },
+    },
+    {
+      name: 'kovo_guardar_flujo',
+      description: 'Guarda un flujo del Sistema agéntico (o edita uno si das id). Antes pregúntale a la persona qué quiere lograr y enséñale los pasos; guarda solo cuando los apruebe. No lanza el flujo: lo lanza la persona en KOVO.',
+      inputSchema: obj({
+        id: { type: 'number', description: 'Solo para editar un flujo que ya existe (sale de kovo_flujos)' },
+        nombre: S('Nombre corto y claro del flujo'),
+        pasos: many(obj({
+          id: S('Identificador del paso: p1, p2, p3…'),
+          tipo: { type: 'string', enum: ['tu', 'auto', 'agente'], description: 'Quién lo hace' },
+          slug: S('Solo si tipo es agente: el slug del agente (de kovo_flujos)'),
+          texto: S('Qué se hace en este paso'),
+          despues: many(S('Id de un paso anterior')),
+        }, ['id', 'tipo', 'texto'])),
+      }, ['nombre', 'pasos']),
+      run: async (ctx, a) => {
+        const d = await agentes.guardarFlujo(ctx.orgId, null, a.id || null, a);
+        return { guardado: 'Flujo guardado. La persona lo ve en KOVO, en Sistema agéntico › Pedir marketing › Mis flujos, y lo lanza cuando quiera.', flujos: d.flujos.map((f) => ({ id: f.id, nombre: f.nombre, pasos: f.pasos.length })) };
       },
     },
     {
@@ -221,9 +263,9 @@ function buildTools(motor, pool, cerebro, base) {
   ];
 }
 
-module.exports = function createClaudeConector({ pool, motor, cerebro, base, verifyToken, getRoleTier, computeSubscriptionAccess }) {
+module.exports = function createClaudeConector({ pool, motor, cerebro, base, agentes, verifyToken, getRoleTier, computeSubscriptionAccess }) {
   const root = express.Router();
-  const tools = buildTools(motor, pool, cerebro, base);
+  const tools = buildTools(motor, pool, cerebro, base, agentes);
 
   function baseUrl(req) {
     const fixed = String(process.env.MCP_PUBLIC_URL || process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');

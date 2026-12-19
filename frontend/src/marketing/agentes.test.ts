@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abiertos, porArea, AYUDA_BLOQUE, BLOQUES, COLUMNAS, porEstado, textoHorario, type ErrorAgente, type Tarea } from './agentes';
+import { abiertos, idNuevo, niveles, porArea, teEsperan, AYUDA_BLOQUE, BLOQUES, COLUMNAS, porEstado, textoHorario, type ErrorAgente, type Paso, type Tarea } from './agentes';
 
 describe('textoHorario', () => {
   it('resume rangos, todos los días y días sueltos', () => {
@@ -42,5 +42,28 @@ describe('porArea', () => {
     expect(porArea(lista, 'todas')).toHaveLength(3);
     expect(porArea(lista, 'whatsapp')).toHaveLength(2);
     expect(porArea(lista, 'anuncios')).toHaveLength(0);
+  });
+});
+
+const paso = (id: string, despues: string[] = [], tipo: Paso['tipo'] = 'agente'): Paso => ({ id, tipo, texto: `paso ${id}`, despues });
+
+describe('niveles', () => {
+  it('pone en la misma fila lo que corre a la vez y espera a lo anterior', () => {
+    const filas = niveles([paso('p1', [], 'tu'), paso('p2', ['p1']), paso('p3', ['p1']), paso('p4', ['p2', 'p3'])]);
+    expect(filas.map((f) => f.map((p) => p.id))).toEqual([['p1'], ['p2', 'p3'], ['p4']]);
+  });
+  it('sin dependencias todo empieza a la vez', () => {
+    expect(niveles([paso('p1'), paso('p2')])).toHaveLength(1);
+  });
+});
+
+describe('idNuevo y teEsperan', () => {
+  it('no repite ids aunque se borre un paso', () => {
+    expect(idNuevo([paso('p1'), paso('p3')])).toBe('p4');
+    expect(idNuevo([])).toBe('p1');
+  });
+  it('te esperan: lo que está por aprobar y los pasos tuyos en marcha', () => {
+    const t = (estado: Tarea['estado'], tipo: Tarea['tipo']) => ({ id: 1, estado, tipo }) as Tarea;
+    expect(teEsperan([t('apr', 'agente'), t('run', 'tu'), t('run', 'auto'), t('run', 'agente'), t('sin', 'tu'), t('fin', 'tu')])).toHaveLength(3);
   });
 });
