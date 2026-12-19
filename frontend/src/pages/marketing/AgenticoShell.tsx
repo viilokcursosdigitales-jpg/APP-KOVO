@@ -4,11 +4,11 @@
  */
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { CreativeHeader, type HeroChip } from '../../design-system/CreativeHeader';
+import { CreativeHeader } from '../../design-system/CreativeHeader';
 import { ds } from '../../design-system/ds';
 import { Notice } from '../../fisico/ui';
 import { useAuth } from '../../auth/AuthContext';
-import { abiertos, porEstado, type Datos } from '../../marketing/agentes';
+import type { Datos } from '../../marketing/agentes';
 
 export const RUTA_AGENTICO = '/marketing/servicios/agentico';
 
@@ -20,16 +20,11 @@ const PESTANAS = [
 
 export function AgenticoShell({ d, error, izquierda, children }: { d: Datos | null; error: string; izquierda?: ReactNode; children: ReactNode }) {
   const { organization } = useAuth();
-  const chips: HeroChip[] = d
-    ? [
-        { n: d.pausado ? 0 : d.agentes.filter((a) => a.activo).length, label: 'agentes activos' },
-        { n: porEstado(d.tareas, 'apr').length, label: 'por aprobar' },
-        { n: abiertos(d.errores), label: 'errores abiertos', warn: abiertos(d.errores) > 0 },
-      ]
-    : [];
   const centro = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-      <CreativeHeader kicker={`Marketing · ${organization?.name || 'Tu empresa'}`} line1="Sistema" line2="agéntico" sub="Elige qué quieres lograr, arma el paso a paso y deja que tu equipo lo ejecute con tu aprobación." chips={chips}>
+      <div className="kv-ag-head">
+      <style>{'.kv-ag-head .kv-hero-title{font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:1px}.kv-ag-head .kv-hero-title br{display:none}.kv-ag-head .kv-hero-title b{margin-left:.28em;font-weight:700;background:none;color:#22d3ee;-webkit-text-fill-color:#22d3ee}'}</style>
+      <CreativeHeader kicker={`Marketing · ${organization?.name || 'Tu empresa'}`} line1="Sistema" line2="agéntico" sub="Elige qué quieres lograr, arma el paso a paso y deja que tu equipo de agentes lo ejecute con tu aprobación.">
         <nav aria-label="Secciones del Sistema agéntico" style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
           {PESTANAS.map((p) => (
             <NavLink
@@ -52,6 +47,7 @@ export function AgenticoShell({ d, error, izquierda, children }: { d: Datos | nu
           ))}
         </nav>
       </CreativeHeader>
+      </div>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!d && !error ? <p style={{ fontSize: 13, color: ds.textSecondary }}>Cargando…</p> : null}
       {d && d.pausado ? <Notice tone="warn">Todos los agentes están en pausa. No empiezan nada hasta que los reactives, en Agentes.</Notice> : null}

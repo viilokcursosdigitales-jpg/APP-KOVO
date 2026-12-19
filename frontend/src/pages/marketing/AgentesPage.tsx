@@ -39,7 +39,11 @@ export default function AgentesPage() {
                 </button>
               </div>
             ) : null}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 22, background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 18, padding: '22px 18px' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: ds.textPrimary }}>Tu equipo</h2>
+              <span style={muted}>Cada agente con su cerebro, su horario y quién lo supervisa</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
               {d.agentes.map((a) => (
                 <Personaje
                   key={a.id}

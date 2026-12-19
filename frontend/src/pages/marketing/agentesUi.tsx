@@ -3,7 +3,7 @@
  * Las páginas (Inicio, Agentes, Ejecución y el lienzo) las arman. Nada se activa sin cerebro completo, horario y responsable (lo valida el servidor).
  */
 import { useState, type ReactNode } from 'react';
-import { IconCheck, IconCompass, IconLock, IconPencil, IconX } from '@tabler/icons-react';
+import { IconCamera, IconCheck, IconCompass, IconLock, IconPencil, IconX } from '@tabler/icons-react';
 import { ds } from '../../design-system/ds';
 import { Notice } from '../../fisico/ui';
 import { area, input } from '../../marketing/shared';
@@ -100,68 +100,75 @@ export function Personaje({ a, tareas, canEdit, pausado, error, onToggle, onAuto
   const completo = a.bloques === a.bloques_total;
   const est = estadoPersonaje(a, tareas, pausado);
   return (
-    <section style={{ display: 'grid', gap: 8, justifyItems: 'center', textAlign: 'center', padding: '6px 4px', opacity: a.activo ? 1 : 0.72 }}>
-      <span style={{ position: 'relative', display: 'grid', placeItems: 'center', width: 84, height: 84, borderRadius: '50%', boxShadow: a.activo ? `0 0 0 3px ${color}66` : 'none', filter: a.activo ? 'none' : 'grayscale(.6)' }}>
-        <AvatarPersona slug={a.slug} foto={a.avatar} size={84} />
-        <i style={{ position: 'absolute', right: 2, bottom: 4, width: 14, height: 14, borderRadius: '50%', background: est.punto, border: `2px solid ${ds.bgCard}` }} />
-      </span>
-      <div>
-        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{a.nombre}</h3>
-        <div style={muted}>{a.descripcion}</div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: ds.textPrimary, marginTop: 4 }}>{est.texto}</div>
+    <section style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 22, boxShadow: '0 6px 22px rgba(8,17,52,.08)', overflow: 'hidden', display: 'flex', flexDirection: 'column', opacity: a.activo ? 1 : 0.88 }}>
+      <div style={{ position: 'relative', height: 84, background: `linear-gradient(120deg, ${color}, #081134 130%)`, backgroundImage: `radial-gradient(rgba(255,255,255,.22) 1px, transparent 1px), linear-gradient(120deg, ${color}, #081134 130%)`, backgroundSize: '14px 14px, 100% 100%' }}>
+        <span style={{ position: 'absolute', top: 12, right: 12, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#fff', background: 'rgba(8,17,52,.45)', borderRadius: 999, padding: '4px 10px', backdropFilter: 'blur(4px)' }}>
+          <i style={{ width: 8, height: 8, borderRadius: '50%', background: est.punto, boxShadow: '0 0 0 2px rgba(255,255,255,.5)' }} />
+          {est.texto}
+        </span>
       </div>
-      <p style={{ ...muted, margin: 0, background: ds.bgSubtle, borderRadius: 12, padding: '8px 10px', fontStyle: 'italic' }}>{est.frase}</p>
-      {canEdit ? (
-        <div style={{ display: 'flex', gap: 10, fontSize: 12.5 }}>
-          <label style={{ color: ds.brand, cursor: 'pointer', fontWeight: 600 }}>
-            {a.avatar ? 'Cambiar foto' : 'Subir foto'}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label={`Foto de ${a.nombre}`}
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (!f) return;
-                setErrFoto('');
-                fotoReducida(f).then(onFoto).catch((x: Error) => setErrFoto(x.message));
-              }}
-            />
-          </label>
-          {a.avatar ? (
-            <button type="button" onClick={() => onFoto('')} style={{ background: 'none', border: 0, padding: 0, color: ds.textSecondary, cursor: 'pointer', fontSize: 12.5 }}>
-              Quitar
-            </button>
-          ) : null}
+      <div style={{ display: 'grid', gap: 10, justifyItems: 'center', textAlign: 'center', padding: '0 18px 16px' }}>
+        <span style={{ marginTop: -46, display: 'grid', placeItems: 'center', width: 92, height: 92, borderRadius: '50%', background: ds.bgCard, padding: 4, boxShadow: '0 6px 16px rgba(8,17,52,.22)', filter: a.activo ? 'none' : 'grayscale(.55)' }}>
+          <AvatarPersona slug={a.slug} foto={a.avatar} size={84} />
+        </span>
+        <div>
+          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: ds.textPrimary, overflowWrap: 'anywhere' }}>{a.nombre}</h3>
+          <div style={{ ...muted, color: color, fontWeight: 600 }}>{a.descripcion}</div>
         </div>
-      ) : null}
-      {errFoto ? <div style={{ fontSize: 12.5, color: ds.dangerText }}>{errFoto}</div> : null}
-      {error ? <div style={{ fontSize: 12.5, color: ds.dangerText }}>{error}</div> : null}
-      <div style={{ ...muted, display: 'grid', gap: 2 }}>
-        <span>Cerebro: <b style={{ color: ds.textPrimary, fontWeight: 600 }}>{completo ? 'completo' : `${a.bloques} de ${a.bloques_total}`}</b></span>
-        <span>Horario: <b style={{ color: ds.textPrimary, fontWeight: 600 }}>{textoHorario(a.horario)}</b></span>
-        <span>Supervisa: <b style={{ color: ds.textPrimary, fontWeight: 600 }}>{a.responsable || 'Sin asignar'}</b></span>
-      </div>
-      {a.tecnico ? (
-        <span style={pill()}>Solo nivel 1, en rama aparte</span>
-      ) : (
-        <select aria-label={`Autonomía de ${a.nombre}`} value={a.autonomia} disabled={!canEdit} onChange={(e) => onAutonomia(e.target.value)} style={{ ...input, height: 30, padding: '0 8px', fontSize: 12.5, maxWidth: 190 }}>
-          {AUTONOMIAS.map((x) => (
-            <option key={x.id} value={x.id}>{x.label}</option>
+        <p style={{ ...muted, margin: 0, width: '100%', boxSizing: 'border-box', background: ds.bgSubtle, borderLeft: `3px solid ${color}`, borderRadius: 12, padding: '9px 12px', fontStyle: 'italic', textAlign: 'left' }}>{est.frase}</p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
+          {[`Cerebro ${a.bloques}/${a.bloques_total}`, textoHorario(a.horario).replace(/:00/g, ''), `Supervisa: ${a.responsable || 'sin asignar'}`].map((t, i) => (
+            <span key={t} style={{ fontSize: 12, padding: '4px 11px', borderRadius: 999, background: ds.bgSubtle, border: `1px solid ${ds.borderCard}`, color: i === 0 && !completo ? '#b45309' : ds.textSecondary }}>{t}</span>
           ))}
-        </select>
-      )}
-      <span style={pill(true)}><IconLock size={12} style={{ verticalAlign: -1, marginRight: 4 }} aria-hidden />No inventa datos</span>
-      {canEdit ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Interruptor on={a.activo} onClick={onToggle} nombre={a.nombre} />
-          <button type="button" style={soft} onClick={onEditar} aria-label={`Editar ${a.nombre}`}>
-            <IconPencil size={15} aria-hidden />
-            Editar
-          </button>
+          <span style={{ ...pill(true), display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconLock size={12} aria-hidden />No inventa datos</span>
         </div>
-      ) : null}
+        {errFoto ? <div style={{ fontSize: 12.5, color: ds.dangerText }}>{errFoto}</div> : null}
+        {error ? <div style={{ fontSize: 12.5, color: ds.dangerText }}>{error}</div> : null}
+      </div>
+      <div style={{ marginTop: 'auto', borderTop: `1px solid ${ds.borderCard}`, background: ds.bgSubtle, padding: '10px 14px', display: 'grid', gap: 8 }}>
+        {a.tecnico ? (
+          <span style={{ ...muted, textAlign: 'center' }}>Solo nivel 1, en rama aparte</span>
+        ) : (
+          <select aria-label={`Autonomía de ${a.nombre}`} value={a.autonomia} disabled={!canEdit} onChange={(e) => onAutonomia(e.target.value)} style={{ ...input, height: 32, padding: '0 8px', fontSize: 12.5, width: '100%' }}>
+            {AUTONOMIAS.map((x) => (
+              <option key={x.id} value={x.id}>{x.label}</option>
+            ))}
+          </select>
+        )}
+        {canEdit ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Interruptor on={a.activo} onClick={onToggle} nombre={a.nombre} />
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: ds.textPrimary }}>{a.activo ? 'Activo' : 'Apagado'}</span>
+            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <label title={a.avatar ? 'Cambiar foto' : 'Subir foto'} style={{ ...soft, cursor: 'pointer', padding: '6px 9px' }}>
+                <IconCamera size={15} aria-hidden />
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label={`Foto de ${a.nombre}`}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    setErrFoto('');
+                    fotoReducida(f).then(onFoto).catch((x: Error) => setErrFoto(x.message));
+                  }}
+                />
+              </label>
+              {a.avatar ? (
+                <button type="button" onClick={() => onFoto('')} title="Quitar foto" aria-label={`Quitar la foto de ${a.nombre}`} style={{ ...soft, padding: '6px 9px' }}>
+                  <IconX size={15} aria-hidden />
+                </button>
+              ) : null}
+              <button type="button" style={soft} onClick={onEditar} aria-label={`Editar ${a.nombre}`}>
+                <IconPencil size={15} aria-hidden />
+                Editar
+              </button>
+            </span>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

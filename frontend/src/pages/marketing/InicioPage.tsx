@@ -5,8 +5,9 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { IconArrowLeft, IconBrandWhatsapp, IconChartLine, IconCompass, IconFolder, IconFolderPlus, IconMicrophone, IconPlus, IconSend, IconSpeakerphone, IconVideo, IconWorld } from '@tabler/icons-react';
+import { IconArrowLeft, IconBrandWhatsapp, IconChartLine, IconCompass, IconFolder, IconFolderPlus, IconKeyboard, IconMicrophone, IconPlus, IconSend, IconSpeakerphone, IconVideo, IconWorld } from '@tabler/icons-react';
 import { Page } from '../../control/ui';
+import { useAuth } from '../../auth/AuthContext';
 import { ds } from '../../design-system/ds';
 import { sendJson } from '../../fisico/data';
 import { Notice } from '../../fisico/ui';
@@ -32,9 +33,22 @@ const crearReconocimiento = (): Reconocimiento | null => {
   return C ? new C() : null;
 };
 
+const PRUEBA = ['Prepara mi semana de contenido', 'Arma un flujo para vender por WhatsApp', 'Revisa mis resultados y propón la siguiente prueba'];
+
+function Esfera({ tam, activa }: { tam: number; activa?: boolean }) {
+  return (
+    <div aria-hidden style={{ width: tam, height: tam, borderRadius: '50%', padding: Math.max(3, tam / 28), background: 'conic-gradient(from 200deg,#22D3EE,#6b8bff,#c27bff,#ff8a6b,#7ad39a,#22D3EE)', boxShadow: `0 0 ${tam / 2}px rgba(107,139,255,.35)`, animation: activa ? 'kvPulso 1.2s ease-in-out infinite' : undefined, flex: 'none' }}>
+      <div style={{ width: '100%', height: '100%', borderRadius: '50%', background: 'radial-gradient(circle at 50% 40%,#1b2566,#0a1138)' }} />
+    </div>
+  );
+}
+
 function ChatSistema({ d, canEdit, onAbrir }: { d: Datos; canEdit: boolean; onAbrir: (carpeta: string, receta?: string, flujo?: number) => void }) {
+  const { user } = useAuth();
+  const nombre = (user?.name || '').trim().split(/\s+/)[0];
   const [texto, setTexto] = useState('');
-  const [mensajes, setMensajes] = useState<Mensaje[]>([{ de: 'sistema', texto: 'Cuéntame qué quieres lograr. Por ejemplo: «una semana de contenido» o «respuestas para WhatsApp». Te llevo al flujo que más se parece.' }]);
+  const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+  const [escribiendo, setEscribiendo] = useState(false);
   const [oyendo, setOyendo] = useState(false);
   const rec = useRef<Reconocimiento | null>(null);
   const fin = useRef<HTMLDivElement>(null);
@@ -52,7 +66,7 @@ function ChatSistema({ d, canEdit, onAbrir }: { d: Datos; canEdit: boolean; onAb
     const flujos = coincidencias(t, d.flujos, 2).map((f) => ({ etiqueta: f.nombre, carpeta: f.carpeta, flujo: f.id }));
     const sugeridas = [...flujos, ...recetas].slice(0, 3);
     const respuesta = sugeridas.length
-      ? 'Esto se parece a lo que pides. Ábrelo, ajústalo y lánzalo cuando quieras:'
+      ? 'Esto se parece a lo que pides. Ábrelo, ajústalo y ejecútalo cuando quieras:'
       : 'No encontré un flujo parecido. Elige una carpeta de la derecha para armar uno, o copia tu frase y pídeselo a tu Claude con el conector de KOVO: él lo deja guardado aquí.';
     setMensajes((m) => [...m, { de: 'tu', texto: t }, { de: 'sistema', texto: respuesta, sugeridas }]);
     setTexto('');
@@ -64,10 +78,13 @@ function ChatSistema({ d, canEdit, onAbrir }: { d: Datos; canEdit: boolean; onAb
       return;
     }
     const r = crearReconocimiento();
-    if (!r) return;
+    if (!r) return setEscribiendo(true);
     r.lang = 'es-ES';
     r.interimResults = false;
-    r.onresult = (e) => setTexto((x) => `${x} ${Array.from(e.results).map((res) => res[0].transcript).join(' ')}`.trim());
+    r.onresult = (e) => {
+      const dicho = Array.from(e.results).map((res) => res[0].transcript).join(' ').trim();
+      if (dicho) enviar(dicho);
+    };
     r.onend = () => setOyendo(false);
     r.onerror = () => setOyendo(false);
     rec.current = r;
@@ -75,54 +92,83 @@ function ChatSistema({ d, canEdit, onAbrir }: { d: Datos; canEdit: boolean; onAb
     r.start();
   };
 
+  const redondo: CSSProperties = { ...botonRedondo, width: 42, height: 42, background: 'rgba(255,255,255,.1)' };
+  const hayConversacion = mensajes.length > 0;
+
   return (
-    <aside aria-label="Habla con tu sistema" style={{ background: '#081134', color: '#fff', borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 10, height: 'calc(100vh - 120px)', minHeight: 440 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <i aria-hidden style={{ width: 26, height: 26, borderRadius: '50%', background: 'conic-gradient(#22D3EE,#7c4ddb,#e08a14,#22D3EE)' }} />
-        <b style={{ fontSize: 15 }}>Habla con tu sistema</b>
+    <aside aria-label="Habla con tu sistema" style={{ background: 'radial-gradient(120% 70% at 50% 0%,#101a52,#070d2b 70%)', color: '#fff', borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 10, height: 'calc(100vh - 120px)', minHeight: 520 }}>
+      <style>{'@keyframes kvPulso{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}'}</style>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{ fontSize: 12.5, fontWeight: 600, color: '#c9d2ff' }}>Habla con tu sistema</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, background: 'rgba(255,255,255,.1)', borderRadius: 999, padding: '4px 9px' }}>
+          <i style={{ width: 6, height: 6, borderRadius: '50%', background: '#34d399' }} /> Tu sistema
+        </span>
       </div>
-      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 2 }}>
-        {mensajes.map((m, i) => (
-          <div key={i} style={{ alignSelf: m.de === 'tu' ? 'flex-end' : 'flex-start', maxWidth: '92%', background: m.de === 'tu' ? '#1d5bd8' : 'rgba(255,255,255,.1)', borderRadius: 12, padding: '8px 11px', fontSize: 13, lineHeight: 1.45 }}>
-            {m.texto}
-            {m.sugeridas?.length ? (
-              <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
-                {m.sugeridas.map((s) => (
-                  <button key={`${s.receta || ''}${s.flujo || ''}`} type="button" onClick={() => onAbrir(s.carpeta, s.receta, s.flujo)} style={{ textAlign: 'left', background: '#fff', color: '#081134', border: 0, borderRadius: 9, padding: '7px 10px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-                    {s.etiqueta}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {m.de === 'sistema' && !m.sugeridas?.length && i > 0 ? (
-              <button type="button" onClick={() => void navigator.clipboard?.writeText(mensajes[i - 1].texto)} style={{ display: 'block', marginTop: 8, background: 'transparent', color: '#9fe7f4', border: 0, padding: 0, fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>
-                Copiar mi frase
-              </button>
-            ) : null}
-          </div>
-        ))}
-        <div ref={fin} />
-      </div>
-      {canEdit ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            enviar(texto);
-          }}
-          style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}
-        >
-          <textarea aria-label="Qué quieres hacer" rows={2} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escribe o dicta lo que quieres hacer…" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(texto); } }} style={{ flex: 1, resize: 'none', borderRadius: 10, border: '1px solid rgba(255,255,255,.2)', background: 'rgba(255,255,255,.08)', color: '#fff', padding: 8, fontSize: 13, fontFamily: 'inherit' }} />
-          {hayVoz ? (
-            <button type="button" aria-label={oyendo ? 'Dejar de escuchar' : 'Dictar con la voz'} onClick={dictar} style={{ ...botonRedondo, background: oyendo ? '#d23c3c' : 'rgba(255,255,255,.14)' }}>
-              <IconMicrophone size={18} aria-hidden />
-            </button>
+
+      {!hayConversacion ? (
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, textAlign: 'center', minHeight: 0, overflowY: 'auto' }}>
+          <Esfera tam={112} activa={oyendo} />
+          <div style={{ fontSize: 22, fontWeight: 800, marginTop: 14 }}>Hola{nombre ? `, ${nombre}` : ''}</div>
+          <div style={{ fontSize: 14.5, color: '#7f93d6' }}>{oyendo ? 'Te escucho…' : '¿Qué ponemos a trabajar hoy?'}</div>
+          {canEdit ? (
+            <div style={{ width: '100%', display: 'grid', gap: 8, marginTop: 14 }}>
+              <span style={{ fontSize: 10.5, letterSpacing: 1.4, color: '#6e80c4' }}>PRUEBA A DECIR</span>
+              {PRUEBA.map((f) => (
+                <button key={f} type="button" onClick={() => enviar(f)} style={{ textAlign: 'left', background: 'rgba(255,255,255,.07)', color: '#fff', border: '1px solid rgba(255,255,255,.14)', borderRadius: 12, padding: '10px 12px', fontSize: 13, cursor: 'pointer' }}>
+                  «{f}»
+                </button>
+              ))}
+            </div>
           ) : null}
-          <button type="submit" aria-label="Enviar" style={{ ...botonRedondo, background: '#22D3EE', color: '#081134' }}>
-            <IconSend size={18} aria-hidden />
-          </button>
-        </form>
+        </div>
       ) : (
-        <p style={{ margin: 0, fontSize: 12, color: '#b9c4ef' }}>Solo el dueño o un administrador puede pedir trabajo.</p>
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 2, minHeight: 0 }}>
+          {mensajes.map((m, i) => (
+            <div key={i} style={{ alignSelf: m.de === 'tu' ? 'flex-end' : 'flex-start', maxWidth: '92%', background: m.de === 'tu' ? '#1d5bd8' : 'rgba(255,255,255,.1)', borderRadius: 12, padding: '8px 11px', fontSize: 13, lineHeight: 1.45 }}>
+              {m.texto}
+              {m.sugeridas?.length ? (
+                <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+                  {m.sugeridas.map((s) => (
+                    <button key={`${s.receta || ''}${s.flujo || ''}`} type="button" onClick={() => onAbrir(s.carpeta, s.receta, s.flujo)} style={{ textAlign: 'left', background: '#fff', color: '#081134', border: 0, borderRadius: 9, padding: '7px 10px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+                      {s.etiqueta}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {m.de === 'sistema' && !m.sugeridas?.length && i > 0 ? (
+                <button type="button" onClick={() => void navigator.clipboard?.writeText(mensajes[i - 1].texto)} style={{ display: 'block', marginTop: 8, background: 'transparent', color: '#9fe7f4', border: 0, padding: 0, fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>
+                  Copiar mi frase
+                </button>
+              ) : null}
+            </div>
+          ))}
+          <div ref={fin} />
+        </div>
+      )}
+
+      {canEdit ? (
+        <>
+          {escribiendo ? (
+            <form onSubmit={(e) => { e.preventDefault(); enviar(texto); }} style={{ display: 'flex', gap: 6 }}>
+              <input autoFocus aria-label="Qué quieres hacer" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escribe lo que quieres hacer…" style={{ flex: 1, minWidth: 0, borderRadius: 999, border: '1px solid rgba(255,255,255,.2)', background: 'rgba(255,255,255,.08)', color: '#fff', padding: '0 14px', height: 40, fontSize: 13, fontFamily: 'inherit' }} />
+              <button type="submit" aria-label="Enviar" style={{ ...botonRedondo, width: 40, height: 40, background: '#22D3EE', color: '#081134' }}><IconSend size={17} aria-hidden /></button>
+            </form>
+          ) : null}
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
+            <button type="button" aria-label={escribiendo ? 'Ocultar el teclado' : 'Escribir con el teclado'} aria-pressed={escribiendo} onClick={() => setEscribiendo((v) => !v)} style={{ ...redondo, background: escribiendo ? 'rgba(34,211,238,.3)' : redondo.background }}>
+              <IconKeyboard size={18} aria-hidden />
+            </button>
+            <button type="button" aria-label={oyendo ? 'Dejar de escuchar' : 'Hablar'} onClick={dictar} style={{ ...botonRedondo, width: 62, height: 62, background: oyendo ? '#ff6b6b' : '#fff', color: oyendo ? '#fff' : '#081134', boxShadow: '0 0 0 7px rgba(255,255,255,.08)' }}>
+              <IconMicrophone size={26} aria-hidden />
+            </button>
+            <button type="button" aria-label="Nueva conversación" onClick={() => { setMensajes([]); setTexto(''); }} style={redondo}>
+              <IconPlus size={18} aria-hidden />
+            </button>
+          </div>
+          <div style={{ textAlign: 'center', fontSize: 11, color: '#6e80c4' }}>{hayVoz ? 'o escribe y pasa a texto' : 'Tu navegador no dicta: escribe tu pedido'}</div>
+        </>
+      ) : (
+        <p style={{ margin: 0, fontSize: 12, color: '#b9c4ef', textAlign: 'center' }}>Solo el dueño o un administrador puede pedir trabajo.</p>
       )}
     </aside>
   );

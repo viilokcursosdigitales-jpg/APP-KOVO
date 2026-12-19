@@ -3,9 +3,9 @@
  * Cada tarjeta tiene nombre, quién la hace (tú, un agente, automático o entregable) y sus tareas.
  * Una flecha A → B significa «B empieza cuando A termine». No se permiten vueltas.
  */
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { IconArrowLeft, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconMinus, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { Page } from '../../control/ui';
 import { ds } from '../../design-system/ds';
 import { sendJson } from '../../fisico/data';
@@ -18,6 +18,8 @@ import { Pedido } from './agentesUi';
 import { apagadosDe, h2, look, muted, primary, soft, TIPO_LOOK, type Plan } from './agentesEstilos';
 import { RUTA_AGENTICO } from './AgenticoShell';
 
+const ZOOM_MIN = 0.2;
+const ZOOM_MAX = 2;
 type Arrastre = { id: string; dx: number; dy: number };
 type Conexion = { desde: string; x: number; y: number };
 
@@ -34,6 +36,30 @@ export default function FlujoLienzoPage() {
   const [sel, setSel] = useState<string | null>(null);
   const [arrastre, setArrastre] = useState<Arrastre | null>(null);
   const [conexion, setConexion] = useState<Conexion | null>(null);
+  const [vista, setVista] = useState({ x: 0, y: 0, z: 1 });
+  const mano = useRef<{ sx: number; sy: number; vx: number; vy: number; movido: boolean } | null>(null);
+  const [paneando, setPaneando] = useState(false);
+  const listo = !!borrador;
+
+  // La rueda del ratón acerca y aleja alrededor del cursor, como en Miro (hay que registrarla sin «passive» para frenar el scroll de la página).
+  useEffect(() => {
+    const el = lienzo.current;
+    if (!el) return;
+    const alRodar = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      setVista((v) => {
+        const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.z * Math.exp(-e.deltaY * 0.0015)));
+        const wx = (mx - v.x) / v.z;
+        const wy = (my - v.y) / v.z;
+        return { z, x: mx - wx * z, y: my - wy * z };
+      });
+    };
+    el.addEventListener('wheel', alRodar, { passive: false });
+    return () => el.removeEventListener('wheel', alRodar);
+  }, [listo]);
   const [guardando, setGuardando] = useState(false);
   const [lanzando, setLanzando] = useState<Plan | null>(null);
 
@@ -60,7 +86,43 @@ export default function FlujoLienzoPage() {
 
   const puntoEnLienzo = (e: { clientX: number; clientY: number }) => {
     const r = lienzo.current?.getBoundingClientRect();
-    return { x: e.clientX - (r?.left ?? 0) + (lienzo.current?.scrollLeft ?? 0), y: e.clientY - (r?.top ?? 0) + (lienzo.current?.scrollTop ?? 0) };
+    return { x: (e.clientX - (r?.left ?? 0) - vista.x) / vista.z, y: (e.clientY - (r?.top ?? 0) - vista.y) / vista.z };
+  };
+
+  const acercar = (factor: number) => {
+    const r = lienzo.current?.getBoundingClientRect();
+    const mx = (r?.width ?? 0) / 2;
+    const my = (r?.height ?? 0) / 2;
+    setVista((v) => {
+      const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.z * factor));
+      const wx = (mx - v.x) / v.z;
+      const wy = (my - v.y) / v.z;
+      return { z, x: mx - wx * z, y: my - wy * z };
+    });
+  };
+  const ajustar = () => {
+    const r = lienzo.current?.getBoundingClientRect();
+    if (!r) return;
+    const z = Math.min(1, (r.width - 40) / ancho, (r.height - 40) / alto);
+    setVista({ z, x: Math.max(20, (r.width - ancho * z) / 2), y: 20 });
+  };
+  const empezarMano = (e: ReactPointerEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-ctrl]') || t.closest('[role=button]')) return;
+    if (t.closest('[data-tarjeta]') && e.button !== 1) return;
+    if (e.button !== 0 && e.button !== 1) return;
+    if (e.button === 1) e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    mano.current = { sx: e.clientX, sy: e.clientY, vx: vista.x, vy: vista.y, movido: false };
+    setPaneando(true);
+  };
+  const moverMano = (e: ReactPointerEvent) => {
+    const m = mano.current;
+    if (!m) return;
+    const dx = e.clientX - m.sx;
+    const dy = e.clientY - m.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) m.movido = true;
+    setVista((v) => ({ ...v, x: m.vx + dx, y: m.vy + dy }));
   };
 
   const agregar = (tipo: TipoPaso) => {
@@ -78,6 +140,7 @@ export default function FlujoLienzoPage() {
   };
 
   const empezarArrastre = (e: ReactPointerEvent, p: Paso) => {
+    if (e.button !== 0) return;
     if (!canEdit) return setSel(p.id);
     const pt = puntoEnLienzo(e);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -184,7 +247,8 @@ export default function FlujoLienzoPage() {
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {apagados.length ? <Notice tone="warn">Para lanzarlo, activa primero: {apagados.join(', ')}.</Notice> : null}
 
-      <div style={{ display: 'grid', gridTemplateColumns: canEdit ? '150px minmax(0,1fr) 290px' : 'minmax(0,1fr) 290px', gap: 12, alignItems: 'start' }}>
+      <div className="kv-lienzo-grid" style={{ display: 'grid', gridTemplateColumns: canEdit ? '150px minmax(0,1fr) 290px' : 'minmax(0,1fr) 290px', gap: 12, alignItems: 'start' }}>
+        <style>{'@media (max-width:1000px){.kv-lienzo-grid{grid-template-columns:minmax(0,1fr)!important}}'}</style>
         {canEdit ? (
           <div style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
             <b style={{ fontSize: 12.5, color: ds.textSecondary }}>Añadir tarjeta</b>
@@ -197,12 +261,24 @@ export default function FlujoLienzoPage() {
                 </button>
               );
             })}
-            <p style={{ ...muted, fontSize: 11.5 }}>Arrastra una tarjeta para moverla. Para conectar, arrastra el punto de abajo hasta otra tarjeta.</p>
+            <p style={{ ...muted, fontSize: 11.5 }}>Arrastra una tarjeta para moverla. Para conectar, arrastra el punto de abajo hasta otra tarjeta. Rueda del ratón: acercar o alejar. Rueda hundida o fondo: mover.</p>
           </div>
         ) : null}
 
-        <div ref={lienzo} style={{ position: 'relative', overflow: 'auto', height: 'min(70vh, 640px)', minHeight: 380, border: `1px solid ${ds.borderCard}`, borderRadius: 16, background: `radial-gradient(${ds.borderCard} 1px, transparent 1px) 0 0 / 18px 18px, ${ds.bgCard}` }} onPointerMove={(e) => conexion && setConexion({ ...conexion, ...puntoEnLienzo(e) })} onPointerUp={soltarConexion} onClick={() => setSel(null)}>
-          <div style={{ position: 'relative', width: ancho, height: alto }}>
+        <div
+          ref={lienzo}
+          style={{ position: 'relative', overflow: 'hidden', height: 'min(70vh, 640px)', minHeight: 380, border: `1px solid ${ds.borderCard}`, borderRadius: 16, touchAction: 'none', cursor: paneando ? 'grabbing' : 'grab', background: ds.bgCard, backgroundImage: `radial-gradient(${ds.borderCard} 1px, transparent 1px)`, backgroundSize: `${18 * vista.z}px ${18 * vista.z}px`, backgroundPosition: `${vista.x}px ${vista.y}px` }}
+          onPointerDown={empezarMano}
+          onPointerMove={(e) => { moverMano(e); if (conexion) setConexion({ ...conexion, ...puntoEnLienzo(e) }); }}
+          onPointerUp={(e) => { soltarConexion(e); if (mano.current) { window.setTimeout(() => { mano.current = null; }, 0); setPaneando(false); } }}
+          onClick={() => { if (!mano.current?.movido) setSel(null); }}
+        >
+          <div data-ctrl style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 5, display: 'flex', alignItems: 'center', gap: 2, background: '#fff', border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 3, boxShadow: '0 2px 8px rgba(8,17,52,.12)' }} onClick={(e) => e.stopPropagation()}>
+            <button type="button" aria-label="Alejar" onClick={() => acercar(1 / 1.25)} style={{ ...soft, border: 0, padding: '5px 9px' }}><IconMinus size={15} aria-hidden /></button>
+            <button type="button" aria-label="Ajustar a la pantalla" title="Ajustar a la pantalla" onClick={ajustar} style={{ ...soft, border: 0, padding: '5px 4px', minWidth: 46, justifyContent: 'center', fontWeight: 700 }}>{Math.round(vista.z * 100)} %</button>
+            <button type="button" aria-label="Acercar" onClick={() => acercar(1.25)} style={{ ...soft, border: 0, padding: '5px 9px' }}><IconPlus size={15} aria-hidden /></button>
+          </div>
+          <div style={{ position: 'absolute', left: 0, top: 0, width: ancho, height: alto, transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})`, transformOrigin: '0 0' }}>
             <svg width={ancho} height={alto} style={{ position: 'absolute', inset: 0, overflow: 'visible' }} aria-hidden>
               <defs>
                 <marker id="punta" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
@@ -220,7 +296,7 @@ export default function FlujoLienzoPage() {
                     <g key={`${a}-${p.id}`}>
                       <path d={`M${s.x},${s.y} C${s.x},${s.y + m} ${t.x},${t.y - m} ${t.x},${t.y}`} fill="none" stroke="#8a94b3" strokeWidth={2} markerEnd="url(#punta)" />
                       {canEdit ? (
-                        <path d={`M${s.x},${s.y} C${s.x},${s.y + m} ${t.x},${t.y - m} ${t.x},${t.y}`} fill="none" stroke="transparent" strokeWidth={14} style={{ cursor: 'pointer', pointerEvents: 'stroke' }} onClick={(e) => { e.stopPropagation(); cambiar(p.id, { despues: p.despues.filter((x) => x !== a) }); }}>
+                        <path d={`M${s.x},${s.y} C${s.x},${s.y + m} ${t.x},${t.y - m} ${t.x},${t.y}`} fill="none" stroke="transparent" strokeWidth={14} data-ctrl="" style={{ cursor: 'pointer', pointerEvents: 'stroke' }} onClick={(e) => { e.stopPropagation(); cambiar(p.id, { despues: p.despues.filter((x) => x !== a) }); }}>
                           <title>Quitar esta flecha</title>
                         </path>
                       ) : null}
