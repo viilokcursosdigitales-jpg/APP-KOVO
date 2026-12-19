@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { IconArrowLeft, IconArrowRight, IconBrandWhatsapp, IconChartLine, IconCompass, IconFolder, IconFolderPlus, IconKeyboard, IconMicrophone, IconPlus, IconRobot, IconSend, IconSpeakerphone, IconVideo, IconWorld } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconBrandWhatsapp, IconChartLine, IconCompass, IconDots, IconFolder, IconFolderPlus, IconKeyboard, IconMicrophone, IconPlus, IconRobot, IconSend, IconSpeakerphone, IconVideo, IconWorld } from '@tabler/icons-react';
 import { Page } from '../../control/ui';
 import { useAuth } from '../../auth/AuthContext';
 import { ds } from '../../design-system/ds';
@@ -184,6 +184,15 @@ export default function InicioPage() {
   const [lanzando, setLanzando] = useState<Plan | null>(null);
   const [rapida, setRapida] = useState(false);
   const [nueva, setNueva] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const quitarCarpeta = (c: Carpeta) => {
+    setMenu(null);
+    if (c.flujos > 0) {
+      setError('Esta carpeta tiene flujos dentro. Ábrela y borra sus flujos antes de eliminarla.');
+      return;
+    }
+    if (window.confirm(`¿Eliminar la carpeta «${c.nombre}»?${c.propia ? '' : ' Podrás restaurarla después.'}`)) void enviar(`/carpetas/${c.id}`, 'DELETE');
+  };
 
   const abierta = d?.carpetas.find((c) => c.id === params.get('carpeta')) || null;
   const abrirFlujo = (carpeta: string, receta?: string, flujo?: number) => {
@@ -305,7 +314,8 @@ export default function InicioPage() {
                   {d.carpetas.map((c) => {
                     const Ic = ICONO[c.id] || IconFolder;
                     return (
-                      <button key={c.id} type="button" className="kv-carpeta" onClick={() => setParams({ carpeta: c.id })} style={{ textAlign: 'left', background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 20, padding: 0, cursor: 'pointer', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 2px 10px rgba(8,17,52,.06)' }}>
+                      <div key={c.id} style={{ position: 'relative' }}>
+                      <button type="button" className="kv-carpeta" onClick={() => setParams({ carpeta: c.id })} style={{ width: '100%', height: '100%', textAlign: 'left', background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 20, padding: 0, cursor: 'pointer', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 2px 10px rgba(8,17,52,.06)' }}>
                         <IlustracionCarpeta id={c.id} color={colorDe(c)} />
                         <span style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 14px 14px' }}>
                           <span style={{ width: 38, height: 38, borderRadius: 12, background: '#081134', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}>
@@ -321,8 +331,25 @@ export default function InicioPage() {
                           </span>
                         </span>
                       </button>
+                        {canEdit ? (
+                          <>
+                            <button type="button" aria-label={`Opciones de ${c.nombre}`} aria-haspopup="menu" aria-expanded={menu === c.id} onClick={() => setMenu(menu === c.id ? null : c.id)} style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,.92)', color: '#081134', display: 'grid', placeItems: 'center', cursor: 'pointer', boxShadow: '0 1px 4px rgba(8,17,52,.25)' }}>
+                              <IconDots size={17} aria-hidden />
+                            </button>
+                            {menu === c.id ? (
+                              <div role="menu" style={{ position: 'absolute', top: 42, right: 8, zIndex: 5, background: '#fff', border: `1px solid ${ds.borderCard}`, borderRadius: 12, boxShadow: '0 8px 24px rgba(8,17,52,.18)', padding: 4, minWidth: 160 }}>
+                                <button type="button" role="menuitem" onClick={() => { setMenu(null); setParams({ carpeta: c.id }); }} style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '8px 10px', borderRadius: 8, fontSize: 13, cursor: 'pointer', color: ds.textPrimary }}>Abrir</button>
+                                <button type="button" role="menuitem" onClick={() => quitarCarpeta(c)} style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '8px 10px', borderRadius: 8, fontSize: 13, cursor: 'pointer', color: '#b42318' }}>Eliminar carpeta</button>
+                              </div>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </div>
                     );
                   })}
+                  {canEdit && d.carpetas_ocultas ? (
+                    <button type="button" onClick={() => void enviar('/carpetas/restaurar', 'POST')} style={{ ...soft, alignSelf: 'center', justifySelf: 'start' }}>Restaurar carpetas quitadas ({d.carpetas_ocultas})</button>
+                  ) : null}
                   {canEdit ? (
                     nueva === null ? (
                       <button type="button" onClick={() => setNueva('')} style={{ background: 'transparent', border: `1px dashed ${ds.borderCard}`, borderRadius: 14, padding: 14, cursor: 'pointer', display: 'grid', placeItems: 'center', gap: 6, color: ds.textSecondary, minHeight: 130 }}>

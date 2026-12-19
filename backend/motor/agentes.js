@@ -234,7 +234,7 @@ function createAgentes({ pool }) {
   async function leer(orgId, userId) {
     await sembrar(orgId, userId);
     // Una consulta a la vez: el pool de la base es pequeño y se comparte con toda la app.
-    const [ag, cfg, err, tar, his, inf, mem, flu, car] = await enSerie([
+    const [ag, cfg, err, tar, his, inf, mem, flu, car, oc] = await enSerie([
       () => pool.query(
         `SELECT a.*, u.name AS responsable_nombre FROM ag_agentes a LEFT JOIN users u ON u.id=a.responsable_id
          WHERE a.organization_id=$1 ORDER BY a.id`,
@@ -266,6 +266,7 @@ function createAgentes({ pool }) {
       ),
       () => pool.query('SELECT id, nombre, pasos, veces, ultima_vez, carpeta FROM ag_flujos WHERE organization_id=$1 ORDER BY updated_at DESC LIMIT 60', [orgId]),
       () => pool.query('SELECT slug, nombre FROM ag_carpetas WHERE organization_id=$1 ORDER BY id', [orgId]),
+      () => pool.query('SELECT slug FROM ag_carpetas_ocultas WHERE organization_id=$1', [orgId]),
     ]);
     const pausado = !!(cfg.rows[0] && cfg.rows[0].pausado);
     return {
@@ -280,7 +281,8 @@ function createAgentes({ pool }) {
       responsables: mem.rows,
       flujos: flu.rows.map((f) => ({ ...f, carpeta: f.carpeta || 'posicionamiento', pasos: pasosCompletos(f.pasos) })),
       recetas: RECETAS,
-      carpetas: [...CARPETAS_BASE.map((c) => ({ ...c, propia: false })), ...car.rows.map((c) => ({ id: c.slug, nombre: c.nombre, descripcion: 'Carpeta tuya', propia: true }))].map((c) => ({ ...c, flujos: flu.rows.filter((f) => (f.carpeta || 'posicionamiento') === c.id).length })),
+      carpetas_ocultas: oc.rows.length,
+      carpetas: [...CARPETAS_BASE.filter((c) => !oc.rows.some((o) => o.slug === c.id)).map((c) => ({ ...c, propia: false })), ...car.rows.map((c) => ({ id: c.slug, nombre: c.nombre, descripcion: 'Carpeta tuya', propia: true }))].map((c) => ({ ...c, flujos: flu.rows.filter((f) => (f.carpeta || 'posicionamiento') === c.id).length })),
     };
   }
 
@@ -484,6 +486,29 @@ function createAgentes({ pool }) {
     return leer(orgId, userId);
   }
 
+  async function borrarCarpeta(orgId, userId, slug) {
+    const id = str(slug, 40);
+    const base = CARPETAS_BASE.find((c) => c.id === id);
+    let nombre = base && base.nombre;
+    if (!base) {
+      const q = await pool.query('SELECT nombre FROM ag_carpetas WHERE organization_id=$1 AND slug=$2', [orgId, id]);
+      if (!q.rows[0]) throw new MotorError('No encontré esa carpeta en tu empresa.');
+      nombre = q.rows[0].nombre;
+    }
+    const n = await pool.query('SELECT count(*)::int AS n FROM ag_flujos WHERE organization_id=$1 AND carpeta=$2', [orgId, id]);
+    if (n.rows[0].n > 0) throw new MotorError('Esta carpeta tiene flujos. Bórralos o ábrela primero; no se elimina con flujos dentro.');
+    if (base) await pool.query('INSERT INTO ag_carpetas_ocultas (organization_id, slug) VALUES ($1,$2) ON CONFLICT DO NOTHING', [orgId, id]);
+    else await pool.query('DELETE FROM ag_carpetas WHERE organization_id=$1 AND slug=$2', [orgId, id]);
+    await historial(orgId, userId, null, 'Quitó la carpeta', nombre);
+    return leer(orgId, userId);
+  }
+
+  async function restaurarCarpetas(orgId, userId) {
+    await pool.query('DELETE FROM ag_carpetas_ocultas WHERE organization_id=$1', [orgId]);
+    await historial(orgId, userId, null, 'Restauró las carpetas fijas', '');
+    return leer(orgId, userId);
+  }
+
   async function borrarFlujo(orgId, userId, id) {
     const r = await pool.query('DELETE FROM ag_flujos WHERE id=$1 AND organization_id=$2 RETURNING nombre', [Number(id) || 0, orgId]);
     if (!r.rows[0]) throw new MotorError('No encontré ese flujo en tu empresa.');
@@ -537,7 +562,7 @@ function createAgentes({ pool }) {
     return leer(orgId, userId);
   }
 
-  return { leer, actualizar, pausar, registrarError, corregirError, pedir, moverTarea, guardarFlujo, borrarFlujo, lanzarFlujo, crearCarpeta };
+  return { leer, actualizar, pausar, registrarError, corregirError, pedir, moverTarea, guardarFlujo, borrarFlujo, lanzarFlujo, crearCarpeta, borrarCarpeta, restaurarCarpetas };
 }
 
 module.exports = { createAgentes, REGLA_FIJA, BLOQUES, PLANTILLAS, OBJETIVOS, RECETAS, CARPETAS_BASE, TIPOS_PASO, MAX_PASOS, pasosCompletos, ordenar, limpiarHorario, faltaParaActivar };

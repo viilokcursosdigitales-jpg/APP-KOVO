@@ -1464,6 +1464,13 @@ CREATE TABLE IF NOT EXISTS ag_carpetas (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (organization_id, slug)
 );
+-- Carpetas fijas que la empresa decidió quitar de su Inicio (se pueden restaurar).
+CREATE TABLE IF NOT EXISTS ag_carpetas_ocultas (
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL,
+  PRIMARY KEY (organization_id, slug)
+);
+ALTER TABLE ag_carpetas_ocultas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ag_carpetas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ag_flujos ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS idx_ag_flujos_org ON ag_flujos (organization_id);

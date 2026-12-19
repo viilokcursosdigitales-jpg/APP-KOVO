@@ -46,6 +46,7 @@ export type Datos = {
   flujos: Flujo[];
   recetas: Receta[];
   carpetas: Carpeta[];
+  carpetas_ocultas?: number;
 };
 
 export type BloqueId = 'rol' | 'reglas' | 'conocimiento' | 'herramientas' | 'ejemplos';
