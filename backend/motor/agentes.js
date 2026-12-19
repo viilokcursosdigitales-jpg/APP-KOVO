@@ -135,8 +135,8 @@ function pasosCompletos(pasos) {
       despues: [...new Set((Array.isArray(p && p.despues) ? p.despues : []).map((d) => str(d, 12)).filter((d) => d !== ids[i] && ids.includes(d)))],
     };
     if (tipo === 'agente' && p && p.slug) out.slug = str(p.slug, 30);
-    if (p && p.x !== undefined && p.x !== null && Number.isFinite(Number(p.x))) out.x = num(p.x, 0, 5000);
-    if (p && p.y !== undefined && p.y !== null && Number.isFinite(Number(p.y))) out.y = num(p.y, 0, 5000);
+    if (p && p.x !== undefined && p.x !== null && Number.isFinite(Number(p.x))) out.x = num(p.x, -5000, 5000);
+    if (p && p.y !== undefined && p.y !== null && Number.isFinite(Number(p.y))) out.y = num(p.y, -5000, 5000);
     return out;
   });
 }

@@ -163,6 +163,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/marketing/servicios/agentico', label: 'Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
     { to: '/marketing/servicios/agentico/agentes', label: 'Agentes', icon: <IconShield />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
     { to: '/marketing/servicios/agentico/ejecucion', label: 'Ejecución', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
+    { to: '/marketing/servicios/agentico/revision', label: 'Revisión técnica', icon: <IconSettings />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
     { to: '/marketing/servicios/motor', label: 'Motor creativo', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Creativo' },
     { to: '/marketing/servicios/produccion', label: 'Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Creativo' },
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: ['plataforma', 'coaching'] },

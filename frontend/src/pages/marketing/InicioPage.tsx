@@ -5,18 +5,18 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { IconArrowLeft, IconBrandWhatsapp, IconChartLine, IconCompass, IconFolder, IconFolderPlus, IconKeyboard, IconMicrophone, IconPlus, IconSend, IconSpeakerphone, IconVideo, IconWorld } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconBrandWhatsapp, IconChartLine, IconCompass, IconFolder, IconFolderPlus, IconKeyboard, IconMicrophone, IconPlus, IconRobot, IconSend, IconSpeakerphone, IconVideo, IconWorld } from '@tabler/icons-react';
 import { Page } from '../../control/ui';
 import { useAuth } from '../../auth/AuthContext';
 import { ds } from '../../design-system/ds';
 import { sendJson } from '../../fisico/data';
-import { Notice } from '../../fisico/ui';
 import { input } from '../../marketing/shared';
 import { useCanEdit } from '../../marketing/useCanEdit';
 import { AGENTES_API, coincidencias, type Carpeta, type Datos } from '../../marketing/agentes';
 import { useAgentesDatos } from '../../marketing/useAgentesDatos';
 import { Pedido, TeEsperan, VistaFlujo } from './agentesUi';
 import { fecha, h2, muted, pill, primary, quienDe, soft, type Plan } from './agentesEstilos';
+import { IlustracionCarpeta, VistaPreviaPlantilla } from './IlustracionCarpeta';
 import { AgenticoShell, RUTA_AGENTICO } from './AgenticoShell';
 import { useAccionesTarea } from './useAccionesTarea';
 
@@ -206,24 +206,39 @@ export default function InicioPage() {
           <>
             {canEdit ? <TeEsperan d={d} accion={(t, a) => void accion(t, a)} /> : null}
             {abierta ? (
-              <section aria-label={abierta.nombre} style={{ display: 'grid', gap: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <button type="button" style={soft} onClick={() => setParams({})}>
-                    <IconArrowLeft size={15} aria-hidden /> Carpetas
-                  </button>
-                  <h2 style={{ ...h2, margin: 0, fontSize: 18 }}>{abierta.nombre}</h2>
-                  {canEdit ? (
-                    <button type="button" style={{ ...primary, marginLeft: 'auto' }} onClick={() => abrirFlujo(abierta.id)}>
-                      <IconPlus size={15} aria-hidden /> Crear flujo
+              <section aria-label={abierta.nombre} style={{ display: 'grid', gap: 16 }}>
+                <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 20, border: `1px solid ${ds.borderCard}`, background: ds.bgCard, boxShadow: '0 2px 10px rgba(8,17,52,.06)' }}>
+                  <div style={{ position: 'absolute', inset: 0, opacity: 0.9 }}>
+                    <IlustracionCarpeta id={abierta.id} color={colorDe(abierta)} alto={140} />
+                  </div>
+                  <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${ds.bgCard} 35%, rgba(255,255,255,0))` }} />
+                  <div style={{ position: 'relative', padding: '18px 20px', display: 'grid', gap: 10, minHeight: 112, alignContent: 'center' }}>
+                    <button type="button" style={{ ...soft, justifySelf: 'start', padding: '5px 11px' }} onClick={() => setParams({})}>
+                      <IconArrowLeft size={14} aria-hidden /> Carpetas
                     </button>
-                  ) : null}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <div>
+                        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: ds.textPrimary }}>{abierta.nombre}</h2>
+                        <div style={muted}>{abierta.descripcion}</div>
+                      </div>
+                      {canEdit ? (
+                        <button type="button" style={{ ...primary, marginLeft: 'auto' }} onClick={() => abrirFlujo(abierta.id)}>
+                          <IconPlus size={15} aria-hidden /> Crear flujo
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
-                <h3 style={{ ...h2, fontSize: 14, margin: 0 }}>Tus flujos</h3>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <h3 style={{ ...h2, fontSize: 16, margin: 0 }}>Tus flujos</h3>
+                  <span style={pill(flujosDe.length > 0)}>{flujosDe.length}</span>
+                </div>
                 {flujosDe.length ? (
                   flujosDe.map((f) => (
-                    <div key={f.id} style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: 14, display: 'grid', gap: 8 }}>
+                    <div key={f.id} style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderLeft: `4px solid ${colorDe(abierta)}`, borderRadius: 16, padding: 14, display: 'grid', gap: 8, boxShadow: '0 2px 10px rgba(8,17,52,.05)' }}>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <b style={{ color: ds.textPrimary }}>{f.nombre}</b>
+                        <b style={{ color: ds.textPrimary, fontSize: 15 }}>{f.nombre}</b>
                         <span style={muted}>{f.pasos.length} tarjetas{f.veces ? ` · lanzado ${f.veces} ${f.veces === 1 ? 'vez' : 'veces'}${f.ultima_vez ? `, la última el ${fecha(f.ultima_vez)}` : ''}` : ''}</span>
                         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
                           <button type="button" style={soft} onClick={() => abrirFlujo(abierta.id, undefined, f.id)}>{canEdit ? 'Abrir y editar' : 'Ver'}</button>
@@ -234,17 +249,43 @@ export default function InicioPage() {
                     </div>
                   ))
                 ) : (
-                  <p style={{ ...muted, margin: 0 }}>Aún no hay flujos en esta carpeta. Empieza con una plantilla o crea uno desde cero.</p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', background: ds.bgCard, border: `1px dashed ${ds.borderCard}`, borderRadius: 18, padding: '18px 20px' }}>
+                    <span style={{ width: 54, height: 54, borderRadius: 16, background: `${colorDe(abierta)}1f`, color: colorDe(abierta), display: 'grid', placeItems: 'center', flex: 'none' }}>
+                      <IconFolderPlus size={28} aria-hidden />
+                    </span>
+                    <div style={{ flex: '1 1 240px' }}>
+                      <b style={{ color: ds.textPrimary, fontSize: 15 }}>Aún no hay flujos en esta carpeta</b>
+                      <div style={muted}>Empieza con una plantilla de abajo o crea uno desde cero.</div>
+                    </div>
+                    {canEdit ? (
+                      <button type="button" style={soft} onClick={() => abrirFlujo(abierta.id)}>
+                        <IconPlus size={15} aria-hidden /> Crear desde cero
+                      </button>
+                    ) : null}
+                  </div>
                 )}
+
                 {recetasDe.length ? (
                   <>
-                    <h3 style={{ ...h2, fontSize: 14, margin: '6px 0 0' }}>Plantillas para empezar</h3>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                      <h3 style={{ ...h2, fontSize: 16, margin: 0 }}>Plantillas para empezar</h3>
+                      <span style={muted}>Cópialas y ajústalas a tu negocio</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
                       {recetasDe.map((r) => (
-                        <button key={r.id} type="button" disabled={!canEdit} onClick={() => abrirFlujo(abierta.id, r.id)} style={{ textAlign: 'left', background: ds.bgCard, border: `1px dashed ${ds.borderCard}`, borderRadius: 14, padding: 14, cursor: canEdit ? 'pointer' : 'default' }}>
-                          <b style={{ color: ds.textPrimary, fontSize: 13.5 }}>{r.nombre}</b>
-                          <div style={{ ...muted, marginTop: 4 }}>{r.descripcion}</div>
-                          <div style={{ ...muted, marginTop: 6, color: '#1d5bd8', fontWeight: 600 }}>{r.pasos.length} tarjetas · usar plantilla</div>
+                        <button key={r.id} type="button" className="kv-carpeta" disabled={!canEdit} onClick={() => abrirFlujo(abierta.id, r.id)} style={{ textAlign: 'left', background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 20, padding: 0, overflow: 'hidden', cursor: canEdit ? 'pointer' : 'default', display: 'flex', flexDirection: 'column', boxShadow: '0 2px 10px rgba(8,17,52,.06)' }}>
+                          <VistaPreviaPlantilla pasos={r.pasos} color={colorDe(abierta)} />
+                          <span style={{ display: 'grid', gap: 6, padding: '12px 14px 14px' }}>
+                            <b style={{ color: ds.textPrimary, fontSize: 14.5, lineHeight: 1.25 }}>{r.nombre}</b>
+                            <span style={muted}>{r.descripcion}</span>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                              <span style={pill(true)}>{r.pasos.length} tarjetas</span>
+                              <span style={pill()}>{new Set(r.pasos.filter((p) => p.tipo === 'agente').map((p) => p.slug)).size} agentes</span>
+                              <span className="kv-carpeta-flecha" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700, color: '#1d5bd8' }}>
+                                Usar plantilla <IconArrowRight size={14} aria-hidden />
+                              </span>
+                            </span>
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -259,15 +300,26 @@ export default function InicioPage() {
                     <button type="button" style={{ ...soft, marginLeft: 'auto' }} onClick={() => setRapida(true)}>Pedir una tarea rápida</button>
                   ) : null}
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
+                <style>{'.kv-carpeta{transition:transform .15s ease,box-shadow .15s ease}.kv-carpeta:hover{transform:translateY(-3px);box-shadow:0 10px 26px rgba(8,17,52,.14)!important}.kv-carpeta:hover .kv-carpeta-flecha{background:#081134!important;color:#fff!important}'}</style>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 14 }}>
                   {d.carpetas.map((c) => {
                     const Ic = ICONO[c.id] || IconFolder;
                     return (
-                      <button key={c.id} type="button" onClick={() => setParams({ carpeta: c.id })} style={{ textAlign: 'left', background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderTop: `4px solid ${colorDe(c)}`, borderRadius: 14, padding: 14, cursor: 'pointer', display: 'grid', gap: 6 }}>
-                        <Ic size={24} style={{ color: colorDe(c) }} aria-hidden />
-                        <b style={{ color: ds.textPrimary, fontSize: 14 }}>{c.nombre}</b>
-                        <span style={muted}>{c.descripcion}</span>
-                        <span style={pill(c.flujos > 0)}>{c.flujos ? `${c.flujos} ${c.flujos === 1 ? 'flujo' : 'flujos'}` : 'Sin flujos'}</span>
+                      <button key={c.id} type="button" className="kv-carpeta" onClick={() => setParams({ carpeta: c.id })} style={{ textAlign: 'left', background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 20, padding: 0, cursor: 'pointer', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 2px 10px rgba(8,17,52,.06)' }}>
+                        <IlustracionCarpeta id={c.id} color={colorDe(c)} />
+                        <span style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 14px 14px' }}>
+                          <span style={{ width: 38, height: 38, borderRadius: 12, background: '#081134', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}>
+                            <Ic size={19} aria-hidden />
+                          </span>
+                          <span style={{ display: 'grid', gap: 3, flex: 1, minWidth: 0 }}>
+                            <b style={{ color: ds.textPrimary, fontSize: 14.5, lineHeight: 1.2 }}>{c.nombre}</b>
+                            <span style={muted}>{c.descripcion}</span>
+                            <span style={{ ...pill(c.flujos > 0), justifySelf: 'start', marginTop: 4 }}>{c.flujos ? `${c.flujos} ${c.flujos === 1 ? 'flujo' : 'flujos'}` : 'Sin flujos'}</span>
+                          </span>
+                          <span className="kv-carpeta-flecha" style={{ width: 30, height: 30, borderRadius: '50%', background: ds.bgSubtle, border: `1px solid ${ds.borderCard}`, display: 'grid', placeItems: 'center', flex: 'none', color: ds.textPrimary }}>
+                            <IconArrowRight size={15} aria-hidden />
+                          </span>
+                        </span>
                       </button>
                     );
                   })}
@@ -296,7 +348,17 @@ export default function InicioPage() {
                 </div>
               </section>
             )}
-            {!d.agentes.some((a) => a.activo) && !d.pausado ? <Notice tone="warn">Aún no tienes agentes activos. Actívalos en Agentes antes de lanzar un flujo con agentes.</Notice> : null}
+            {!d.agentes.some((a) => a.activo) && !d.pausado ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: '#fff6e8', border: '1px solid #f3d9a8', borderRadius: 16, padding: '12px 16px' }}>
+                <span style={{ width: 36, height: 36, borderRadius: 12, background: '#ffe6bd', color: '#b45309', display: 'grid', placeItems: 'center', flex: 'none' }}>
+                  <IconRobot size={20} aria-hidden />
+                </span>
+                <span style={{ flex: '1 1 240px', fontSize: 13.5, color: '#7a4a0a' }}>
+                  <b>Aún no tienes agentes activos.</b> Actívalos antes de ejecutar un flujo con agentes.
+                </span>
+                <button type="button" style={soft} onClick={() => navigate(`${RUTA_AGENTICO}/agentes`)}>Ir a Agentes</button>
+              </div>
+            ) : null}
           </>
         ) : null}
       </AgenticoShell>

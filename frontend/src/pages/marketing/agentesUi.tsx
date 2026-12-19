@@ -108,7 +108,7 @@ export function Personaje({ a, tareas, canEdit, pausado, error, onToggle, onAuto
         </span>
       </div>
       <div style={{ display: 'grid', gap: 10, justifyItems: 'center', textAlign: 'center', padding: '0 18px 16px' }}>
-        <span style={{ marginTop: -46, display: 'grid', placeItems: 'center', width: 92, height: 92, borderRadius: '50%', background: ds.bgCard, padding: 4, boxShadow: '0 6px 16px rgba(8,17,52,.22)' }}>
+        <span style={{ position: 'relative', zIndex: 1, marginTop: -46, display: 'grid', placeItems: 'center', width: 92, height: 92, borderRadius: '50%', background: ds.bgCard, padding: 4, boxShadow: '0 6px 16px rgba(8,17,52,.22)' }}>
           <AvatarPersona slug={a.slug} foto={a.avatar} size={84} />
         </span>
         <div>

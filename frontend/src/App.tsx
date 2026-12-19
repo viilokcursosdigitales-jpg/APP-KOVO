@@ -58,6 +58,7 @@ const RecomiendamePage = lazy(() => import('./pages/marketing/RecomiendamePage')
 const InicioAgenticoPage = lazy(() => import('./pages/marketing/InicioPage'));
 const AgentesPage = lazy(() => import('./pages/marketing/AgentesPage'));
 const EjecucionPage = lazy(() => import('./pages/marketing/EjecucionPage'));
+const RevisionTecnicaPage = lazy(() => import('./pages/marketing/RevisionTecnicaPage'));
 const FlujoLienzoPage = lazy(() => import('./pages/marketing/FlujoLienzoPage'));
 const MotorCreativoPage = lazy(() => import('./pages/marketing/MotorCreativoPage'));
 const ConexionClaudePage = lazy(() => import('./pages/ConexionClaudePage'));
@@ -286,6 +287,7 @@ export default function App() {
               <Route path="/marketing/servicios/agentico" element={<RouteErrorBoundary><InicioAgenticoPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/agentico/agentes" element={<RouteErrorBoundary><AgentesPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/agentico/ejecucion" element={<RouteErrorBoundary><EjecucionPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/agentico/revision" element={<RouteErrorBoundary><RevisionTecnicaPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/agentico/flujo/:id" element={<RouteErrorBoundary><FlujoLienzoPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/motor" element={<RouteErrorBoundary><MotorCreativoPage /></RouteErrorBoundary>} />
               <Route path="/conexion-claude" element={<RouteErrorBoundary><ConexionClaudePage /></RouteErrorBoundary>} />

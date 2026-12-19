@@ -16,6 +16,7 @@ const PESTANAS = [
   { to: RUTA_AGENTICO, label: 'Inicio', end: true },
   { to: `${RUTA_AGENTICO}/agentes`, label: 'Agentes', end: false },
   { to: `${RUTA_AGENTICO}/ejecucion`, label: 'Ejecución', end: false },
+  { to: `${RUTA_AGENTICO}/revision`, label: 'Revisión técnica', end: false },
 ];
 
 export function AgenticoShell({ d, error, izquierda, children }: { d: Datos | null; error: string; izquierda?: ReactNode; children: ReactNode }) {

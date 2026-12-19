@@ -125,13 +125,22 @@ export default function FlujoLienzoPage() {
     setVista((v) => ({ ...v, x: m.vx + dx, y: m.vy + dy }));
   };
 
-  const agregar = (tipo: TipoPaso) => {
+  const NOMBRES: Record<TipoPaso, string> = { agente: 'Tarea de un agente', tu: 'Algo que haces tú', auto: 'Paso automático', entregable: 'Entregable' };
+  /** Crea una tarjeta en el punto dado o, si no hay, en el centro de lo que se está viendo. */
+  const agregar = (tipo: TipoPaso, en?: { x: number; y: number }) => {
     if (pasos.length >= MAX_PASOS) return setError(`Un flujo admite hasta ${MAX_PASOS} tarjetas.`);
+    const r = lienzo.current?.getBoundingClientRect();
+    let x = en ? en.x - NODO_W / 2 : ((r?.width ?? 600) / 2 - vista.x) / vista.z - NODO_W / 2;
+    let y = en ? en.y - NODO_H / 2 : ((r?.height ?? 400) / 2 - vista.y) / vista.z - NODO_H / 2;
+    while (pasos.some((p) => Math.abs((p.x ?? 0) - x) < 20 && Math.abs((p.y ?? 0) - y) < 20)) {
+      x += 28;
+      y += 28;
+    }
     const nid = idNuevo(pasos);
-    const y = pasos.length ? Math.max(...pasos.map((p) => p.y ?? 0)) + NODO_H + 40 : 20;
     const slug = d?.agentes[0]?.slug;
-    poner((ps) => [...ps, { id: nid, tipo, ...(tipo === 'agente' && slug ? { slug } : {}), texto: TIPO_LOOK[tipo].nombre === 'Entregable' ? 'Entregable' : '', tareas: [], despues: [], x: 16, y }]);
+    poner((ps) => [...ps, { id: nid, tipo, ...(tipo === 'agente' && slug ? { slug } : {}), texto: NOMBRES[tipo], tareas: [], despues: [], x: Math.round(x), y: Math.round(y) }]);
     setSel(nid);
+    setError('');
   };
 
   const quitar = (pid: string) => {
@@ -150,7 +159,7 @@ export default function FlujoLienzoPage() {
   const moverArrastre = (e: ReactPointerEvent) => {
     if (!arrastre) return;
     const pt = puntoEnLienzo(e);
-    cambiar(arrastre.id, { x: Math.max(0, Math.round(pt.x - arrastre.dx)), y: Math.max(0, Math.round(pt.y - arrastre.dy)) });
+    cambiar(arrastre.id, { x: Math.max(-4000, Math.min(4000, Math.round(pt.x - arrastre.dx))), y: Math.max(-4000, Math.min(4000, Math.round(pt.y - arrastre.dy))) });
   };
 
   const soltarConexion = (e: ReactPointerEvent) => {
@@ -261,7 +270,7 @@ export default function FlujoLienzoPage() {
                 </button>
               );
             })}
-            <p style={{ ...muted, fontSize: 11.5 }}>Arrastra una tarjeta para moverla. Para conectar, arrastra el punto de abajo hasta otra tarjeta. Rueda del ratón: acercar o alejar. Rueda hundida o fondo: mover.</p>
+            <p style={{ ...muted, fontSize: 11.5 }}>Arrastra una tarjeta para moverla. Para conectar, arrastra el punto de abajo hasta otra tarjeta. Doble clic en el fondo: nueva tarjeta. Rueda del ratón: acercar o alejar. Rueda hundida o fondo: mover.</p>
           </div>
         ) : null}
 
@@ -272,7 +281,20 @@ export default function FlujoLienzoPage() {
           onPointerMove={(e) => { moverMano(e); if (conexion) setConexion({ ...conexion, ...puntoEnLienzo(e) }); }}
           onPointerUp={(e) => { soltarConexion(e); if (mano.current) { window.setTimeout(() => { mano.current = null; }, 0); setPaneando(false); } }}
           onClick={() => { if (!mano.current?.movido) setSel(null); }}
+          onDoubleClick={(e) => { if (canEdit && !(e.target as HTMLElement).closest('[data-tarjeta],[data-ctrl]')) agregar('agente', puntoEnLienzo(e)); }}
         >
+          {canEdit ? (
+            <div data-ctrl style={{ position: 'absolute', left: 12, top: 12, zIndex: 5, display: 'flex', flexWrap: 'wrap', gap: 6, maxWidth: 'calc(100% - 24px)' }} onClick={(e) => e.stopPropagation()}>
+              {TIPOS_PASO.map((t) => {
+                const L = TIPO_LOOK[t.id];
+                return (
+                  <button key={t.id} type="button" onClick={() => agregar(t.id)} style={{ ...soft, padding: '6px 10px', borderLeft: `4px solid ${L.color}`, fontSize: 12.5, boxShadow: '0 2px 8px rgba(8,17,52,.1)' }}>
+                    <IconPlus size={13} aria-hidden /> {L.nombre}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           <div data-ctrl style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 5, display: 'flex', alignItems: 'center', gap: 2, background: '#fff', border: `1px solid ${ds.borderCard}`, borderRadius: 10, padding: 3, boxShadow: '0 2px 8px rgba(8,17,52,.12)' }} onClick={(e) => e.stopPropagation()}>
             <button type="button" aria-label="Alejar" onClick={() => acercar(1 / 1.25)} style={{ ...soft, border: 0, padding: '5px 9px' }}><IconMinus size={15} aria-hidden /></button>
             <button type="button" aria-label="Ajustar a la pantalla" title="Ajustar a la pantalla" onClick={ajustar} style={{ ...soft, border: 0, padding: '5px 4px', minWidth: 46, justifyContent: 'center', fontWeight: 700 }}>{Math.round(vista.z * 100)} %</button>
