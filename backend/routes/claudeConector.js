@@ -122,15 +122,16 @@ function buildTools(motor, pool, cerebro, base, agentes) {
         return {
           empresa: ctx.empresa,
           agentes: d.agentes.filter((a) => !a.tecnico).map((a) => ({ slug: a.slug, nombre: a.nombre, descripcion: a.descripcion, activo: a.activo })),
-          flujos_guardados: d.flujos.map((f) => ({ id: f.id, nombre: f.nombre, pasos: f.pasos.length, veces_lanzado: f.veces })),
-          plantillas: d.recetas.map((r) => ({ id: r.id, nombre: r.nombre, descripcion: r.descripcion, pasos: r.pasos })),
+          carpetas: d.carpetas.map((c) => ({ id: c.id, nombre: c.nombre, flujos: c.flujos })),
+          flujos_guardados: d.flujos.map((f) => ({ id: f.id, carpeta: f.carpeta, nombre: f.nombre, pasos: f.pasos.length, veces_lanzado: f.veces })),
+          plantillas: d.recetas.map((r) => ({ id: r.id, carpeta: r.carpeta, nombre: r.nombre, descripcion: r.descripcion, pasos: r.pasos })),
           reglas: [
-            'Un flujo tiene entre 1 y 12 pasos. Cada paso: id (p1, p2…), tipo, texto (qué se hace, claro y corto) y despues (ids de pasos anteriores que deben terminar antes).',
-            'tipo "tu": lo hace la persona (dar un dato, aprobar). tipo "agente": lo hace un agente (pon su slug). tipo "auto": lo hará el sistema; por ahora la persona lo marca como hecho.',
+            'Un flujo vive en una carpeta (usa el id de kovo_flujos › carpetas) y tiene entre 1 y 20 tarjetas. Cada tarjeta: id (p1, p2…), tipo, texto (nombre corto de la tarjeta), tareas (lista de lo que se hace en ese paso) y despues (ids de tarjetas que deben terminar antes; sin vueltas).',
+            'tipo "tu": lo hace la persona (dar un dato, aprobar). tipo "agente": lo hace un agente (pon su slug). tipo "auto": lo hará el sistema; por ahora la persona lo marca como hecho. tipo "entregable": lo que recibe la persona al final; ponlo como última tarjeta.',
             'Los pasos sin "despues" empiezan a la vez. Úsalo para trabajo en paralelo y junta los resultados en un paso que dependa de todos.',
             'Pon un paso "tu" para pedir datos que solo la persona tiene y otro al final para que apruebe el resultado.',
             'Nunca inventes datos de la empresa en los textos de los pasos. Si falta un dato, haz un paso "tu" que lo pida.',
-            'Tú solo guardas el flujo. La persona lo lanza desde KOVO, en Sistema agéntico › Pedir marketing › Mis flujos.',
+            'Tú solo guardas el flujo. La persona lo ve en KOVO, en Sistema agéntico › Inicio, dentro de su carpeta, y lo lanza cuando quiera.',
           ],
         };
       },
@@ -141,17 +142,19 @@ function buildTools(motor, pool, cerebro, base, agentes) {
       inputSchema: obj({
         id: { type: 'number', description: 'Solo para editar un flujo que ya existe (sale de kovo_flujos)' },
         nombre: S('Nombre corto y claro del flujo'),
+        carpeta: S('Id de la carpeta donde vive (de kovo_flujos). Obligatorio al crear.'),
         pasos: many(obj({
-          id: S('Identificador del paso: p1, p2, p3…'),
-          tipo: { type: 'string', enum: ['tu', 'auto', 'agente'], description: 'Quién lo hace' },
+          id: S('Identificador de la tarjeta: p1, p2, p3…'),
+          tipo: { type: 'string', enum: ['tu', 'auto', 'agente', 'entregable'], description: 'Quién lo hace' },
           slug: S('Solo si tipo es agente: el slug del agente (de kovo_flujos)'),
-          texto: S('Qué se hace en este paso'),
-          despues: many(S('Id de un paso anterior')),
+          texto: S('Nombre corto de la tarjeta'),
+          tareas: many(S('Una tarea de este paso')),
+          despues: many(S('Id de una tarjeta que debe terminar antes')),
         }, ['id', 'tipo', 'texto'])),
       }, ['nombre', 'pasos']),
       run: async (ctx, a) => {
         const d = await agentes.guardarFlujo(ctx.orgId, null, a.id || null, a);
-        return { guardado: 'Flujo guardado. La persona lo ve en KOVO, en Sistema agéntico › Pedir marketing › Mis flujos, y lo lanza cuando quiera.', flujos: d.flujos.map((f) => ({ id: f.id, nombre: f.nombre, pasos: f.pasos.length })) };
+        return { guardado: 'Flujo guardado. La persona lo ve en KOVO, en Sistema agéntico › Inicio, y lo lanza cuando quiera.', flujos: d.flujos.map((f) => ({ id: f.id, nombre: f.nombre, pasos: f.pasos.length })) };
       },
     },
     {

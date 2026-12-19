@@ -8,6 +8,7 @@
  *   POST /api/agentes/:id/errores            → registra un error (y su lección, si ya se corrigió)
  *   POST /api/agentes/errores/:id/leccion    → cierra un error con su lección, que pasa al cerebro del agente
  *   POST /api/agentes/pedido                 → { objetivo } crea el plan: una tarea por agente, ya en marcha
+ *   POST /api/agentes/carpetas               → { nombre } crea una carpeta propia para flujos
  *   POST /api/agentes/flujos                 → { nombre, pasos:[{slug,texto}] } guarda un flujo; PUT /flujos/:id lo edita, DELETE lo borra
  *   POST /api/agentes/flujos/:id/lanzar      → crea una tarea por paso del flujo
  *   PUT  /api/agentes/tareas/:id             → { accion: empezar | enviar | aprobar | cambiar, nota? }
@@ -50,6 +51,7 @@ module.exports = function createAgentesRouter({ pool, agentes, verifyToken, scop
   router.post('/pausa', admin, handle((req) => agentes.pausar(org(req), yo(req), !!(req.body && req.body.pausado))));
   router.post('/errores/:id/leccion', admin, handle((req) => agentes.corregirError(org(req), yo(req), req.params.id, req.body && req.body.leccion)));
   router.post('/pedido', admin, handle((req) => agentes.pedir(org(req), yo(req), req.body && req.body.objetivo)));
+  router.post('/carpetas', admin, handle((req) => agentes.crearCarpeta(org(req), yo(req), req.body && req.body.nombre)));
   router.post('/flujos', admin, handle((req) => agentes.guardarFlujo(org(req), yo(req), null, req.body)));
   router.put('/flujos/:id', admin, handle((req) => agentes.guardarFlujo(org(req), yo(req), req.params.id, req.body)));
   router.delete('/flujos/:id', admin, handle((req) => agentes.borrarFlujo(org(req), yo(req), req.params.id)));

@@ -55,7 +55,10 @@ const MkProduccionPage = lazy(() => import('./pages/marketing/MkProduccionPage')
 const MkResultadosPage = lazy(() => import('./pages/marketing/MkResultadosPage'));
 const CerebroPage = lazy(() => import('./pages/marketing/CerebroPage'));
 const RecomiendamePage = lazy(() => import('./pages/marketing/RecomiendamePage'));
+const InicioAgenticoPage = lazy(() => import('./pages/marketing/InicioPage'));
 const AgentesPage = lazy(() => import('./pages/marketing/AgentesPage'));
+const EjecucionPage = lazy(() => import('./pages/marketing/EjecucionPage'));
+const FlujoLienzoPage = lazy(() => import('./pages/marketing/FlujoLienzoPage'));
 const MotorCreativoPage = lazy(() => import('./pages/marketing/MotorCreativoPage'));
 const ConexionClaudePage = lazy(() => import('./pages/ConexionClaudePage'));
 const ConexionClaudeApiPage = lazy(() => import('./pages/ConexionClaudeApiPage'));
@@ -279,7 +282,11 @@ export default function App() {
               <Route path="/marketing/servicios" element={<Navigate to="/marketing/servicios/motor" replace />} />
               <Route path="/marketing/servicios/cerebro" element={<RouteErrorBoundary><CerebroPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/recomiendame" element={<RouteErrorBoundary><RecomiendamePage /></RouteErrorBoundary>} />
-              <Route path="/marketing/servicios/agentes" element={<RouteErrorBoundary><AgentesPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/agentes" element={<Navigate to="/marketing/servicios/agentico/agentes" replace />} />
+              <Route path="/marketing/servicios/agentico" element={<RouteErrorBoundary><InicioAgenticoPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/agentico/agentes" element={<RouteErrorBoundary><AgentesPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/agentico/ejecucion" element={<RouteErrorBoundary><EjecucionPage /></RouteErrorBoundary>} />
+              <Route path="/marketing/servicios/agentico/flujo/:id" element={<RouteErrorBoundary><FlujoLienzoPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/motor" element={<RouteErrorBoundary><MotorCreativoPage /></RouteErrorBoundary>} />
               <Route path="/conexion-claude" element={<RouteErrorBoundary><ConexionClaudePage /></RouteErrorBoundary>} />
               <Route path="/conexion-claude-api" element={<RouteErrorBoundary><ConexionClaudeApiPage /></RouteErrorBoundary>} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abiertos, idNuevo, niveles, porArea, teEsperan, AYUDA_BLOQUE, BLOQUES, COLUMNAS, porEstado, textoHorario, type ErrorAgente, type Paso, type Tarea } from './agentes';
+import { abiertos, alcanza, autoPosicion, coincidencias, idNuevo, niveles, porArea, teEsperan, AYUDA_BLOQUE, BLOQUES, COLUMNAS, porEstado, textoHorario, type ErrorAgente, type Paso, type Tarea } from './agentes';
 
 describe('textoHorario', () => {
   it('resume rangos, todos los días y días sueltos', () => {
@@ -45,7 +45,7 @@ describe('porArea', () => {
   });
 });
 
-const paso = (id: string, despues: string[] = [], tipo: Paso['tipo'] = 'agente'): Paso => ({ id, tipo, texto: `paso ${id}`, despues });
+const paso = (id: string, despues: string[] = [], tipo: Paso['tipo'] = 'agente'): Paso => ({ id, tipo, texto: `paso ${id}`, tareas: [], despues });
 
 describe('niveles', () => {
   it('pone en la misma fila lo que corre a la vez y espera a lo anterior', () => {
@@ -65,5 +65,28 @@ describe('idNuevo y teEsperan', () => {
   it('te esperan: lo que está por aprobar y los pasos tuyos en marcha', () => {
     const t = (estado: Tarea['estado'], tipo: Tarea['tipo']) => ({ id: 1, estado, tipo }) as Tarea;
     expect(teEsperan([t('apr', 'agente'), t('run', 'tu'), t('run', 'auto'), t('run', 'agente'), t('sin', 'tu'), t('fin', 'tu')])).toHaveLength(3);
+  });
+});
+
+describe('autoPosicion y alcanza', () => {
+  it('da posición a los pasos sin ella y respeta la que ya tienen', () => {
+    const lista = autoPosicion([{ ...paso('p1'), x: 500, y: 7 }, paso('p2', ['p1']), paso('p3', ['p1'])]);
+    expect(lista[0]).toMatchObject({ x: 500, y: 7 });
+    expect(lista[1].y).toBe(lista[2].y);
+    expect(lista[1].x).not.toBe(lista[2].x);
+    expect(lista[1].y).toBeGreaterThan(0);
+  });
+  it('detecta vueltas antes de crear una flecha', () => {
+    const lista = [paso('p1'), paso('p2', ['p1']), paso('p3', ['p2'])];
+    expect(alcanza(lista, 'p1', 'p3')).toBe(true);
+    expect(alcanza(lista, 'p3', 'p1')).toBe(false);
+  });
+});
+
+describe('coincidencias', () => {
+  it('encuentra lo que más se parece a lo que dijo la persona', () => {
+    const lista = [{ nombre: 'Semana de contenido desde tu competencia' }, { nombre: 'Guion de TSL o VSL' }, { nombre: 'Página de venta y su anuncio' }];
+    expect(coincidencias('Prepara mi semana de contenido', lista)[0].nombre).toContain('Semana');
+    expect(coincidencias('xyz', lista)).toHaveLength(0);
   });
 });

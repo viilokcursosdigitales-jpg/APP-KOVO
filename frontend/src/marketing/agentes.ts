@@ -22,11 +22,12 @@ export type Agente = {
 
 export type ErrorAgente = { id: number; agente_id: number; agente: string; que_paso: string; leccion: string; guardada_en: string; estado: 'abierto' | 'corregido'; created_at: string };
 export type EstadoTarea = 'sin' | 'run' | 'apr' | 'fin';
-export type TipoPaso = 'tu' | 'auto' | 'agente';
-export type Paso = { id: string; tipo: TipoPaso; slug?: string; texto: string; despues: string[] };
+export type TipoPaso = 'tu' | 'auto' | 'agente' | 'entregable';
+export type Paso = { id: string; tipo: TipoPaso; slug?: string; texto: string; tareas: string[]; despues: string[]; x?: number; y?: number };
 export type Tarea = { id: number; agente_id: number | null; agente: string; slug: string; tipo: TipoPaso; espera: number[]; titulo: string; detalle: string; objetivo: string; estado: EstadoTarea; progreso: number; nota: string; updated_at: string };
-export type Flujo = { id: number; nombre: string; pasos: Paso[]; veces: number; ultima_vez: string | null };
-export type Receta = { id: string; nombre: string; descripcion: string; pasos: Paso[] };
+export type Flujo = { id: number; nombre: string; carpeta: string; pasos: Paso[]; veces: number; ultima_vez: string | null };
+export type Receta = { id: string; carpeta: string; nombre: string; descripcion: string; pasos: Paso[] };
+export type Carpeta = { id: string; nombre: string; descripcion: string; propia: boolean; flujos: number };
 export type Objetivo = { id: string; area: string; nombre: string; descripcion: string; pasos: { slug: string; texto: string }[] };
 export type Hallazgo = { titulo: string; que_paso?: string; por_que?: string; que_hizo?: string; para_que_no_se_repita?: string; estado?: string };
 export type Informe = { id: number; fecha: string; semaforo: 'verde' | 'amarillo' | 'rojo'; hallazgos: Hallazgo[] };
@@ -44,6 +45,7 @@ export type Datos = {
   responsables: { id: number; name: string }[];
   flujos: Flujo[];
   recetas: Receta[];
+  carpetas: Carpeta[];
 };
 
 export type BloqueId = 'rol' | 'reglas' | 'conocimiento' | 'herramientas' | 'ejemplos';
@@ -109,13 +111,61 @@ export function porArea<T extends { area: string }>(items: T[], area: string): T
   return area === 'todas' ? items : items.filter((i) => i.area === area);
 }
 
+export const AGENTES_API = '/api/agentes';
+
 export const TIPOS_PASO: { id: TipoPaso; label: string }[] = [
-  { id: 'agente', label: 'Lo hace un agente' },
-  { id: 'tu', label: 'Lo haces tú' },
+  { id: 'agente', label: 'Agente' },
+  { id: 'tu', label: 'Tú' },
   { id: 'auto', label: 'Automático (por ahora lo marcas tú)' },
+  { id: 'entregable', label: 'Entregable' },
 ];
 
-export const MAX_PASOS = 12;
+export const MAX_PASOS = 20;
+
+export const NODO_W = 176;
+export const NODO_H = 84;
+
+/** Pone en el lienzo los pasos que aún no tienen posición: una fila por nivel, centradas. */
+export function autoPosicion(pasos: Paso[]): Paso[] {
+  const filas = niveles(pasos);
+  const ancho = Math.max(1, ...filas.map((f) => f.length));
+  const pos: Record<string, { x: number; y: number }> = {};
+  filas.forEach((fila, i) => {
+    const desplazar = ((ancho - fila.length) * (NODO_W + 24)) / 2;
+    fila.forEach((p, j) => {
+      pos[p.id] = { x: Math.round(16 + desplazar + j * (NODO_W + 24)), y: 20 + i * (NODO_H + 56) };
+    });
+  });
+  return pasos.map((p) => (p.x === undefined || p.y === undefined ? { ...p, ...pos[p.id] } : p));
+}
+
+/** ¿Se puede llegar de «desde» a «hasta» siguiendo las flechas? Sirve para no crear vueltas. */
+export function alcanza(pasos: Paso[], desde: string, hasta: string): boolean {
+  const vistos = new Set<string>();
+  const pila = [desde];
+  while (pila.length) {
+    const id = pila.pop() as string;
+    if (id === hasta) return true;
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    for (const p of pasos) if (p.despues.includes(id)) pila.push(p.id);
+  }
+  return false;
+}
+
+/** Palabras sin acentos y sin mayúsculas, para comparar lo que la persona dice con nombres de flujos. */
+const palabras = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+
+/** Los elementos cuyo nombre o descripción comparten más palabras con lo que dijo la persona. */
+export function coincidencias<T extends { nombre: string; descripcion?: string }>(frase: string, lista: T[], max = 2): T[] {
+  const buscadas = new Set(palabras(frase));
+  return lista
+    .map((x) => ({ x, n: palabras(`${x.nombre} ${x.descripcion || ''}`).filter((w) => buscadas.has(w)).length }))
+    .filter((r) => r.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, max)
+    .map((r) => r.x);
+}
 
 /** Agrupa los pasos por nivel: los de un mismo nivel pueden correr a la vez; cada uno espera a los de niveles anteriores. */
 export function niveles(pasos: Paso[]): Paso[][] {

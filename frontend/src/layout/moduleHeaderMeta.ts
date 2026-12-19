@@ -100,7 +100,7 @@ const ROUTES: Record<string, ModuleHeaderMeta> = {
 };
 
 /** Pantallas con encabezado propio o que no llevan: se quedan como están. */
-const OWN_HEADER = ['/admin/comprobantes', '/marketing/servicios/cerebro', '/marketing/servicios/recomiendame', '/marketing/servicios/agentes', '/conexion-claude-api', '/marketing/servicios/motor', '/marketing/servicios/produccion', '/organigrama', '/archivos', '/panel', '/conexion-dominio', '/conexion-drive', '/reporte-dropi'];
+const OWN_HEADER = ['/admin/comprobantes', '/marketing/servicios/cerebro', '/marketing/servicios/recomiendame', '/marketing/servicios/agentes', '/marketing/servicios/agentico', '/marketing/servicios/agentico/agentes', '/marketing/servicios/agentico/ejecucion', '/conexion-claude-api', '/marketing/servicios/motor', '/marketing/servicios/produccion', '/organigrama', '/archivos', '/panel', '/conexion-dominio', '/conexion-drive', '/reporte-dropi'];
 
 const clean = (pathname: string) => pathname.replace(/\/+$/, '') || '/';
 

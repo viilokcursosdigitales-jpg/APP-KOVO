@@ -1454,5 +1454,16 @@ CREATE TABLE IF NOT EXISTS ag_flujos (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE ag_flujos ADD COLUMN IF NOT EXISTS carpeta TEXT NOT NULL DEFAULT 'posicionamiento';
+-- Carpetas propias de la empresa (además de las 5 fijas del Inicio del Sistema agéntico).
+CREATE TABLE IF NOT EXISTS ag_carpetas (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, slug)
+);
+ALTER TABLE ag_carpetas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ag_flujos ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS idx_ag_flujos_org ON ag_flujos (organization_id);

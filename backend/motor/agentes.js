@@ -42,47 +42,120 @@ const OBJETIVOS = {
   informe_semana: { area: 'estrategia', nombre: 'Informe de la semana', descripcion: 'Qué funcionó y qué repetir', pasos: [['analista', 'Preparar el informe con los datos que existan, sin inventar cifras']] },
 };
 
-/** Flujos ya armados que la persona copia a sus flujos y ajusta. tipo: tu (lo hace la persona), auto (lo hará el sistema; por ahora lo marca la persona), agente. */
+/** Carpetas fijas del Inicio: cada flujo vive en una. La persona puede crear más. */
+const CARPETAS_BASE = [
+  { id: 'posicionamiento', nombre: 'Posicionamiento de marca', descripcion: 'Que te reconozcan como experto' },
+  { id: 'social_funnels', nombre: 'Social funnels', descripcion: 'De una publicación a una venta' },
+  { id: 'whatsapp', nombre: 'Venta directa por WhatsApp', descripcion: 'Responder, seguir y cerrar' },
+  { id: 'web', nombre: 'Venta directa por página web', descripcion: 'Página y anuncio que llevan a comprar' },
+  { id: 'tsl_vsl', nombre: 'TSL / VSL', descripcion: 'Guion de la carta o vídeo de ventas' },
+];
+
+/**
+ * Flujos ya armados que la persona copia a una carpeta y ajusta.
+ * tipo: tu (lo hace la persona), auto (lo hará el sistema; por ahora lo marca la persona), agente, entregable (lo que recibe la persona al final).
+ */
 const RECETAS = [
   {
-    id: 'semana_contenido', nombre: 'Semana de contenido desde tu competencia', descripcion: 'Mira a tu competencia y tus resultados, decide qué conecta y prepara carruseles y guiones',
+    id: 'semana_contenido', carpeta: 'posicionamiento', nombre: 'Semana de contenido desde tu competencia', descripcion: 'Mira a tu competencia y tus resultados, decide qué conecta y prepara carruseles y guiones',
     pasos: [
-      { id: 'p1', tipo: 'tu', texto: 'Escribe quiénes son tu competencia y qué cuenta tuya analizar', despues: [] },
-      { id: 'p2', tipo: 'auto', texto: 'Leer lo que publica tu competencia en Instagram', despues: ['p1'] },
-      { id: 'p3', tipo: 'auto', texto: 'Leer lo que publica tu competencia en YouTube', despues: ['p1'] },
-      { id: 'p4', tipo: 'agente', slug: 'analista', texto: 'Leer tus resultados de la última semana', despues: ['p1'] },
-      { id: 'p5', tipo: 'agente', slug: 'analista', texto: 'Ver qué está funcionando ahora en tu contenido y tus anuncios', despues: ['p1'] },
-      { id: 'p6', tipo: 'agente', slug: 'estratega', texto: 'Decidir qué conecta con tu cliente y armar el plan de la semana', despues: ['p2', 'p3', 'p4', 'p5'] },
-      { id: 'p7', tipo: 'agente', slug: 'contenido', texto: 'Escribir los carruseles de la semana', despues: ['p6'] },
-      { id: 'p8', tipo: 'agente', slug: 'contenido', texto: 'Escribir los guiones de los reels', despues: ['p6'] },
-      { id: 'p9', tipo: 'agente', slug: 'contenido', texto: 'Escribir el guion del vídeo de YouTube', despues: ['p6'] },
-      { id: 'p10', tipo: 'tu', texto: 'Revisa y aprueba la semana de contenido', despues: ['p7', 'p8', 'p9'] },
+      { id: 'p1', tipo: 'tu', texto: 'Tu competencia', tareas: ['Escribe quiénes son tu competencia', 'Elige qué cuenta tuya analizar'], despues: [] },
+      { id: 'p2', tipo: 'auto', texto: 'Leer Instagram de la competencia', tareas: ['Leer lo que publica tu competencia en Instagram'], despues: ['p1'] },
+      { id: 'p3', tipo: 'auto', texto: 'Leer YouTube de la competencia', tareas: ['Leer lo que publica tu competencia en YouTube'], despues: ['p1'] },
+      { id: 'p4', tipo: 'agente', slug: 'analista', texto: 'Mis resultados de la semana', tareas: ['Leer tus resultados de la última semana'], despues: ['p1'] },
+      { id: 'p5', tipo: 'agente', slug: 'analista', texto: 'Qué está funcionando ahora', tareas: ['Ver qué funciona en tu contenido y tus anuncios'], despues: ['p1'] },
+      { id: 'p6', tipo: 'agente', slug: 'estratega', texto: 'Plan y ángulos de la semana', tareas: ['Decidir qué conecta con tu cliente', 'Armar el plan de la semana'], despues: ['p2', 'p3', 'p4', 'p5'] },
+      { id: 'p7', tipo: 'agente', slug: 'contenido', texto: 'Carruseles', tareas: ['Escribir los carruseles de la semana'], despues: ['p6'] },
+      { id: 'p8', tipo: 'agente', slug: 'contenido', texto: 'Guiones de reels', tareas: ['Escribir los guiones de los reels'], despues: ['p6'] },
+      { id: 'p9', tipo: 'agente', slug: 'contenido', texto: 'Guion del vídeo de YouTube', tareas: ['Escribir el guion del vídeo'], despues: ['p6'] },
+      { id: 'p10', tipo: 'entregable', texto: 'Tu semana de contenido', tareas: ['Revisa y aprueba la semana'], despues: ['p7', 'p8', 'p9'] },
     ],
   },
   {
-    id: 'revision_resultados', nombre: 'Revisión de resultados y siguiente prueba', descripcion: 'Lee los números, decide qué repetir y deja una sola prueba para aprobar',
+    id: 'revision_resultados', carpeta: 'posicionamiento', nombre: 'Revisión de resultados y siguiente prueba', descripcion: 'Lee los números, decide qué repetir y deja una sola prueba para aprobar',
     pasos: [
-      { id: 'p1', tipo: 'agente', slug: 'analista', texto: 'Leer los resultados reales y decir qué repetir y qué cambiar', despues: [] },
-      { id: 'p2', tipo: 'agente', slug: 'estratega', texto: 'Proponer una sola prueba para la siguiente semana', despues: ['p1'] },
-      { id: 'p3', tipo: 'tu', texto: 'Aprueba la prueba o pide cambios', despues: ['p2'] },
+      { id: 'p1', tipo: 'agente', slug: 'analista', texto: 'Leer los resultados', tareas: ['Leer los resultados reales', 'Decir qué repetir y qué cambiar'], despues: [] },
+      { id: 'p2', tipo: 'agente', slug: 'estratega', texto: 'Proponer la siguiente prueba', tareas: ['Proponer una sola prueba para la siguiente semana'], despues: ['p1'] },
+      { id: 'p3', tipo: 'entregable', texto: 'Prueba para aprobar', tareas: ['Aprueba la prueba o pide cambios'], despues: ['p2'] },
+    ],
+  },
+  {
+    id: 'comentario_a_venta', carpeta: 'social_funnels', nombre: 'De un comentario a una venta', descripcion: 'Una publicación que lleva a una conversación de venta',
+    pasos: [
+      { id: 'p1', tipo: 'tu', texto: 'Tema de la publicación', tareas: ['Dinos qué tema o publicación quieres convertir en ventas'], despues: [] },
+      { id: 'p2', tipo: 'agente', slug: 'estratega', texto: 'Palabra clave y mensaje', tareas: ['Definir la palabra clave que la gente comenta', 'Definir el mensaje con el que se responde'], despues: ['p1'] },
+      { id: 'p3', tipo: 'agente', slug: 'contenido', texto: 'Publicación y conversación', tareas: ['Escribir la publicación', 'Escribir la conversación de venta que sigue al comentario'], despues: ['p2'] },
+      { id: 'p4', tipo: 'entregable', texto: 'Publicación y conversación listas', tareas: ['Revisa y aprueba'], despues: ['p3'] },
+    ],
+  },
+  {
+    id: 'whatsapp_respuestas', carpeta: 'whatsapp', nombre: 'Respuestas y seguimiento por WhatsApp', descripcion: 'Respuestas a lo que más te preguntan y mensajes para quien no compró',
+    pasos: [
+      { id: 'p1', tipo: 'tu', texto: 'Qué vendes y qué te preguntan', tareas: ['Cuéntanos qué vendes por WhatsApp', 'Pega las 5 preguntas que más te hacen'], despues: [] },
+      { id: 'p2', tipo: 'agente', slug: 'whatsapp', texto: 'Respuestas frecuentes', tareas: ['Redactar las respuestas sin inventar datos'], despues: ['p1'] },
+      { id: 'p3', tipo: 'agente', slug: 'whatsapp', texto: 'Seguimiento', tareas: ['Escribir 3 mensajes para quien no compró'], despues: ['p2'] },
+      { id: 'p4', tipo: 'entregable', texto: 'Respuestas y seguimiento listos', tareas: ['Revisa y aprueba'], despues: ['p3'] },
+    ],
+  },
+  {
+    id: 'web_pagina', carpeta: 'web', nombre: 'Página de venta y su anuncio', descripcion: 'Texto de la página y borrador del anuncio que lleva a ella',
+    pasos: [
+      { id: 'p1', tipo: 'agente', slug: 'estratega', texto: 'Oferta y ángulo', tareas: ['Elegir la oferta y el ángulo de la página'], despues: [] },
+      { id: 'p2', tipo: 'agente', slug: 'contenido', texto: 'Texto de la página', tareas: ['Escribir titular, beneficios y llamada a la acción'], despues: ['p1'] },
+      { id: 'p3', tipo: 'agente', slug: 'anuncios', texto: 'Borrador del anuncio', tareas: ['Preparar el borrador del anuncio, sin gastar'], despues: ['p1'] },
+      { id: 'p4', tipo: 'entregable', texto: 'Página y anuncio para revisar', tareas: ['Revisa y aprueba'], despues: ['p2', 'p3'] },
+    ],
+  },
+  {
+    id: 'tsl_guion', carpeta: 'tsl_vsl', nombre: 'Guion de TSL o VSL', descripcion: 'Del mensaje principal al guion completo',
+    pasos: [
+      { id: 'p1', tipo: 'tu', texto: 'Tu oferta', tareas: ['Dinos qué oferta vendes y a quién'], despues: [] },
+      { id: 'p2', tipo: 'agente', slug: 'estratega', texto: 'Mensaje y promesa', tareas: ['Definir el mensaje principal y la promesa, sin inventar resultados'], despues: ['p1'] },
+      { id: 'p3', tipo: 'agente', slug: 'contenido', texto: 'Guion completo', tareas: ['Escribir gancho, problema, solución, oferta y cierre'], despues: ['p2'] },
+      { id: 'p4', tipo: 'entregable', texto: 'Guion listo para grabar', tareas: ['Revisa y aprueba'], despues: ['p3'] },
     ],
   },
 ];
 
-const TIPOS_PASO = ['tu', 'auto', 'agente'];
-const MAX_PASOS = 12;
+const TIPOS_PASO = ['tu', 'auto', 'agente', 'entregable'];
+const MAX_PASOS = 20;
+const num = (v, min, max) => Math.round(Math.min(max, Math.max(min, Number(v))));
 
 /** Lee los pasos guardados sin lanzar errores: los flujos viejos no traían id, tipo ni dependencias (se lanzaban todos a la vez). */
 function pasosCompletos(pasos) {
   const lista = Array.isArray(pasos) ? pasos : [];
   const ids = lista.map((p, i) => str(p && p.id, 12) || `p${i + 1}`);
-  return lista.map((p, i) => ({
-    id: ids[i],
-    tipo: TIPOS_PASO.includes(p && p.tipo) ? p.tipo : 'agente',
-    slug: p && p.slug ? str(p.slug, 30) : undefined,
-    texto: str(p && p.texto, 140),
-    despues: (Array.isArray(p && p.despues) ? p.despues : []).map((d) => str(d, 12)).filter((d) => ids.slice(0, i).includes(d)),
-  }));
+  return lista.map((p, i) => {
+    const tipo = TIPOS_PASO.includes(p && p.tipo) ? p.tipo : 'agente';
+    const out = {
+      id: ids[i],
+      tipo,
+      texto: str(p && p.texto, 140),
+      tareas: (Array.isArray(p && p.tareas) ? p.tareas : []).map((t) => str(t, 140)).filter(Boolean).slice(0, 8),
+      despues: [...new Set((Array.isArray(p && p.despues) ? p.despues : []).map((d) => str(d, 12)).filter((d) => d !== ids[i] && ids.includes(d)))],
+    };
+    if (tipo === 'agente' && p && p.slug) out.slug = str(p.slug, 30);
+    if (p && p.x !== undefined && p.x !== null && Number.isFinite(Number(p.x))) out.x = num(p.x, 0, 5000);
+    if (p && p.y !== undefined && p.y !== null && Number.isFinite(Number(p.y))) out.y = num(p.y, 0, 5000);
+    return out;
+  });
+}
+
+/** Pone cada paso después de aquellos de los que depende. Avisa si hay una vuelta (A espera a B y B a A). */
+function ordenar(pasos) {
+  const res = [];
+  const hechos = new Set();
+  let resto = [...pasos];
+  while (resto.length) {
+    const listos = resto.filter((p) => p.despues.every((d) => hechos.has(d)));
+    if (!listos.length) throw new MotorError('El flujo da una vuelta: un paso espera a otro que a su vez depende de él. Quita una flecha.');
+    for (const p of listos) {
+      res.push(p);
+      hechos.add(p.id);
+    }
+    resto = resto.filter((p) => !hechos.has(p.id));
+  }
+  return res;
 }
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -161,7 +234,7 @@ function createAgentes({ pool }) {
   async function leer(orgId, userId) {
     await sembrar(orgId, userId);
     // Una consulta a la vez: el pool de la base es pequeño y se comparte con toda la app.
-    const [ag, cfg, err, tar, his, inf, mem, flu] = await enSerie([
+    const [ag, cfg, err, tar, his, inf, mem, flu, car] = await enSerie([
       () => pool.query(
         `SELECT a.*, u.name AS responsable_nombre FROM ag_agentes a LEFT JOIN users u ON u.id=a.responsable_id
          WHERE a.organization_id=$1 ORDER BY a.id`,
@@ -191,7 +264,8 @@ function createAgentes({ pool }) {
          WHERE m.organization_id=$1 AND m.is_active AND m.role IN ('owner','admin') ORDER BY u.name`,
         [orgId],
       ),
-      () => pool.query('SELECT id, nombre, pasos, veces, ultima_vez FROM ag_flujos WHERE organization_id=$1 ORDER BY updated_at DESC LIMIT 30', [orgId]),
+      () => pool.query('SELECT id, nombre, pasos, veces, ultima_vez, carpeta FROM ag_flujos WHERE organization_id=$1 ORDER BY updated_at DESC LIMIT 60', [orgId]),
+      () => pool.query('SELECT slug, nombre FROM ag_carpetas WHERE organization_id=$1 ORDER BY id', [orgId]),
     ]);
     const pausado = !!(cfg.rows[0] && cfg.rows[0].pausado);
     return {
@@ -204,8 +278,9 @@ function createAgentes({ pool }) {
       historial: his.rows,
       informe: inf.rows[0] || null,
       responsables: mem.rows,
-      flujos: flu.rows.map((f) => ({ ...f, pasos: pasosCompletos(f.pasos) })),
+      flujos: flu.rows.map((f) => ({ ...f, carpeta: f.carpeta || 'posicionamiento', pasos: pasosCompletos(f.pasos) })),
       recetas: RECETAS,
+      carpetas: [...CARPETAS_BASE.map((c) => ({ ...c, propia: false })), ...car.rows.map((c) => ({ id: c.slug, nombre: c.nombre, descripcion: 'Carpeta tuya', propia: true }))].map((c) => ({ ...c, flujos: flu.rows.filter((f) => (f.carpeta || 'posicionamiento') === c.id).length })),
     };
   }
 
@@ -320,11 +395,11 @@ function createAgentes({ pool }) {
     const apagados = deAgente.map((x) => porSlug[x.slug]).filter((a) => !a || !a.activo).map((a) => (a ? a.nombre : 'un agente'));
     if (apagados.length) throw new MotorError(`Para empezar, activa primero: ${[...new Set(apagados)].join(', ')}.`);
     const idTarea = {};
-    for (const p of pasos) {
+    for (const p of ordenar(pasos)) {
       const espera = p.despues.map((d) => idTarea[d]).filter(Boolean);
       const r = await pool.query(
-        `INSERT INTO ag_tareas (organization_id, agente_id, titulo, objetivo, estado, created_by, tipo, espera) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id`,
-        [orgId, p.tipo === 'agente' ? porSlug[p.slug].id : null, p.texto, etiqueta, espera.length ? 'sin' : 'run', userId || null, p.tipo, JSON.stringify(espera)],
+        `INSERT INTO ag_tareas (organization_id, agente_id, titulo, detalle, objetivo, estado, created_by, tipo, espera) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) RETURNING id`,
+        [orgId, p.tipo === 'agente' ? porSlug[p.slug].id : null, p.texto, (p.tareas || []).join('\n'), etiqueta, espera.length ? 'sin' : 'run', userId || null, p.tipo, JSON.stringify(espera)],
       );
       idTarea[p.id] = r.rows[0].id;
     }
@@ -345,11 +420,19 @@ function createAgentes({ pool }) {
   async function pedir(orgId, userId, objetivo) {
     const o = OBJETIVOS[objetivo];
     if (!o) throw new MotorError('Elige una de las tareas de la lista.');
-    await lanzarPlan(orgId, userId, o.pasos.map(([slug, texto], i) => ({ id: `p${i + 1}`, tipo: 'agente', slug, texto, despues: [] })), objetivo, o.nombre);
+    await lanzarPlan(orgId, userId, o.pasos.map(([slug, texto], i) => ({ id: `p${i + 1}`, tipo: 'agente', slug, texto, tareas: [], despues: [] })), objetivo, o.nombre);
     return leer(orgId, userId);
   }
 
   const SLUGS_FLUJO = PLANTILLAS.filter((p) => !p.tecnico).map((p) => p.slug);
+
+  async function carpetaValida(orgId, v) {
+    const id = str(v, 40);
+    if (CARPETAS_BASE.some((c) => c.id === id)) return id;
+    const q = await pool.query('SELECT 1 FROM ag_carpetas WHERE organization_id=$1 AND slug=$2', [orgId, id]);
+    if (!q.rows[0]) throw new MotorError('Elige una carpeta de la lista.');
+    return id;
+  }
 
   function limpiarFlujo(v) {
     const nombre = str(v && v.nombre, 80);
@@ -362,28 +445,42 @@ function createAgentes({ pool }) {
       if (!/^[A-Za-z0-9_]{1,12}$/.test(p.id) || vistos.has(p.id)) throw new MotorError('Cada paso necesita un identificador distinto (por ejemplo p1, p2…).');
       vistos.add(p.id);
       const orig = crudos[i] || {};
-      if (orig.tipo !== undefined && !TIPOS_PASO.includes(orig.tipo)) throw new MotorError('Cada paso es «tu», «auto» o «agente».');
+      if (orig.tipo !== undefined && !TIPOS_PASO.includes(orig.tipo)) throw new MotorError('Cada paso es «tu», «auto», «agente» o «entregable».');
       if (p.tipo === 'agente' && !SLUGS_FLUJO.includes(p.slug)) throw new MotorError('Cada paso de agente necesita un agente de la lista.');
-      if (p.tipo !== 'agente') delete p.slug;
-      if (p.texto.length < 3) throw new MotorError('Cada paso necesita decir qué se hace.');
-      const pedidas = Array.isArray(orig.despues) ? orig.despues.length : 0;
-      if (pedidas !== p.despues.length) throw new MotorError('Un paso solo puede esperar a pasos que van antes que él.');
+      if (p.texto.length < 3) throw new MotorError('Cada tarjeta necesita un nombre.');
+      const pedidas = new Set(Array.isArray(orig.despues) ? orig.despues.map((d) => str(d, 12)) : []).size;
+      if (pedidas !== p.despues.length) throw new MotorError('Una tarjeta solo puede esperar a otras tarjetas del flujo, no a sí misma.');
     });
-    return { nombre, pasos };
+    return { nombre, pasos: ordenar(pasos) };
   }
 
   async function guardarFlujo(orgId, userId, id, datos) {
     const f = limpiarFlujo(datos);
+    const json = JSON.stringify(f.pasos);
     if (id) {
-      const r = await pool.query('UPDATE ag_flujos SET nombre=$3, pasos=$4::jsonb, updated_at=now() WHERE id=$1 AND organization_id=$2', [Number(id) || 0, orgId, f.nombre, JSON.stringify(f.pasos)]);
-      if (!r.rowCount) throw new MotorError('No encontré ese flujo en tu empresa.');
+      const actual = await pool.query('SELECT carpeta FROM ag_flujos WHERE id=$1 AND organization_id=$2', [Number(id) || 0, orgId]);
+      if (!actual.rows[0]) throw new MotorError('No encontré ese flujo en tu empresa.');
+      const carpeta = datos && datos.carpeta ? await carpetaValida(orgId, datos.carpeta) : actual.rows[0].carpeta;
+      await pool.query('UPDATE ag_flujos SET nombre=$3, pasos=$4::jsonb, carpeta=$5, updated_at=now() WHERE id=$1 AND organization_id=$2', [Number(id), orgId, f.nombre, json, carpeta]);
       await historial(orgId, userId, null, 'Editó el flujo', f.nombre);
     } else {
       const n = await pool.query('SELECT count(*)::int AS n FROM ag_flujos WHERE organization_id=$1', [orgId]);
-      if (n.rows[0].n >= 20) throw new MotorError('Ya tienes 20 flujos. Borra alguno para crear otro.');
-      await pool.query('INSERT INTO ag_flujos (organization_id, nombre, pasos, created_by) VALUES ($1,$2,$3::jsonb,$4)', [orgId, f.nombre, JSON.stringify(f.pasos), userId || null]);
+      if (n.rows[0].n >= 40) throw new MotorError('Ya tienes 40 flujos. Borra alguno para crear otro.');
+      const carpeta = await carpetaValida(orgId, datos && datos.carpeta);
+      await pool.query('INSERT INTO ag_flujos (organization_id, nombre, pasos, created_by, carpeta) VALUES ($1,$2,$3::jsonb,$4,$5)', [orgId, f.nombre, json, userId || null, carpeta]);
       await historial(orgId, userId, null, 'Creó el flujo', f.nombre);
     }
+    return leer(orgId, userId);
+  }
+
+  async function crearCarpeta(orgId, userId, nombre) {
+    const n = str(nombre, 40);
+    if (n.length < 3) throw new MotorError('Ponle un nombre a la carpeta (mínimo 3 letras).');
+    const cuenta = await pool.query('SELECT count(*)::int AS n FROM ag_carpetas WHERE organization_id=$1', [orgId]);
+    if (cuenta.rows[0].n >= 12) throw new MotorError('Ya tienes 12 carpetas propias.');
+    const slug = `c${Date.now().toString(36)}`;
+    await pool.query('INSERT INTO ag_carpetas (organization_id, slug, nombre) VALUES ($1,$2,$3)', [orgId, slug, n]);
+    await historial(orgId, userId, null, 'Creó la carpeta', n);
     return leer(orgId, userId);
   }
 
@@ -440,7 +537,7 @@ function createAgentes({ pool }) {
     return leer(orgId, userId);
   }
 
-  return { leer, actualizar, pausar, registrarError, corregirError, pedir, moverTarea, guardarFlujo, borrarFlujo, lanzarFlujo };
+  return { leer, actualizar, pausar, registrarError, corregirError, pedir, moverTarea, guardarFlujo, borrarFlujo, lanzarFlujo, crearCarpeta };
 }
 
-module.exports = { createAgentes, REGLA_FIJA, BLOQUES, PLANTILLAS, OBJETIVOS, RECETAS, TIPOS_PASO, MAX_PASOS, pasosCompletos, limpiarHorario, faltaParaActivar };
+module.exports = { createAgentes, REGLA_FIJA, BLOQUES, PLANTILLAS, OBJETIVOS, RECETAS, CARPETAS_BASE, TIPOS_PASO, MAX_PASOS, pasosCompletos, ordenar, limpiarHorario, faltaParaActivar };

@@ -160,9 +160,11 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
     { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
     { to: '/marketing/servicios/cerebro', label: 'Cerebro', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/recomiendame', label: 'Recomiéndame todo', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/marketing/servicios/agentes', label: 'Sistema agéntico', icon: <IconShield />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/marketing/servicios/motor', label: 'Motor creativo', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'] },
-    { to: '/marketing/servicios/produccion', label: 'Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/agentico', label: 'Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
+    { to: '/marketing/servicios/agentico/agentes', label: 'Agentes', icon: <IconShield />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
+    { to: '/marketing/servicios/agentico/ejecucion', label: 'Ejecución', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
+    { to: '/marketing/servicios/motor', label: 'Motor creativo', icon: <IconTarget />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Creativo' },
+    { to: '/marketing/servicios/produccion', label: 'Producción creativa', icon: <IconPencil />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Creativo' },
     { to: '/meta-ads', label: 'Campañas Meta', icon: <IconMegaphone />, moduleId: 'meta_ads', models: ['plataforma', 'coaching'] },
     { to: '/embudos', label: 'Ciclos de venta', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['plataforma', 'coaching'] },
     soonItem('adquisicion', <IconTarget />, ['plataforma']),
@@ -299,7 +301,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const renderItem = (item: NavItem) => {
     const [targetPath, targetSearch = ''] = item.to.split('?');
     const currentSearch = String(location.search || '').replace(/^\?/, '');
-    const isPathActive = location.pathname === targetPath;
+    const isPathActive = location.pathname === targetPath || (targetPath === '/marketing/servicios/agentico' && location.pathname.startsWith('/marketing/servicios/agentico/flujo'));
     const isActive = targetSearch ? isPathActive && currentSearch === targetSearch : isPathActive;
     return (
       <NavLink
