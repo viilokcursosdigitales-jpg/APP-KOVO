@@ -100,7 +100,7 @@ export function Personaje({ a, tareas, canEdit, pausado, error, onToggle, onAuto
   const completo = a.bloques === a.bloques_total;
   const est = estadoPersonaje(a, tareas, pausado);
   return (
-    <section style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 22, boxShadow: '0 6px 22px rgba(8,17,52,.08)', overflow: 'hidden', display: 'flex', flexDirection: 'column', opacity: a.activo ? 1 : 0.88 }}>
+    <section style={{ background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 22, boxShadow: '0 6px 22px rgba(8,17,52,.08)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div style={{ position: 'relative', height: 84, background: `linear-gradient(120deg, ${color}, #081134 130%)`, backgroundImage: `radial-gradient(rgba(255,255,255,.22) 1px, transparent 1px), linear-gradient(120deg, ${color}, #081134 130%)`, backgroundSize: '14px 14px, 100% 100%' }}>
         <span style={{ position: 'absolute', top: 12, right: 12, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#fff', background: 'rgba(8,17,52,.45)', borderRadius: 999, padding: '4px 10px', backdropFilter: 'blur(4px)' }}>
           <i style={{ width: 8, height: 8, borderRadius: '50%', background: est.punto, boxShadow: '0 0 0 2px rgba(255,255,255,.5)' }} />
@@ -108,7 +108,7 @@ export function Personaje({ a, tareas, canEdit, pausado, error, onToggle, onAuto
         </span>
       </div>
       <div style={{ display: 'grid', gap: 10, justifyItems: 'center', textAlign: 'center', padding: '0 18px 16px' }}>
-        <span style={{ marginTop: -46, display: 'grid', placeItems: 'center', width: 92, height: 92, borderRadius: '50%', background: ds.bgCard, padding: 4, boxShadow: '0 6px 16px rgba(8,17,52,.22)', filter: a.activo ? 'none' : 'grayscale(.55)' }}>
+        <span style={{ marginTop: -46, display: 'grid', placeItems: 'center', width: 92, height: 92, borderRadius: '50%', background: ds.bgCard, padding: 4, boxShadow: '0 6px 16px rgba(8,17,52,.22)' }}>
           <AvatarPersona slug={a.slug} foto={a.avatar} size={84} />
         </span>
         <div>
