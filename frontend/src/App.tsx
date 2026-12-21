@@ -104,6 +104,7 @@ const Reporte2DropiPage = lazy(() => import('./pages/Reporte2DropiPage'));
 const AdsFunnelPage = lazy(() => import('./pages/AdsFunnelPage'));
 const ConexionPancakePage = lazy(() => import('./pages/ConexionPancakePage'));
 const ConexionPancakeCrmPage = lazy(() => import('./pages/ConexionPancakeCrmPage'));
+const AutomatizacionCrmPage = lazy(() => import('./pages/servicio/AutomatizacionCrmPage'));
 const IntegracionesPage = lazy(() => import('./pages/IntegracionesPage'));
 const ArchivosPage = lazy(() => import('./pages/ArchivosPage'));
 const SistemaPage = lazy(() => import('./pages/SistemaPage'));
@@ -282,6 +283,7 @@ export default function App() {
               <Route path="/control/equilibrio" element={<RouteErrorBoundary><EquilibrioPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios" element={<Navigate to="/marketing/servicios/motor" replace />} />
               <Route path="/marketing/servicios/cerebro" element={<RouteErrorBoundary><CerebroPage /></RouteErrorBoundary>} />
+              <Route path="/automatizacion/crm-pancake" element={<RouteErrorBoundary><AutomatizacionCrmPage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/recomiendame" element={<RouteErrorBoundary><RecomiendamePage /></RouteErrorBoundary>} />
               <Route path="/marketing/servicios/agentes" element={<Navigate to="/marketing/servicios/agentico/agentes" replace />} />
               <Route path="/marketing/servicios/agentico" element={<RouteErrorBoundary><InicioAgenticoPage /></RouteErrorBoundary>} />

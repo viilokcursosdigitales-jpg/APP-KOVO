@@ -1474,3 +1474,34 @@ ALTER TABLE ag_carpetas_ocultas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ag_carpetas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ag_flujos ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS idx_ag_flujos_org ON ag_flujos (organization_id);
+-- Automatización de procesos (empresas de servicios): reservas de Cal.com → prospectos del CRM de Pancake.
+-- token: parte secreta de la dirección del webhook. config: modo, teléfonos de prueba, recetas y campos.
+CREATE TABLE IF NOT EXISTS auto_conexiones (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  config JSONB NOT NULL DEFAULT '{}'::jsonb,
+  preguntas JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Registro de todo lo que entra y lo que KOVO hizo. payload solo se guarda mientras hay que reintentar.
+CREATE TABLE IF NOT EXISTS auto_actividad (
+  id BIGSERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  origen TEXT NOT NULL,
+  evento TEXT NOT NULL,
+  contacto TEXT,
+  accion TEXT,
+  resultado TEXT NOT NULL,
+  detalle TEXT,
+  record_id TEXT,
+  intentos INTEGER NOT NULL DEFAULT 0,
+  proximo_intento TIMESTAMPTZ,
+  payload JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_auto_actividad_org ON auto_actividad (organization_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_auto_actividad_reintento ON auto_actividad (proximo_intento) WHERE proximo_intento IS NOT NULL;
+ALTER TABLE auto_conexiones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE auto_actividad ENABLE ROW LEVEL SECURITY;

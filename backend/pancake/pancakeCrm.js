@@ -450,4 +450,4 @@ async function syncCrm(pool, conn, { force = false, minMs = MIN_INTERVAL_MS } = 
   }
 }
 
-module.exports = { leadChannel, leadPageId, leadTags, sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };
+module.exports = { crmRequest, leadChannel, leadPageId, leadTags, sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };

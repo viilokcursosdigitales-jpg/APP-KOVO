@@ -1469,6 +1469,13 @@ app.use(
   '/api/agentes',
   require('./routes/agentes')({ pool, agentes: agentesMarketing, verifyToken, scopeToOrganization, requireRole }),
 );
+// Automatización de procesos (servicios): reservas de Cal.com → prospectos del CRM de Pancake.
+const automatizacionProcesos = require('./automatizacion/calcomCrm').createAutomatizacion({ pool });
+{
+  const { createAutomatizacionRouter, createAutomatizacionWebhook } = require('./routes/automatizacion');
+  app.use('/api/auto', createAutomatizacionWebhook({ automatizacion: automatizacionProcesos }));
+  app.use('/api/automatizacion', createAutomatizacionRouter({ pool, automatizacion: automatizacionProcesos, verifyToken, scopeToOrganization, requireRole }));
+}
 const iaMarketing = require('./motor/ia').createIa({ pool });
 app.use(
   '/api/cerebro',
@@ -13598,6 +13605,16 @@ async function start() {
     { timezone: cronTz },
   );
   console.log('[pancake-quick-cron] revisión rápida de etiquetas cada minuto');
+
+  // Automatización de procesos: reintenta los avisos de Cal.com que el CRM rechazó (hasta 3 veces).
+  cron.schedule(
+    '*/5 * * * *',
+    () => {
+      automatizacionProcesos.reintentarPendientes().catch((e) => console.error('[automatizacion-cron]', e.message));
+    },
+    { timezone: cronTz },
+  );
+  console.log('[automatizacion-cron] reintentos de Cal.com → CRM cada 5 min');
 
   cron.schedule(
     '15 * * * *',

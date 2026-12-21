@@ -185,6 +185,10 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
       models: FISICO,
     },
   ];
+  // Servicios: automatizaciones entre la agenda, el CRM y el correo.
+  const automatizacion: NavItem[] = [
+    { to: '/automatizacion/crm-pancake', label: 'Conectar CRM Pancake', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'] },
+  ];
   const operacion: NavItem[] = [
     { to: '/proyectos-en-curso', label: 'Proyectos en curso', icon: <IconLayout />, moduleId: null, models: ['servicio'] },
     { to: '/organigrama', label: 'Organigrama', icon: <IconUsers />, moduleId: null, models: NO_FISICO },
@@ -269,6 +273,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const logisticaVisible = visibleByAccess(logistica);
   const inventarioVisible = visibleByAccess(inventario);
   const operacionVisible = visibleByAccess(operacion);
+  const automatizacionVisible = visibleByAccess(automatizacion);
   const herramientasVisible = visibleByAccess(herramientas);
   const saludVisible = visibleByAccess(salud);
   const integracionesVisible = visibleByAccess(integraciones);
@@ -422,6 +427,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   const business: SideMenuGroup[] = [
     { id: 'marketing', label: 'Marketing', items: marketingVisible },
     { id: 'ventas', label: 'Ventas', items: ventasVisible },
+    { id: 'automatizacion', label: 'Automatización de procesos', items: automatizacionVisible },
     { id: 'logistica', label: 'Logística', items: logisticaVisible },
     { id: 'inventario', label: isDropshipping ? 'Productos' : 'Inventario', items: inventarioVisible },
     { id: 'operacion', label: OPERACION_LABEL[businessModel], items: operacionVisible },
