@@ -199,7 +199,7 @@ async function fetchLeads(auth) {
 function sanitizeCrmConfig(input) {
   const src = input && typeof input === 'object' ? input : {};
   const raw = String(src.workspace_id || '').trim();
-  const workspaceId = (raw.match(/workspace\/(\d+)/) || raw.match(/^(\d+)$/) || [])[1] || '';
+  const workspaceId = (raw.match(/workspaces?\/(\d+)/) || raw.match(/^(\d+)$/) || [])[1] || '';
   const map = {};
   const used = new Set();
   for (const [k, v] of Object.entries(src.map || {})) {

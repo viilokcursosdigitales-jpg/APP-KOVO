@@ -169,12 +169,15 @@ async function buscarProspecto(auth, { telefono, correo }) {
   return null;
 }
 
+/** Credenciales del CRM: las de la conexión de Pancake y, si la empresa no tiene Pancake, las guardadas aparte. */
 async function conexionCrm(pool, orgId) {
-  const q = await pool.query('SELECT crm_config, crm_api_key_enc FROM pancake_connections WHERE organization_id = $1', [orgId]);
-  const row = q.rows[0];
-  const workspaceId = row && row.crm_config && row.crm_config.workspace_id;
-  if (!row || !row.crm_api_key_enc || !workspaceId) return null;
-  return { workspaceId: String(workspaceId), apiKey: decryptShopifyToken(row.crm_api_key_enc) };
+  for (const table of ['pancake_connections', 'auto_conexiones']) {
+    const q = await pool.query(`SELECT crm_config, crm_api_key_enc FROM ${table} WHERE organization_id = $1`, [orgId]);
+    const row = q.rows[0];
+    const workspaceId = row && row.crm_config && row.crm_config.workspace_id;
+    if (row && row.crm_api_key_enc && workspaceId) return { workspaceId: String(workspaceId), apiKey: decryptShopifyToken(row.crm_api_key_enc) };
+  }
+  return null;
 }
 
 /**

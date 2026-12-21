@@ -188,6 +188,14 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
         [req.organizationId, pageId, pageTokenEnc, posShopId || null, posKeyEnc, cc, Boolean(changedPage)],
       );
 
+      // Si el CRM se había conectado sin Pancake, su clave pasa a esta conexión.
+      await pool.query(
+        `UPDATE pancake_connections p SET crm_config = a.crm_config, crm_api_key_enc = a.crm_api_key_enc
+           FROM auto_conexiones a
+          WHERE p.organization_id = $1 AND a.organization_id = $1 AND p.crm_api_key_enc IS NULL AND a.crm_api_key_enc IS NOT NULL`,
+        [req.organizationId],
+      );
+
       // Primera carga en segundo plano (puede tardar unos minutos)
       syncOrganization(pool, req.organizationId).catch((e) => console.error('[pancake] sync inicial', e.message));
 
@@ -455,10 +463,55 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
     return out;
   };
 
+  // CRM sin Pancake: la clave se guarda en auto_conexiones hasta que la empresa conecte su página de Pancake.
+  const loadStandalone = async (orgId) => {
+    const q = await pool.query('SELECT crm_config, crm_api_key_enc FROM auto_conexiones WHERE organization_id = $1', [orgId]);
+    return q.rows[0] || { crm_config: {}, crm_api_key_enc: null };
+  };
+  const standaloneView = async (row) => {
+    const cfg = row.crm_config || {};
+    const out = { standalone: true, stages: [], workspaceId: cfg.workspace_id || '', hasKey: Boolean(row.crm_api_key_enc), enabled: false, toCrm: false, map: {}, detect: {}, status: null, statuses: [], error: '' };
+    if (out.hasKey && out.workspaceId) {
+      try {
+        out.statuses = await fetchLeadStatuses({ workspaceId: out.workspaceId, apiKey: decryptShopifyToken(row.crm_api_key_enc) });
+      } catch (e) {
+        out.error = e.message;
+      }
+    }
+    return out;
+  };
+  const saveStandalone = async (req, res) => {
+    const body = req.body || {};
+    const orgId = req.organizationId;
+    if (body.remove_key) {
+      await pool.query("UPDATE auto_conexiones SET crm_api_key_enc = NULL, crm_config = '{}'::jsonb WHERE organization_id = $1", [orgId]);
+      return res.json(await standaloneView({ crm_config: {}, crm_api_key_enc: null }));
+    }
+    const prev = await loadStandalone(orgId);
+    const workspaceId = sanitizeCrmConfig({ workspace_id: body.workspace_id }).workspace_id;
+    if (!workspaceId) return res.status(400).json({ error: 'Escribe el ID del espacio de trabajo o pega la dirección del CRM.' });
+    const newKey = String(body.api_key || '').trim();
+    if (!newKey && !prev.crm_api_key_enc) return res.status(400).json({ error: 'Pega la API key del CRM.' });
+    const apiKey = newKey || decryptShopifyToken(prev.crm_api_key_enc);
+    try {
+      await fetchLeadStatuses({ workspaceId, apiKey });
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+    const keyEnc = newKey ? encryptShopifyToken(newKey) : prev.crm_api_key_enc;
+    const cfg = { workspace_id: workspaceId };
+    await pool.query(
+      `INSERT INTO auto_conexiones (organization_id, token, crm_config, crm_api_key_enc) VALUES ($1, $2, $3::jsonb, $4)
+       ON CONFLICT (organization_id) DO UPDATE SET crm_config = EXCLUDED.crm_config, crm_api_key_enc = EXCLUDED.crm_api_key_enc, updated_at = now()`,
+      [orgId, require('crypto').randomBytes(24).toString('base64url'), JSON.stringify(cfg), keyEnc],
+    );
+    res.json(await standaloneView({ crm_config: cfg, crm_api_key_enc: keyEnc }));
+  };
+
   router.get('/crm', requireRole('owner', 'admin'), async (req, res) => {
     try {
       const conn = await loadConn(req);
-      if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      if (!conn) return res.json(await standaloneView(await loadStandalone(req.organizationId)));
       res.json(await crmView(conn));
     } catch (e) {
       console.error('[pancake] crm', e.message);
@@ -469,7 +522,7 @@ module.exports = function createPancakeRouter({ pool, verifyToken, scopeToOrgani
   router.put('/crm', requireRole('owner', 'admin'), async (req, res) => {
     try {
       const conn = await loadConn(req);
-      if (!conn) return res.status(404).json({ error: 'Primero conecta Pancake.' });
+      if (!conn) return await saveStandalone(req, res);
       const body = req.body || {};
       const prev = conn.crm_config || {};
       // Integraciones envía solo las credenciales y el embudo solo el emparejamiento: lo que no llega se conserva

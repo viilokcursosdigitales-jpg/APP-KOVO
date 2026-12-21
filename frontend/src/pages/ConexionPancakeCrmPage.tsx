@@ -7,7 +7,7 @@ import { PageHeader } from '../design-system/PageHeader';
 import { StatusBadge } from '../design-system/StatusBadge';
 import { sendJson } from '../fisico/data';
 
-type Crm = { workspaceId: string; hasKey: boolean; enabled: boolean; error?: string };
+type Crm = { workspaceId: string; hasKey: boolean; enabled: boolean; standalone?: boolean; error?: string };
 
 const card: React.CSSProperties = { background: ds.bgCard, border: `1px solid ${ds.borderCard}`, borderRadius: 14, padding: 20, marginBottom: 16 };
 const label: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 600, color: ds.textPrimary, marginBottom: 4 };
@@ -82,14 +82,18 @@ export default function ConexionPancakeCrmPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <StatusBadge variant={crm.error ? 'error' : 'success'}>{crm.error ? 'Con error' : 'Conectado'}</StatusBadge>
             <span style={{ fontSize: 13, color: ds.textSecondary }}>
-              Espacio de trabajo <b>{crm.workspaceId}</b> · {crm.enabled ? 'Sincronizando' : 'Falta elegir los estados'}
+              Espacio de trabajo <b>{crm.workspaceId}</b> · {crm.standalone ? 'Sin Pancake: lo usa Automatización de procesos' : crm.enabled ? 'Sincronizando' : 'Falta elegir los estados'}
             </span>
           </div>
           {crm.error ? <div style={{ marginBottom: 8, fontSize: 12, color: ds.dangerText }}>{crm.error}</div> : null}
-          <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 12 }}>Qué Estado del Lead es cada etapa se elige en el embudo, en «Configurar etapas».</div>
+          <div style={{ fontSize: 12, color: ds.textMuted, marginBottom: 12 }}>
+            {crm.standalone
+              ? 'Las reservas de tu agenda ya pueden pasar al CRM. Cuando conectes Pancake, esta conexión pasa sola al embudo de WhatsApp.'
+              : 'Qué Estado del Lead es cada etapa se elige en el embudo, en «Configurar etapas».'}
+          </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Link to="/ciclo-venta?canal=whatsapp&config=autotag" style={{ ...btn(true), textDecoration: 'none' }}>
-              Ir al embudo
+            <Link to={crm.standalone ? '/automatizacion/crm-pancake' : '/ciclo-venta?canal=whatsapp&config=autotag'} style={{ ...btn(true), textDecoration: 'none' }}>
+              {crm.standalone ? 'Ir a Automatización de procesos' : 'Ir al embudo'}
             </Link>
             <button
               type="button"
@@ -138,7 +142,7 @@ export default function ConexionPancakeCrmPage() {
           <button type="submit" style={btn(true)} disabled={!!busy}>
             {busy === 'save' ? 'Probando y guardando…' : 'Probar y guardar'}
           </button>
-          <div style={hint}>La clave se guarda cifrada. Primero debe estar conectado Pancake.</div>
+          <div style={hint}>La clave se guarda cifrada. Funciona aunque aún no hayas conectado Pancake.</div>
         </form>
       ) : (
         <div style={{ ...card, fontSize: 13, color: ds.textMuted }}>Solo el dueño o un administrador puede cambiar la conexión.</div>

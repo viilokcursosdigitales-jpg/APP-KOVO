@@ -1505,3 +1505,7 @@ CREATE INDEX IF NOT EXISTS idx_auto_actividad_org ON auto_actividad (organizatio
 CREATE INDEX IF NOT EXISTS idx_auto_actividad_reintento ON auto_actividad (proximo_intento) WHERE proximo_intento IS NOT NULL;
 ALTER TABLE auto_conexiones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auto_actividad ENABLE ROW LEVEL SECURITY;
+-- CRM de Pancake conectado sin la página de Pancake (empresas que aún no tienen su WhatsApp en Pancake).
+-- Cuando se conecta Pancake, la clave pasa a pancake_connections.
+ALTER TABLE auto_conexiones ADD COLUMN IF NOT EXISTS crm_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE auto_conexiones ADD COLUMN IF NOT EXISTS crm_api_key_enc TEXT;
