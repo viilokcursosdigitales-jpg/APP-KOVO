@@ -6,9 +6,24 @@ export type HeroChip = { n: string | number; label: string; warn?: boolean };
  * Cabecera creativa de módulo (estilo aprobado el 2026-12-15): banner azul noche con ramas de colores que nacen de la flecha,
  * título grande en dos líneas (la segunda con degradado), frase corta y contadores. Se usa en los módulos nuevos.
  */
-export function CreativeHeader({ logo, kicker, line1, line2, sub, chips, children }: { logo?: ReactNode; kicker: string; line1: string; line2: string; sub?: string; chips?: HeroChip[]; children?: ReactNode }) {
+export function CreativeHeader({ logo, kicker, line1, line2, sub, chips, children, compact = false }: { logo?: ReactNode; kicker: string; line1: string; line2: string; sub?: string; chips?: HeroChip[]; children?: ReactNode; compact?: boolean }) {
+  // compact: mitad de alto, título en una línea y contadores a la derecha (pedido el 2026-12-21).
+  const text = (
+    <>
+      <div className="kv-hero-kick">
+        <i />
+        {kicker}
+      </div>
+      <h1 className="kv-hero-title">
+        {line1}
+        {compact ? ' ' : <br />}
+        <b>{line2}</b>
+      </h1>
+      {sub ? <p className="kv-hero-sub">{sub}</p> : null}
+    </>
+  );
   return (
-    <header className="kv-hero">
+    <header className={compact ? 'kv-hero kv-hero--compact' : 'kv-hero'}>
       <svg className="kv-hero-roots" viewBox="0 0 900 230" fill="none" aria-hidden>
         <defs>
           <linearGradient id="kv-hero-rg" x1="0" y1="0" x2="1" y2="0">
@@ -43,16 +58,7 @@ export function CreativeHeader({ logo, kicker, line1, line2, sub, chips, childre
         ))}
       </svg>
       {logo ? <div className="kv-hero-logo">{logo}</div> : null}
-      <div className="kv-hero-kick">
-        <i />
-        {kicker}
-      </div>
-      <h1 className="kv-hero-title">
-        {line1}
-        <br />
-        <b>{line2}</b>
-      </h1>
-      {sub ? <p className="kv-hero-sub">{sub}</p> : null}
+      {compact ? <div className="kv-hero-text">{text}</div> : text}
       {chips?.length ? (
         <div className="kv-hero-chips">
           {chips.map((c) => (

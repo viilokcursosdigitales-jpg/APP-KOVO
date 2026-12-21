@@ -190,6 +190,51 @@ body {
   font-weight: 900;
   color: #22d3ee;
 }
+.kv-hero--compact {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 18px 26px;
+}
+.kv-hero--compact .kv-hero-roots {
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(46%, 640px);
+  opacity: 0.35;
+}
+.kv-hero--compact .kv-hero-text {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kv-hero--compact > .kv-hero-chips {
+  flex: 0 0 auto;
+}
+.kv-hero--compact .kv-hero-chip {
+  background: rgba(8, 17, 52, 0.75);
+}
+@media (min-width: 900px) {
+  .kv-hero--compact {
+    flex-wrap: nowrap;
+  }
+  .kv-hero--compact .kv-hero-title {
+    white-space: nowrap;
+  }
+}
+.kv-hero--compact .kv-hero-title {
+  margin-top: 6px;
+  font-size: clamp(18px, 1.8vw, 24px);
+  letter-spacing: 1.5px;
+}
+.kv-hero--compact .kv-hero-sub {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.kv-hero--compact .kv-hero-chips {
+  margin-top: 0;
+}
 @media (max-width: 760px) {
   .kv-hero {
     padding: 22px 18px 18px;

@@ -152,6 +152,7 @@ export default function AutomatizacionCrmPage() {
   return (
     <div style={{ fontFamily: ds.font }}>
       <CreativeHeader
+        compact
         kicker="Servicios · Automatización de procesos"
         line1="Conecta tu CRM"
         line2="y deja de copiar datos"
