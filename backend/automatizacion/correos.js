@@ -290,23 +290,40 @@ function createCorreos({ pool }) {
    * Mira un prospecto y envía los correos de las reglas que le tocan. Devuelve cuántas filas de actividad dejó.
    * soloRegla: en un reintento, solo esa regla.
    */
-  async function atenderProspecto(orgId, recordId, { soloRegla = null, intentos = 0, filaId = null } = {}) {
+  async function atenderProspecto(orgId, recordId, { soloRegla = null, intentos = 0, filaId = null, nota = () => {} } = {}) {
     const row = await fila(orgId);
     const config = limpiarConfig(row.config);
     const reglas = config.reglas.filter((r) => r.on && r.status && r.plantilla && (!soloRegla || r.id === soloRegla));
-    if (!reglas.length) return 0;
+    if (!reglas.length) {
+      nota('No hay ninguna regla activa');
+      return 0;
+    }
     const auth = await conexionCrm(pool, orgId);
-    if (!auth) return 0;
+    if (!auth) {
+      nota('El CRM no está conectado en KOVO');
+      return 0;
+    }
 
-    const lead = await leerProspecto(auth, recordId).catch(() => null);
-    if (!lead) return 0;
+    let motivo = 'no es un prospecto o ya no existe';
+    const lead = await leerProspecto(auth, recordId).catch((e) => {
+      motivo = e.message;
+      return null;
+    });
+    if (!lead) {
+      nota(`No se pudo leer el prospecto (${motivo})`);
+      return 0;
+    }
     const statuses = await fetchLeadStatuses(auth, { all: true });
     const estadoId = statusResolver(statuses, [lead]).idOf(lead.status);
     const estado = statuses.find((s) => s.id === estadoId);
-    const contacto = String(lead.name || lead.email || '').slice(0, 120) || null;
+    const contacto = String(lead.name || lead.email || '').trim().slice(0, 120) || null;
     let n = 0;
+    const quien = contacto || 'El prospecto';
+    const donde = `${quien} está en «${estado ? estado.name : lead.status || 'sin etapa'}»`;
+    const tocan = reglas.filter((r) => r.status === estadoId);
+    nota(tocan.length ? `${donde}: se revisó su regla` : `${donde}: esa etapa no tiene una regla activa`);
 
-    for (const regla of reglas.filter((r) => r.status === estadoId)) {
+    for (const regla of tocan) {
       const plantilla = config.plantillas.find((p) => p.id === regla.plantilla);
       const etapa = estado ? estado.name : 'la etapa';
       const base = { evento: 'correo', contacto, record_id: String(lead.id) };
@@ -345,6 +362,7 @@ function createCorreos({ pool }) {
         [orgId, regla.id, String(lead.id)],
       );
       if (!reserva.rows.length) {
+        nota(`${donde}: ya se le envió «${plantilla.nombre}», no se repite`);
         if (!filaId) continue; // aviso repetido del CRM: ya se envió, no ensucia la actividad
         await guardar({ accion: `Ya se le envió «${plantilla.nombre}»: no se repite`, resultado: 'omitido' });
         continue;
@@ -370,6 +388,13 @@ function createCorreos({ pool }) {
     return n;
   }
 
+  /** Último aviso del CRM y qué se hizo con él: sin esto no se distingue «no llegó» de «llegó y no tocaba enviar». */
+  async function anotarAviso(orgId, detalle) {
+    await pool
+      .query('UPDATE auto_correo SET ultimo_aviso = $2::jsonb WHERE organization_id = $1', [orgId, JSON.stringify({ fecha: new Date().toISOString(), detalle: texto(detalle, 300) })])
+      .catch((e) => console.error('[correos] último aviso', orgId, e.message));
+  }
+
   /** Aviso del CRM con el token de la empresa. Contesta enseguida; el trabajo sigue en segundo plano. */
   async function recibirCrm(token, body) {
     const q = await pool.query('SELECT organization_id FROM auto_correo WHERE token = $1', [String(token || '')]);
@@ -379,12 +404,24 @@ function createCorreos({ pool }) {
     const recordId = idDelAviso(body);
     const tabla = tablaDelAviso(body);
     if (!recordId) {
+      const campos = Object.keys(body && typeof body === 'object' ? body : {}).slice(0, 12).join(', ');
+      await anotarAviso(orgId, campos ? `Llegó sin id de prospecto (campos: ${campos})` : 'Llegó vacío: el CRM comprobó la conexión');
       await registrar(orgId, { evento: 'prueba', accion: 'El CRM comprobó la conexión', resultado: 'ok' });
       return { status: 200 };
     }
-    if (tabla && tabla !== 'lead') return { status: 200 };
-    setImmediate(() => {
-      atenderProspecto(orgId, recordId).catch((e) => console.error('[correos] aviso', orgId, e.message));
+    if (tabla && tabla !== 'lead') {
+      await anotarAviso(orgId, `Era de otra tabla (${tabla.slice(0, 40)}), no de prospectos`);
+      return { status: 200 };
+    }
+    setImmediate(async () => {
+      let detalle = 'Recibido';
+      try {
+        await atenderProspecto(orgId, recordId, { nota: (t) => { detalle = t; } });
+      } catch (e) {
+        detalle = `No se pudo revisar (${e.message})`;
+        console.error('[correos] aviso', orgId, e.message);
+      }
+      await anotarAviso(orgId, detalle);
     });
     return { status: 200 };
   }
@@ -420,6 +457,7 @@ function createCorreos({ pool }) {
       config: limpiarConfig(row.config),
       tieneClave: Boolean(row.clave_enc),
       token: row.token,
+      ultimoAviso: row.ultimo_aviso || null,
       crm: { connected: false, statuses: [], fields: [], error: '' },
       actividad: [],
       erroresHoy: 0,

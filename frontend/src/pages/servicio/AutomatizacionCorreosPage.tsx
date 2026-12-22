@@ -38,6 +38,7 @@ type Vista = {
   webhookUrl: string;
   crm: { connected: boolean; statuses: { id: string; name: string }[]; fields: { name: string; label: string }[]; error: string };
   actividad: Fila[];
+  ultimoAviso: { fecha: string; detalle: string } | null;
   erroresHoy: number;
 };
 type Previa = { de: string; para: string; contacto: string; asunto: string; html: string };
@@ -662,6 +663,10 @@ export default function AutomatizacionCorreosPage() {
             <section style={card()}>
               <h2 style={h2}>Actividad</h2>
               <p style={sub}>Lo que envió KOVO y lo que no. Si el servicio de envío falla, se reintenta solo hasta 3 veces.</p>
+              <div style={{ fontSize: 13, lineHeight: 1.5, margin: '0 0 14px', padding: '10px 14px', borderRadius: 10, border: `1px solid ${ds.borderCard}` }}>
+                <b>Último aviso del CRM:</b>{' '}
+                {v.ultimoAviso ? `${fecha(v.ultimoAviso.fecha)} · ${v.ultimoAviso.detalle}` : 'todavía no ha llegado ninguno. Revisa que el webhook esté guardado y encendido en Pancake.'}
+              </div>
               {!v.actividad.length ? (
                 <p style={{ fontSize: 13, color: ds.textMuted }}>Aún no hay actividad. Mueve un prospecto con un correo de prueba a la etapa de una regla.</p>
               ) : (

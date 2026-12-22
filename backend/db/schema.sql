@@ -1527,5 +1527,7 @@ CREATE TABLE IF NOT EXISTS auto_correo_envios (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, regla_id, record_id)
 );
+-- Último aviso recibido del CRM: { fecha, detalle }.
+ALTER TABLE auto_correo ADD COLUMN IF NOT EXISTS ultimo_aviso JSONB;
 ALTER TABLE auto_correo ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auto_correo_envios ENABLE ROW LEVEL SECURITY;
