@@ -147,7 +147,7 @@ export default function AutomatizacionCrmPage() {
     { name: 'email', label: 'Correo' },
     ...fields.filter((f) => !['name', 'phone_number', 'email'].includes(f.name)),
   ];
-  const preguntasPropias = (v?.preguntas || []).filter((p) => !['name', 'attendeePhoneNumber', 'email', 'startTime', 'title', 'cancellationReason'].includes(p.key));
+  const preguntasPropias = (v?.preguntas || []).filter((p) => !['name', 'attendeePhoneNumber', 'email', 'startTime', 'eventTitle', 'cancellationReason'].includes(p.key));
 
   return (
     <div style={{ fontFamily: ds.font }}>
@@ -427,7 +427,7 @@ export default function AutomatizacionCrmPage() {
                   </thead>
                   <tbody>
                     {v.preguntas
-                      .filter((p) => p.key !== 'title')
+                      .filter((p) => p.key !== 'eventTitle')
                       .map((p) => (
                         <tr key={p.key}>
                           <td style={td}>{p.label}</td>

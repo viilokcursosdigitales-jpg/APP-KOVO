@@ -23,12 +23,13 @@ const MAX_INTENTOS = 3;
 const ESPERA_MIN = [5, 15, 45];
 
 // Preguntas que siempre trae una reserva (además de las del formulario de la empresa).
+// «title» no es fijo: es un campo del formulario de Cal.com que la empresa puede renombrar (p. ej. «¿Qué tipo de negocio tienes?»).
 const PREGUNTAS_FIJAS = [
   { key: 'name', label: 'Nombre' },
   { key: 'attendeePhoneNumber', label: 'Teléfono / WhatsApp' },
   { key: 'email', label: 'Correo' },
   { key: 'startTime', label: 'Fecha y hora de la cita' },
-  { key: 'title', label: 'Nombre del evento' },
+  { key: 'eventTitle', label: 'Nombre del evento' },
   { key: 'cancellationReason', label: 'Motivo de cancelación' },
 ];
 const CAMPOS_POR_DEFECTO = { name: 'name', attendeePhoneNumber: 'phone_number', email: 'email' };
@@ -107,7 +108,7 @@ function leerReserva(body) {
   respuestas.email = respuestas.email || attendee.email || '';
   respuestas.attendeePhoneNumber = respuestas.attendeePhoneNumber || attendee.phoneNumber || '';
   respuestas.startTime = p.startTime || '';
-  respuestas.title = p.title || '';
+  respuestas.eventTitle = p.title || '';
   respuestas.cancellationReason = p.cancellationReason || '';
   return { evento: EVENTOS[body && body.triggerEvent] || null, uid: p.uid || null, respuestas, preguntas };
 }
