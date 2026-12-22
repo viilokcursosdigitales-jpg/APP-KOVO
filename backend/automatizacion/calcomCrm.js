@@ -114,19 +114,13 @@ function leerReserva(body) {
 }
 
 /** Fecha en el formato que usa el CRM (sin zona): la hora de la cita en la zona de quien la organiza. */
-function fechaCrm(iso, timeZone) {
+// El CRM de Pancake toma la fecha que recibe como hora UTC y la muestra en la zona horaria del espacio.
+// Por eso se manda en UTC (sin «Z», el mismo formato que ya acepta). Comprobado el 2026-12-21:
+// mandar la hora local de Bogotá la mostraba 5 horas antes.
+function fechaCrm(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  try {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
-        .formatToParts(d)
-        .map((x) => [x.type, x.value]),
-    );
-    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}:${parts.second}`;
-  } catch {
-    return d.toISOString().slice(0, 19);
-  }
+  return d.toISOString().slice(0, 19);
 }
 
 /** Campos del prospecto en el CRM que se pueden llenar desde una reserva. */
