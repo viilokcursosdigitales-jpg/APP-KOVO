@@ -188,6 +188,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   // Servicios: automatizaciones entre la agenda, el CRM y el correo.
   const automatizacion: NavItem[] = [
     { to: '/automatizacion/crm-pancake', label: 'Conectar CRM Pancake', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/automatizacion/correos', label: 'Correos automáticos', icon: <IconRefresh />, moduleId: 'embudos_venta', models: ['servicio'] },
   ];
   const operacion: NavItem[] = [
     { to: '/proyectos-en-curso', label: 'Proyectos en curso', icon: <IconLayout />, moduleId: null, models: ['servicio'] },

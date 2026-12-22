@@ -322,7 +322,7 @@ function createAutomatizacion({ pool }) {
   async function reintentarPendientes() {
     const q = await pool.query(
       `SELECT id, organization_id, payload, intentos FROM auto_actividad
-        WHERE proximo_intento IS NOT NULL AND proximo_intento <= now() AND payload IS NOT NULL ORDER BY proximo_intento LIMIT 20`,
+        WHERE origen = 'calcom' AND proximo_intento IS NOT NULL AND proximo_intento <= now() AND payload IS NOT NULL ORDER BY proximo_intento LIMIT 20`,
     );
     for (const f of q.rows) {
       await pool.query('UPDATE auto_actividad SET proximo_intento = NULL WHERE id = $1', [f.id]);
@@ -336,7 +336,7 @@ function createAutomatizacion({ pool }) {
   }
 
   async function reintentarAhora(orgId, id) {
-    const q = await pool.query('SELECT id, payload, intentos FROM auto_actividad WHERE id = $1 AND organization_id = $2', [id, orgId]);
+    const q = await pool.query("SELECT id, payload, intentos FROM auto_actividad WHERE id = $1 AND organization_id = $2 AND origen = 'calcom'", [id, orgId]);
     const f = q.rows[0];
     if (!f || !f.payload) return null;
     return procesar(orgId, f.payload, { filaId: f.id, intentos: Math.min(f.intentos, MAX_INTENTOS - 1) });
@@ -366,11 +366,11 @@ function createAutomatizacion({ pool }) {
     }
     const a = await pool.query(
       `SELECT id, origen, evento, contacto, accion, resultado, detalle, intentos, proximo_intento, (payload IS NOT NULL) AS puede_reintentar, created_at, updated_at
-         FROM auto_actividad WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 50`,
+         FROM auto_actividad WHERE organization_id = $1 AND origen <> 'correo' ORDER BY created_at DESC LIMIT 50`,
       [orgId],
     );
     out.actividad = a.rows.map((r) => ({ ...r, evento_label: EVENTO_LABEL[r.evento] || r.evento }));
-    const e = await pool.query("SELECT count(*)::int AS n FROM auto_actividad WHERE organization_id = $1 AND resultado = 'error' AND created_at > now() - interval '24 hours'", [orgId]);
+    const e = await pool.query("SELECT count(*)::int AS n FROM auto_actividad WHERE organization_id = $1 AND origen <> 'correo' AND resultado = 'error' AND created_at > now() - interval '24 hours'", [orgId]);
     out.erroresHoy = e.rows[0].n;
     return out;
   }

@@ -1471,10 +1471,11 @@ app.use(
 );
 // Automatización de procesos (servicios): reservas de Cal.com → prospectos del CRM de Pancake.
 const automatizacionProcesos = require('./automatizacion/calcomCrm').createAutomatizacion({ pool });
+const correosAutomaticos = require('./automatizacion/correos').createCorreos({ pool });
 {
   const { createAutomatizacionRouter, createAutomatizacionWebhook } = require('./routes/automatizacion');
-  app.use('/api/auto', createAutomatizacionWebhook({ automatizacion: automatizacionProcesos }));
-  app.use('/api/automatizacion', createAutomatizacionRouter({ pool, automatizacion: automatizacionProcesos, verifyToken, scopeToOrganization, requireRole }));
+  app.use('/api/auto', createAutomatizacionWebhook({ automatizacion: automatizacionProcesos, correos: correosAutomaticos }));
+  app.use('/api/automatizacion', createAutomatizacionRouter({ pool, automatizacion: automatizacionProcesos, correos: correosAutomaticos, verifyToken, scopeToOrganization, requireRole }));
 }
 const iaMarketing = require('./motor/ia').createIa({ pool });
 app.use(
@@ -13611,6 +13612,7 @@ async function start() {
     '*/5 * * * *',
     () => {
       automatizacionProcesos.reintentarPendientes().catch((e) => console.error('[automatizacion-cron]', e.message));
+      correosAutomaticos.reintentarPendientes().catch((e) => console.error('[correos-cron]', e.message));
     },
     { timezone: cronTz },
   );

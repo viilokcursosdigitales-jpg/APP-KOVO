@@ -1509,3 +1509,23 @@ ALTER TABLE auto_actividad ENABLE ROW LEVEL SECURITY;
 -- Cuando se conecta Pancake, la clave pasa a pancake_connections.
 ALTER TABLE auto_conexiones ADD COLUMN IF NOT EXISTS crm_config JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE auto_conexiones ADD COLUMN IF NOT EXISTS crm_api_key_enc TEXT;
+-- Correos automáticos: cuando un prospecto del CRM pasa a una etapa, KOVO le envía una plantilla con el servicio de envío
+-- de la empresa (Brevo, Resend o SMTP). token: parte secreta de la dirección que se pega en el CRM. clave_enc: API key o
+-- contraseña SMTP cifrada. auto_correo_envios: qué regla ya se envió a qué prospecto (una sola vez).
+CREATE TABLE IF NOT EXISTS auto_correo (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  config JSONB NOT NULL DEFAULT '{}'::jsonb,
+  clave_enc TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS auto_correo_envios (
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  regla_id TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, regla_id, record_id)
+);
+ALTER TABLE auto_correo ENABLE ROW LEVEL SECURITY;
+ALTER TABLE auto_correo_envios ENABLE ROW LEVEL SECURITY;

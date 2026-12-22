@@ -245,7 +245,7 @@ export default function AutomatizacionCrmPage() {
 
               <section style={card('#22d3ee')}>
                 <h2 style={h2}>Dirección para tu agenda</h2>
-                <p style={sub}>Pégala en Cal.com → tu evento → Webhooks, con los avisos «Reserva creada», «Reserva reprogramada» y «Reserva cancelada».</p>
+                <p style={sub}>Pégala en Cal.com → tu evento → Webhooks, con los avisos «Reserva creada» y «Reserva cancelada» (una reprogramación llega como cancelación + reserva nueva).</p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <code style={{ flex: 1, background: ds.bgSubtle, border: '1px dashed #b8c2dc', borderRadius: 10, padding: '10px 12px', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.webhookUrl}</code>
                   <button
