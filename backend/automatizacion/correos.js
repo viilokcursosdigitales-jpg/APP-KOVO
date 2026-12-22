@@ -18,7 +18,7 @@
 
 const crypto = require('crypto');
 const { encryptShopifyToken, decryptShopifyToken } = require('../shopifyTokenCrypto');
-const { crmRequest, fetchLeadStatuses, statusResolver } = require('../pancake/pancakeCrm');
+const { crmRequest, fetchLeads, fetchLeadStatuses, statusResolver } = require('../pancake/pancakeCrm');
 
 const PROVEEDORES = ['brevo', 'resend', 'smtp'];
 const MAX_INTENTOS = 3;
@@ -243,9 +243,29 @@ async function conexionCrm(pool, orgId) {
   return null;
 }
 
+const claves = (o) => (o && typeof o === 'object' ? Object.keys(o).slice(0, 12).join(', ') : o === null ? 'null' : typeof o);
+
+/**
+ * Lee el prospecto por su id. La respuesta de /record no siempre trae el prospecto en «data» como dice la documentación:
+ * se busca el objeto con ese id y, si no está, se recurre al listado de prospectos (el mismo que usa Cal.com → CRM).
+ */
 async function leerProspecto(auth, recordId) {
-  const data = await crmRequest(auth, `/record/${encodeURIComponent(recordId)}`, { params: { table_name: 'lead' } });
-  return data && data.id ? data : null;
+  const id = String(recordId);
+  let pista = '';
+  try {
+    const json = await crmRequest(auth, `/record/${encodeURIComponent(id)}`, { params: { table_name: 'lead' }, entero: true });
+    const d = json.data;
+    const hit = [d, d && d.record, d && d.lead, d && d.data, d && d.entries, json.record, json.lead, json]
+      .flat()
+      .find((x) => x && typeof x === 'object' && String(x.id) === id);
+    if (hit) return hit;
+    pista = `respuesta: ${claves(json)}; data: ${claves(d)}`;
+  } catch (e) {
+    pista = e.message;
+  }
+  const lead = (await fetchLeads(auth)).find((l) => l && String(l.id) === id);
+  if (lead) return lead;
+  throw new Error(`no está entre los prospectos; ${pista}`);
 }
 
 /** Id del prospecto en el aviso del CRM: el webhook manda el registro; la acción «Enviar JSON API» puede envolverlo. */
@@ -304,7 +324,7 @@ function createCorreos({ pool }) {
       return 0;
     }
 
-    let motivo = 'no es un prospecto o ya no existe';
+    let motivo = '';
     const lead = await leerProspecto(auth, recordId).catch((e) => {
       motivo = e.message;
       return null;
@@ -391,7 +411,7 @@ function createCorreos({ pool }) {
   /** Último aviso del CRM y qué se hizo con él: sin esto no se distingue «no llegó» de «llegó y no tocaba enviar». */
   async function anotarAviso(orgId, detalle) {
     await pool
-      .query('UPDATE auto_correo SET ultimo_aviso = $2::jsonb WHERE organization_id = $1', [orgId, JSON.stringify({ fecha: new Date().toISOString(), detalle: texto(detalle, 300) })])
+      .query('UPDATE auto_correo SET ultimo_aviso = $2::jsonb WHERE organization_id = $1', [orgId, JSON.stringify({ fecha: new Date().toISOString(), detalle: texto(detalle, 600) })])
       .catch((e) => console.error('[correos] último aviso', orgId, e.message));
   }
 
@@ -417,6 +437,8 @@ function createCorreos({ pool }) {
       let detalle = 'Recibido';
       try {
         await atenderProspecto(orgId, recordId, { nota: (t) => { detalle = t; } });
+        // Solo nombres de campos, nunca los datos del prospecto.
+        if (detalle.startsWith('No se pudo leer')) detalle = `${detalle} · campos del aviso: ${claves(body)}`;
       } catch (e) {
         detalle = `No se pudo revisar (${e.message})`;
         console.error('[correos] aviso', orgId, e.message);

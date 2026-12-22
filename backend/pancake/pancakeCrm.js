@@ -27,7 +27,7 @@ const MIN_INTERVAL_MS = Number(process.env.PANCAKE_CRM_INTERVAL_MS || 50_000);
 const MAX_WRITES = 100;
 
 /** Llamada a la API del CRM. Los errores nunca incluyen la URL: lleva la API key. */
-async function crmRequest({ workspaceId, apiKey }, path, { params, body } = {}) {
+async function crmRequest({ workspaceId, apiKey }, path, { params, body, entero = false } = {}) {
   const url = new URL(`${CRM_BASE}/workspaces/${encodeURIComponent(workspaceId)}${path}`);
   for (const [k, v] of Object.entries(params || {})) if (v) url.searchParams.set(k, String(v));
   url.searchParams.set('api_key', apiKey);
@@ -51,7 +51,7 @@ async function crmRequest({ workspaceId, apiKey }, path, { params, body } = {}) 
     const why = res.status === 401 || res.status === 403 ? 'la API key o el ID del espacio no son válidos' : (json && json.message) || `respuesta ${res.status}`;
     throw new Error(`Pancake CRM: ${why}`);
   }
-  return json.data;
+  return entero ? json : json.data;
 }
 
 // Estados propios del CRM, que la API entrega en vietnamita: «Convertido», «Sin potencial» y «Fusionado» no son etapas
@@ -450,4 +450,4 @@ async function syncCrm(pool, conn, { force = false, minMs = MIN_INTERVAL_MS } = 
   }
 }
 
-module.exports = { crmRequest, leadChannel, leadPageId, leadTags, sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };
+module.exports = { crmRequest, fetchLeads, leadChannel, leadPageId, leadTags, sanitizeCrmConfig, statusStages, statusResolver, fetchLeadStatuses, matchLeads, decide, syncCrm };
