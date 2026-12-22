@@ -177,7 +177,14 @@ async function enviar(config, clave, { para, asunto, html, texto: txt }) {
       textContent: txt,
     });
     if (!res.ok) {
-      const why = res.status === 401 ? 'la clave de API de Brevo no es válida' : (json && json.message) || `respuesta ${res.status}`;
+      const motivo = (json && json.message) || `respuesta ${res.status}`;
+      // Brevo también contesta 401 cuando no reconoce la IP: se muestra su motivo para no confundirlo con una clave mala.
+      let why = motivo;
+      if (res.status === 401) {
+        if (/\bIP\b/i.test(motivo)) why = `Brevo bloqueó la IP del servidor de KOVO (${motivo})`;
+        else if (/^xsmtpsib-/i.test(clave)) why = 'pegaste una clave SMTP (xsmtpsib-); hace falta una clave de API (xkeysib-)';
+        else why = `la clave de API no es válida (${motivo})`;
+      }
       throw new Error(`Brevo: ${why}`);
     }
     return (json && json.messageId) || '';
