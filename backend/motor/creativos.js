@@ -43,11 +43,17 @@ function createCreativos({ pool, ia, cerebro, fetchImpl = globalThis.fetch }) {
       const pieza = q.rows[0];
       if (!pieza) throw new MotorError('No encontré esa pieza.');
 
+      // La ficha guarda hasta 20.000 caracteres: no se genera si la versión nueva no va a caber.
+      if (String(pieza.script || '').length > 14000) throw new MotorError('Esta tarjeta ya tiene mucho texto. Borra las versiones que no uses y vuelve a intentar.');
+
       const estado = await ia.leer(orgId);
       if (estado.gasto_mes_usd >= estado.tope_usd) throw new MotorError(`Llegaste al tope de IA de este mes (${estado.tope_usd} USD). Súbelo en Conexión con Claude.`);
       const llave = await ia.obtenerLlave(orgId);
       if (!llave) throw new MotorError('Primero conecta la llave de Anthropic de tu empresa.');
       const adn = sinLogo((await cerebro.leer(orgId)).cerebro);
+
+      // Para «más corto» u «otro gancho» hace falta la última versión escrita.
+      const actual = String(pieza.script || '').split('\n\n———\n\n').pop().slice(0, 6000);
 
       let r;
       try {
@@ -60,7 +66,7 @@ function createCreativos({ pool, ia, cerebro, fetchImpl = globalThis.fetch }) {
             output_config: { effort: 'medium' },
             fallbacks: 'default',
             system: `${SISTEMA}\n\nADN de marca:\n${JSON.stringify(adn)}`,
-            messages: [{ role: 'user', content: `Crea ${FORMATOS[pieza.kind] || 'la pieza'}.\n${pieza.segment ? `Cliente ideal: ${pieza.segment}\n` : ''}${pieza.notes ? `Notas: ${pieza.notes}\n` : ''}Lo que pido: ${pedido}` }],
+            messages: [{ role: 'user', content: `Crea ${FORMATOS[pieza.kind] || 'la pieza'}.\n${pieza.segment ? `Cliente ideal: ${pieza.segment}\n` : ''}${pieza.notes ? `Notas: ${pieza.notes}\n` : ''}${actual ? `Texto actual:\n${actual}\n\nDevuelve la pieza completa con este cambio. ` : ''}Lo que pido: ${pedido}` }],
           }),
           signal: AbortSignal.timeout(120_000),
         });

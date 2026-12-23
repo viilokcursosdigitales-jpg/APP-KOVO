@@ -4,10 +4,12 @@ import { Card } from '../control/ui';
 import { ds } from '../design-system/ds';
 import { buttonSt } from '../fisico/format';
 import { Notice } from '../fisico/ui';
-import { ANGLES, TYPE_LABEL, useTeam, type Funnel, type MkType, type Piece, type Slide, type Stage } from './api';
+import { sendJson } from '../fisico/data';
+import { ANGLES, loadList, TYPE_LABEL, useTeam, type Funnel, type MkType, type Piece, type Slide, type Stage } from './api';
 import { NetworkLogo } from './CardBits';
 import { FUNNEL_INFO, NETWORKS } from './cards';
 import { DESTINOS, KINDS } from './creativos';
+import { GenerarTexto } from './GenerarTexto';
 import { PieceImagePanel, type PieceImage } from './PieceImages';
 import { area, input } from './shared';
 import { useCanEdit } from './useCanEdit';
@@ -167,6 +169,20 @@ export function PieceEditor({ piece, images, onImages, onSave, onDelete, onClose
           <input style={input} value={f.link} disabled={!canEdit} onChange={(e) => set('link', e.target.value)} />
         </Field>
       </div>
+      {canEdit ? (
+        <GenerarTexto
+          titulo={f.title}
+          notas={f.notes}
+          onGenerar={async (prompt) => {
+            // Primero se guarda lo que esté editado, para que la IA lea eso y no se pierda.
+            await onSave(f);
+            await sendJson('/api/ia/creativo', 'POST', { id: piece.id, prompt });
+            const fresh = (await loadList<Piece>('pieces')).find((x) => x.id === piece.id);
+            if (fresh) setF((cur) => ({ ...cur, script: fresh.script, stage: fresh.stage }));
+            await onImages();
+          }}
+        />
+      ) : null}
       <div style={{ marginTop: 10 }}>
         <Field label="Guion o texto" hint="Gancho, desarrollo y cierre. Para un vídeo, aquí va lo que se dice.">
           <textarea style={{ ...area, minHeight: 130 }} value={f.script} disabled={!canEdit} onChange={(e) => set('script', e.target.value)} />

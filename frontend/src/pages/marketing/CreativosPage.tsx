@@ -2,7 +2,7 @@
  * Creativos: se elige por dónde se va a vender y se trabajan las piezas en el tablero de ese camino.
  * Son las mismas piezas de Producción creativa, separadas por destino.
  */
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { IconPlus, IconSparkles, IconX } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
 import { Page } from '../../control/ui';
@@ -16,7 +16,7 @@ import { buttonSt } from '../../fisico/format';
 import { Notice } from '../../fisico/ui';
 import { loadList, STAGES, useRows, type Funnel, type Piece, type Stage } from '../../marketing/api';
 import type { Cerebro } from '../../marketing/cerebro';
-import { DESTINOS, destinoDe, fraseClaude, kindLabel, piezasDe, SOCIAL, type Destino } from '../../marketing/creativos';
+import { DESTINOS, destinoDe, kindLabel, piezasDe, SOCIAL, type Destino } from '../../marketing/creativos';
 import { PieceEditor } from '../../marketing/PieceEditor';
 import { PieceThumb, usePieceImages } from '../../marketing/PieceImages';
 import { area, input } from '../../marketing/shared';
@@ -30,7 +30,7 @@ const label: CSSProperties = { display: 'grid', gap: 6, fontSize: 12, fontWeight
 const tag: CSSProperties = { display: 'inline-block', fontSize: 11, fontWeight: 700, borderRadius: 6, padding: '2px 7px', background: ds.bgSubtle, color: ds.textSecondary };
 
 type Nueva = { title: string; kind: string; segment: string; notes: string };
-type Modo = 'ia' | 'claude' | 'mano';
+type Modo = 'ia' | 'mano';
 
 function PanelNuevo({ destino, tipo, onCerrar, onCrear }: { destino: Destino; tipo: (typeof SOCIAL)[number] | null; onCerrar: () => void; onCrear: (n: Nueva, modo: Modo, prompt: string) => Promise<void> }) {
   const def = destinoDe(destino)!;
@@ -110,18 +110,24 @@ function PanelNuevo({ destino, tipo, onCerrar, onCrear }: { destino: Destino; ti
           <textarea style={{ ...area, minHeight: 90 }} value={idea} placeholder="Ejemplo: un reel para una joyería sobre los mensajes que se quedan sin responder" onChange={(e) => setIdea(e.target.value)} />
         </label>
         <div style={{ background: '#eef4ff', borderRadius: 12, padding: '10px 12px', fontSize: 12.5, color: '#081134' }}>
-          {conLlave ? 'KOVO escribe el texto con tu ADN de marca y tu llave de Anthropic (cuenta para tu tope mensual). No genera imágenes.' : (
+          {conLlave ? (
+            'KOVO escribe el texto con tu ADN de marca y tu llave de Anthropic (cuenta para tu tope mensual). No genera imágenes.'
+          ) : (
             <>
-              «Crear con mi Claude» guarda la tarjeta y copia la frase para tu Claude. Para que el texto salga aquí mismo, <Link to="/conexion-claude-api">conecta tu llave de Anthropic</Link>.
+              Para que KOVO escriba el texto, <Link to="/conexion-claude-api">conecta una vez tu llave de Anthropic</Link>. Mientras tanto puedes guardar la idea.
             </>
           )}
         </div>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" style={primary} disabled={busy} onClick={() => void crear(conLlave ? 'ia' : 'claude')}>
-            <IconSparkles size={15} aria-hidden /> {conLlave ? (busy ? 'Creando…' : 'Crear con IA') : 'Crear con mi Claude'}
+          {conLlave ? (
+            <button type="button" style={primary} disabled={busy} onClick={() => void crear('ia')}>
+              <IconSparkles size={15} aria-hidden /> {busy ? 'Creando…' : 'Crear con IA'}
+            </button>
+          ) : null}
+          <button type="button" style={conLlave ? soft : primary} disabled={busy} onClick={() => void crear('mano')}>
+            {conLlave ? 'Crear a mano' : 'Guardar idea'}
           </button>
-          <button type="button" style={soft} disabled={busy} onClick={() => void crear('mano')}>Crear a mano</button>
         </div>
       </div>
     </div>
@@ -140,6 +146,11 @@ export default function CreativosPage() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
+  const ficha = useRef<HTMLDivElement>(null);
+  // La ficha se abre debajo del tablero: se lleva a la vista para que se note.
+  useEffect(() => {
+    ficha.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [openId]);
 
   const def = destinoDe(destino)!;
   const todas = pieces.rows || [];
@@ -182,17 +193,7 @@ export default function CreativosPage() {
       }
       return;
     }
-    if (modo === 'mano') {
-      setOpenId(row.id);
-      return;
-    }
-    const frase = fraseClaude(row.id, row.title);
-    try {
-      await navigator.clipboard.writeText(frase);
-      setAviso('Tarjeta creada y frase copiada. Pégala en tu Claude.');
-    } catch {
-      setAviso(`Tarjeta creada. Pídele a tu Claude: ${frase}`);
-    }
+    setOpenId(row.id);
   };
 
   const chip = (valor: string, texto: string) => (
@@ -298,6 +299,11 @@ export default function CreativosPage() {
                       <span style={tag}>{kindLabel(p.kind)}</span>
                       {p.segment ? <span style={tag}>{p.segment}</span> : null}
                     </div>
+                    {canEdit && !p.script ? (
+                      <button type="button" onClick={() => setOpenId(p.id)} style={{ ...primary, justifyContent: 'center', fontSize: 12, padding: '7px 9px' }}>
+                        <IconSparkles size={14} aria-hidden /> Generar texto
+                      </button>
+                    ) : null}
                   </div>
                 ))}
                 {dragId != null ? <DropSlot active={overCol === st} /> : null}
@@ -311,6 +317,7 @@ export default function CreativosPage() {
           </p>
         ) : null}
         {opened ? (
+          <div key={`ficha-${opened.id}`} ref={ficha}>
           <PieceEditor
             key={opened.id}
             piece={opened}
@@ -324,6 +331,7 @@ export default function CreativosPage() {
             onDelete={() => pieces.remove(opened.id)}
             onClose={() => setOpenId(null)}
           />
+          </div>
         ) : null}
       </Loading>
       {nuevo ? <PanelNuevo destino={destino} tipo={tipo} onCerrar={() => setNuevo(false)} onCrear={crear} /> : null}

@@ -43,7 +43,3 @@ export const SOCIAL: { id: Funnel; nombre: string; descripcion: string; color: s
 
 /** Las piezas de un destino, filtradas por formato ('' = todos). */
 export const piezasDe = (piezas: Piece[], destino: Destino, formato = '') => piezas.filter((p) => p.destino === destino && (!formato || p.kind === formato));
-
-/** Frase para que el Claude de la persona desarrolle una pieza con el conector. */
-export const fraseClaude = (id: number, titulo: string) =>
-  `Desarrolla en KOVO la pieza ${id} («${titulo}») del módulo Creativos. Lee primero kovo_creativos, escribe el guion con mi ADN de marca sin inventar datos, enséñamelo y, cuando diga que sí, guárdalo con kovo_guardar_creativo.`;
