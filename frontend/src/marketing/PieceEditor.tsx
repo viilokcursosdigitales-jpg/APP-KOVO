@@ -9,6 +9,7 @@ import { ANGLES, loadList, TYPE_LABEL, useTeam, type Funnel, type MkType, type P
 import { NetworkLogo } from './CardBits';
 import { FUNNEL_INFO, NETWORKS } from './cards';
 import { DESTINOS, KINDS } from './creativos';
+import { GenerarMedia } from './GenerarMedia';
 import { GenerarTexto } from './GenerarTexto';
 import { PieceImagePanel, type PieceImage } from './PieceImages';
 import { area, input } from './shared';
@@ -180,6 +181,15 @@ export function PieceEditor({ piece, images, onImages, onSave, onDelete, onClose
             const fresh = (await loadList<Piece>('pieces')).find((x) => x.id === piece.id);
             if (fresh) setF((cur) => ({ ...cur, script: fresh.script, stage: fresh.stage }));
             await onImages();
+          }}
+        />
+      ) : null}
+      {canEdit ? (
+        <GenerarMedia
+          id={piece.id}
+          onImagen={async () => {
+            const stage = await onImages();
+            if (stage) set('stage', stage);
           }}
         />
       ) : null}

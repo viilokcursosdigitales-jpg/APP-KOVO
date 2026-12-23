@@ -1484,6 +1484,7 @@ app.use(
 );
 const creativosIa = require('./motor/creativos').createCreativos({ pool, ia: iaMarketing, cerebro: cerebroMarketing });
 app.use('/api/ia', require('./routes/ia')({ pool, ia: iaMarketing, creativos: creativosIa, verifyToken, scopeToOrganization, requireRole }));
+app.use('/api/kie', require('./routes/kie')({ pool, kie: require('./motor/kie').createKie({ pool }), verifyToken, scopeToOrganization, requireRole }));
 app.use(require('./routes/claudeConector')({ pool, motor: motorCreativo, cerebro: cerebroMarketing, base: baseMarketing, agentes: agentesMarketing, verifyToken, getRoleTier, computeSubscriptionAccess }));
 
 // Proyectos en curso para empresas de servicios: etapas, entregas, tareas y horas.

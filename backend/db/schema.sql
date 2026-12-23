@@ -1359,6 +1359,31 @@ CREATE TABLE IF NOT EXISTS mk_ai_usage (
 CREATE INDEX IF NOT EXISTS mk_ai_usage_org_created ON mk_ai_usage (organization_id, created_at);
 ALTER TABLE mk_ai_usage ENABLE ROW LEVEL SECURITY;
 
+-- KIE.ai (imágenes y videos): llave cifrada por empresa y los trabajos pedidos, con su costo estimado.
+CREATE TABLE IF NOT EXISTS mk_kie_keys (
+  organization_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  key_enc TEXT,
+  last4 TEXT,
+  cap_usd NUMERIC(10,2) NOT NULL DEFAULT 20,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE mk_kie_keys ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS mk_kie_jobs (
+  id BIGSERIAL PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  piece_id INTEGER NOT NULL REFERENCES mk_pieces(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'creando',
+  cost_usd NUMERIC(10,4) NOT NULL DEFAULT 0,
+  result_url TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mk_kie_jobs_org_created ON mk_kie_jobs (organization_id, created_at);
+ALTER TABLE mk_kie_jobs ENABLE ROW LEVEL SECURITY;
+
 -- Sistema agéntico: agentes por empresa, con cerebro, horario y responsable. Todo acotado por organization_id.
 CREATE TABLE IF NOT EXISTS ag_config (
   organization_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,

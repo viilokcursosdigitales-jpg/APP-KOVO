@@ -131,4 +131,4 @@ function createIa({ pool, fetchImpl = globalThis.fetch }) {
   };
 }
 
-module.exports = { createIa };
+module.exports = { createIa, cifrar, descifrar, claveDeCifrado };

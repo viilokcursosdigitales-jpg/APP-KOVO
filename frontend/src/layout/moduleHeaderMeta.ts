@@ -86,6 +86,7 @@ const ROUTES: Record<string, ModuleHeaderMeta> = {
   '/conexion-pancake': m('integraciones', 'Conexión Pancake', 'Tus conversaciones de venta'),
   '/conexion-pancake-crm': m('integraciones', 'Conexión CRM de Pancake', 'Los estados de tus prospectos'),
   '/conexion-claude': m('integraciones', 'Conexión con Claude', 'Tu Claude trabajando con esta empresa'),
+  '/conexion-kie': m('integraciones', 'KIE.ai', 'Imágenes y videos con tu llave'),
   '/conexion-claude-api': m('integraciones', 'Claude API', 'La llave de IA de esta empresa'),
   '/conexion-whop': m('integraciones', 'Conexión con Whop', 'Tus cobros conectados a KOVO'),
 
@@ -100,7 +101,7 @@ const ROUTES: Record<string, ModuleHeaderMeta> = {
 };
 
 /** Pantallas con encabezado propio o que no llevan: se quedan como están. */
-const OWN_HEADER = ['/admin/comprobantes', '/automatizacion/crm-pancake', '/automatizacion/correos', '/marketing/servicios/cerebro', '/marketing/servicios/recomiendame', '/marketing/servicios/agentes', '/marketing/servicios/agentico', '/marketing/servicios/agentico/agentes', '/marketing/servicios/agentico/ejecucion', '/marketing/servicios/agentico/revision', '/conexion-claude-api', '/marketing/servicios/creativos', '/marketing/servicios/motor', '/marketing/servicios/produccion', '/organigrama', '/archivos', '/panel', '/conexion-dominio', '/conexion-drive', '/reporte-dropi'];
+const OWN_HEADER = ['/admin/comprobantes', '/automatizacion/crm-pancake', '/automatizacion/correos', '/marketing/servicios/cerebro', '/marketing/servicios/recomiendame', '/marketing/servicios/agentes', '/marketing/servicios/agentico', '/marketing/servicios/agentico/agentes', '/marketing/servicios/agentico/ejecucion', '/marketing/servicios/agentico/revision', '/conexion-claude-api', '/conexion-kie', '/marketing/servicios/creativos', '/marketing/servicios/motor', '/marketing/servicios/produccion', '/organigrama', '/archivos', '/panel', '/conexion-dominio', '/conexion-drive', '/reporte-dropi'];
 
 const clean = (pathname: string) => pathname.replace(/\/+$/, '') || '/';
 
