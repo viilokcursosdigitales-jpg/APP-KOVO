@@ -158,7 +158,7 @@ function SidebarNav({ mobile }: { mobile: boolean }) {
   // Productos físicos: un tablero por canal de venta; el detalle (campañas, ciclos de venta, productos) se abre desde ahí.
   const marketing: NavItem[] = [
     { to: '/marketing/tablero', label: 'Tablero', icon: <IconLayout />, moduleId: 'embudos_venta', models: FISICO },
-    { to: '/marketing/servicios/cerebro', label: 'Cerebro', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
+    { to: '/marketing/servicios/cerebro', label: 'ADN de marca', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/recomiendame', label: 'Recomiéndame todo', icon: <IconTrendingUp />, moduleId: 'embudos_venta', models: ['servicio'] },
     { to: '/marketing/servicios/agentico', label: 'Inicio', icon: <IconLayout />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },
     { to: '/marketing/servicios/agentico/agentes', label: 'Agentes', icon: <IconShield />, moduleId: 'embudos_venta', models: ['servicio'], section: 'Sistema agéntico' },

@@ -18,6 +18,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { MotorError } = require('../motor/datos');
 const imagenes = require('../motor/imagenes');
+const { sinLogo } = require('../motor/cerebro');
 
 const ACCESS_TTL_S = 3600;
 const CODE_TTL_S = 300;
@@ -55,22 +56,28 @@ function buildTools(motor, pool, cerebro, base, agentes) {
   return [
     {
       name: 'kovo_cerebro',
-      description: 'Devuelve el Cerebro de marketing de la empresa: quién es, su marca y tono, sus ofertas, sus avatares y lo que ya aprendió. Léelo antes de investigar, escribir o proponer cualquier cosa para esta empresa, y antes de guardar cambios en él.',
+      description: 'Devuelve el ADN de marca (Cerebro) de la empresa: quién es, su marca, voz e identidad visual, sus ofertas, sus avatares y lo que ya aprendió. Léelo antes de investigar, escribir o proponer cualquier cosa para esta empresa, y antes de guardar cambios en él.',
       inputSchema: obj({}),
       readOnly: true,
-      run: async (ctx) => ({ empresa: ctx.empresa, ...(await cerebro.leer(ctx.orgId)) }),
+      run: async (ctx) => {
+        const r = await cerebro.leer(ctx.orgId);
+        return { empresa: ctx.empresa, ...r, cerebro: sinLogo(r.cerebro) };
+      },
     },
     {
       name: 'kovo_guardar_cerebro',
-      description: 'Guarda secciones del Cerebro de marketing. Cada sección que mandes REEMPLAZA entera a la anterior (manda también lo que quieras conservar, leído con kovo_cerebro); las que no mandes no cambian. Para llenarlo, entrevista a la persona con pocas preguntas cada vez, enséñale lo que vas a guardar y guarda cuando diga que sí. No inventes datos, cifras ni casos.',
+      description: 'Guarda secciones del Cerebro de marketing. En empresa y marca solo cambian los campos que mandes. Ofertas, avatares y aprendizajes REEMPLAZAN la lista entera (manda también lo que quieras conservar, leído con kovo_cerebro). Las secciones que no mandes no cambian. Para llenarlo, entrevista a la persona con pocas preguntas cada vez, enséñale lo que vas a guardar y guarda cuando diga que sí. No inventes datos, cifras ni casos.',
       inputSchema: obj({
-        empresa: obj({ dueno: S('Quién es el dueño'), que_hace: S('Qué hace la empresa'), meta: S('Meta del negocio'), historia: S('Historia real'), tiempo: S('Cuánto tiempo puede dedicar la persona al marketing') }),
-        marca: obj({ colores: many(S('Color en formato #rrggbb')), tono: S('Cómo habla la marca'), si_decimos: S('Palabras y expresiones que sí usa'), nunca_decimos: S('Lo que nunca dice'), pilares: S('Pilares de contenido') }),
+        empresa: obj({ dueno: S('Quién es el dueño'), que_hace: S('Qué hace la empresa'), meta: S('Meta del negocio'), historia: S('Historia real'), tiempo: S('Cuánto tiempo puede dedicar la persona al marketing'), proposito: S('Para qué existe la marca'), valores: S('Lo que la marca no negocia'), diferencial: S('Por qué elegirla y no a otra') }),
+        marca: obj({ colores: many(S('Color en formato #rrggbb')), tono: S('Cómo habla la marca'), si_decimos: S('Palabras y expresiones que sí usa'), nunca_decimos: S('Lo que nunca dice'), pilares: S('Pilares de contenido'), frase: S('Promesa o frase de marca'), canales: S('Redes y canales'), tipografias: S('Tipografías de títulos y textos'), fotos: S('Estilo de fotos e imágenes') }),
         ofertas: fila({ nombre: S('Nombre de la oferta'), descripcion: S('Qué es y para quién'), precio: S('Precio con moneda; vacío si no se sabe') }, ['nombre']),
         avatares: fila({ nombre: S('Nombre corto del avatar'), descripcion: S('Quién es, qué le duele, qué quiere') }, ['nombre']),
         aprendizajes: fila({ tema: S('Gancho, formato, objeción, descartado…'), texto: S('Qué se aprendió y con qué evidencia') }, ['texto']),
       }),
-      run: async (ctx, a) => ({ guardado: 'Cerebro actualizado. La persona lo ve en KOVO, en Marketing › Cerebro.', ...(await cerebro.guardar(ctx.orgId, a)) }),
+      run: async (ctx, a) => {
+        const r = await cerebro.guardar(ctx.orgId, a);
+        return { guardado: 'ADN de marca actualizado. La persona lo ve en KOVO, en Marketing › ADN de marca.', ...r, cerebro: sinLogo(r.cerebro) };
+      },
     },
     {
       name: 'kovo_base',
@@ -119,8 +126,10 @@ function buildTools(motor, pool, cerebro, base, agentes) {
       readOnly: true,
       run: async (ctx) => {
         const d = await agentes.leer(ctx.orgId, null);
+        const adn = await cerebro.leer(ctx.orgId);
         return {
           empresa: ctx.empresa,
+          adn_de_marca: sinLogo(adn.cerebro),
           agentes: d.agentes.filter((a) => !a.tecnico).map((a) => ({ slug: a.slug, nombre: a.nombre, descripcion: a.descripcion, activo: a.activo })),
           carpetas: d.carpetas.map((c) => ({ id: c.id, nombre: c.nombre, flujos: c.flujos })),
           flujos_guardados: d.flujos.map((f) => ({ id: f.id, carpeta: f.carpeta, nombre: f.nombre, pasos: f.pasos.length, veces_lanzado: f.veces })),
@@ -130,6 +139,7 @@ function buildTools(motor, pool, cerebro, base, agentes) {
             'tipo "tu": lo hace la persona (dar un dato, aprobar). tipo "agente": lo hace un agente (pon su slug). tipo "auto": lo hará el sistema; por ahora la persona lo marca como hecho. tipo "entregable": lo que recibe la persona al final; ponlo como última tarjeta.',
             'Los pasos sin "despues" empiezan a la vez. Úsalo para trabajo en paralelo y junta los resultados en un paso que dependa de todos.',
             'Pon un paso "tu" para pedir datos que solo la persona tiene y otro al final para que apruebe el resultado.',
+            'Arma los pasos según adn_de_marca (voz, cliente, oferta e identidad). Si falta algo del ADN que un agente necesita, pon un paso "tu" que lo pida.',
             'Nunca inventes datos de la empresa en los textos de los pasos. Si falta un dato, haz un paso "tu" que lo pida.',
             'Tú solo guardas el flujo. La persona lo ve en KOVO, en Sistema agéntico › Inicio, dentro de su carpeta, y lo lanza cuando quiera.',
           ],
