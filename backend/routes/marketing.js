@@ -20,7 +20,8 @@ const MAX_AMOUNT = 1e12;
 const STEPS = ['investigacion', 'segmento', 'oferta', 'mecanismo', 'mensaje', 'meta', 'traspaso'];
 const STEP_STATUS = ['pendiente', 'en_curso', 'listo'];
 const TYPES = ['organico', 'pago', 'hibrido', 'referido'];
-const KINDS = ['reel', 'carrusel', 'historia', 'anuncio', 'pagina', 'video', 'otro'];
+const KINDS = ['reel', 'carrusel', 'historia', 'anuncio', 'pagina', 'video', 'otro', 'anuncio_imagen', 'anuncio_video', 'mensajes', 'seccion_web', 'vsl', 'carta_tsl', 'anuncio_vsl'];
+const DESTINOS = ['social', 'whatsapp', 'web', 'tsl_vsl'];
 const STAGES = ['idea', 'guion', 'edicion', 'revision', 'publicada'];
 const FUNNEL = ['atraer', 'nutrir', 'cerrar', 'conectar'];
 const NETWORKS = ['instagram', 'facebook', 'tiktok', 'youtube'];
@@ -72,7 +73,7 @@ const SPECS = {
   pieces: {
     table: 'mk_pieces',
     order: 'created_at DESC',
-    cols: ['title', 'kind', 'stage', 'segment', 'angle', 'mk_type', 'funnel_stage', 'network', 'owner_user_id', 'script', 'slides', 'due_on', 'published_on', 'link', 'notes'],
+    cols: ['destino', 'title', 'kind', 'stage', 'segment', 'angle', 'mk_type', 'funnel_stage', 'network', 'owner_user_id', 'script', 'slides', 'due_on', 'published_on', 'link', 'notes'],
     json: ['slides'],
     clean(b, current) {
       const c = current || {};
@@ -82,6 +83,7 @@ const SPECS = {
       const published = b.published_on !== undefined ? dateOrNull(b.published_on) : c.published_on || null;
       return {
         value: {
+          destino: oneOf(b.destino !== undefined ? b.destino : c.destino, DESTINOS, ''),
           title,
           kind: oneOf(b.kind !== undefined ? b.kind : c.kind, KINDS, 'reel'),
           stage,

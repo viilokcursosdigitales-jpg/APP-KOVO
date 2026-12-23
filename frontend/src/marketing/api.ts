@@ -10,6 +10,7 @@ export type Slide = { title: string; body: string };
 
 export type Piece = {
   id: number;
+  destino: string;
   title: string;
   kind: string;
   stage: Stage;

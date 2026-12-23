@@ -1104,6 +1104,8 @@ ALTER TABLE mk_strategy ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mk_pieces ADD COLUMN IF NOT EXISTS network TEXT NOT NULL DEFAULT '';
 ALTER TABLE mk_pieces ADD COLUMN IF NOT EXISTS owner_user_id INTEGER REFERENCES users (id) ON DELETE SET NULL;
 ALTER TABLE organization_members ADD COLUMN IF NOT EXISTS job_title TEXT NOT NULL DEFAULT '';
+-- Por dónde se va a vender con la pieza (módulo Creativos): social, whatsapp, web o tsl_vsl; vacío si no se ha elegido.
+ALTER TABLE mk_pieces ADD COLUMN IF NOT EXISTS destino TEXT NOT NULL DEFAULT '';
 ALTER TABLE mk_pieces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mk_leads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mk_tests ENABLE ROW LEVEL SECURITY;

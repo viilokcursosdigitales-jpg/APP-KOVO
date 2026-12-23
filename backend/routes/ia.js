@@ -15,7 +15,7 @@ const { MotorError } = require('../motor/datos');
 // Lo que se escribe en los registros nunca lleva una llave, ni por accidente.
 const seguro = (m) => String(m).replace(/sk-ant-[A-Za-z0-9_-]+/g, '[llave]');
 
-module.exports = function createIaRouter({ pool, ia, verifyToken, scopeToOrganization, requireRole }) {
+module.exports = function createIaRouter({ pool, ia, creativos, verifyToken, scopeToOrganization, requireRole }) {
   const router = express.Router();
   router.use(verifyToken, scopeToOrganization, requireRole('owner', 'admin'));
   router.use(async (req, res, next) => {
@@ -53,6 +53,7 @@ module.exports = function createIaRouter({ pool, ia, verifyToken, scopeToOrganiz
     }
   };
 
+  router.post('/creativo', limitar, handle((req) => creativos.generar(req.organizationId, req.body || {})));
   router.get('/', handle((req) => ia.leer(req.organizationId)));
   router.put('/llave', limitar, handle((req) => ia.guardarLlave(req.organizationId, req.body && req.body.llave)));
   router.post('/llave/probar', limitar, handle((req) => ia.probar(req.organizationId)));

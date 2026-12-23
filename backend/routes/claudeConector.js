@@ -241,6 +241,34 @@ function buildTools(motor, pool, cerebro, base, agentes) {
       },
     },
     {
+      name: 'kovo_creativos',
+      description: 'Piezas del módulo Creativos que aún no están publicadas, con su destino (social, whatsapp, web o tsl_vsl), formato, cliente, notas y guion, más el ADN de marca. Úsala antes de kovo_guardar_creativo.',
+      inputSchema: obj({}),
+      readOnly: true,
+      run: async (ctx) => {
+        const [q, adn] = await Promise.all([
+          pool.query("SELECT id, destino, kind AS formato, funnel_stage AS tipo_contenido, stage AS columna, title AS titulo, segment AS cliente, notes AS notas, script AS guion FROM mk_pieces WHERE organization_id=$1 AND destino <> '' AND stage <> 'publicada' ORDER BY id DESC LIMIT 60", [ctx.orgId]),
+          cerebro.leer(ctx.orgId),
+        ]);
+        return { empresa: ctx.empresa, adn_de_marca: sinLogo(adn.cerebro), piezas: q.rows };
+      },
+    },
+    {
+      name: 'kovo_guardar_creativo',
+      description: 'Guarda el guion o texto de una pieza del módulo Creativos y la deja en la columna Guion si estaba en Idea. Respeta el ADN de marca (voz y palabras prohibidas) y no inventes datos ni cifras. Enséñaselo a la persona antes de guardar.',
+      inputSchema: obj({ id: { type: 'integer', description: 'id de la pieza (de kovo_creativos)' }, guion: S('Guion o texto completo') }, ['id', 'guion']),
+      run: async (ctx, a) => {
+        const guion = String(a.guion || '').trim().slice(0, 20000);
+        if (!guion) throw new MotorError('Manda el guion completo.');
+        const q = await pool.query(
+          "UPDATE mk_pieces SET script=$3, stage=CASE WHEN stage='idea' THEN 'guion' ELSE stage END WHERE id=$1 AND organization_id=$2 AND destino <> '' AND stage <> 'publicada' RETURNING title",
+          [Number(a.id) || 0, ctx.orgId, guion],
+        );
+        if (!q.rows[0]) throw new MotorError('No encontré esa pieza en Creativos, o ya está publicada.');
+        return { guardado: `Guion guardado en «${q.rows[0].title}». La persona lo ve en KOVO, en Marketing › Creativos.` };
+      },
+    },
+    {
       name: 'kovo_subir_imagen',
       description: 'Etapas 7 y 8. Da un enlace de un solo uso (10 minutos) para subir la imagen ya diseñada de un anuncio a su tarjeta en Producción creativa, donde la persona la aprueba o pide cambios. Después de llamarla, envía el archivo con un POST a subir_a. Cada subida crea una versión nueva. Los cambios que pida la persona aparecen en kovo_estado, en imagenes de cada pieza.',
       inputSchema: conTipo(obj({ id: { type: 'integer', description: 'id de la pieza' } }, ['id'])),
