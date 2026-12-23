@@ -1558,3 +1558,16 @@ CREATE TABLE IF NOT EXISTS auto_correo_envios (
 ALTER TABLE auto_correo ADD COLUMN IF NOT EXISTS ultimo_aviso JSONB;
 ALTER TABLE auto_correo ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auto_correo_envios ENABLE ROW LEVEL SECURITY;
+
+-- Estados de WhatsApp: cada imagen de una secuencia tiene su posición; el video de un estado se guarda aparte.
+ALTER TABLE mk_piece_images ADD COLUMN IF NOT EXISTS slot INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE mk_kie_jobs ADD COLUMN IF NOT EXISTS slot INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE mk_kie_jobs ADD COLUMN IF NOT EXISTS prompt TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS mk_piece_videos (
+  piece_id INTEGER PRIMARY KEY REFERENCES mk_pieces(id) ON DELETE CASCADE,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE mk_piece_videos ENABLE ROW LEVEL SECURITY;

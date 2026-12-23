@@ -16,7 +16,8 @@ import { buttonSt } from '../../fisico/format';
 import { Notice } from '../../fisico/ui';
 import { loadList, STAGES, useRows, type Funnel, type Piece, type Stage } from '../../marketing/api';
 import type { Cerebro } from '../../marketing/cerebro';
-import { DESTINOS, destinoDe, kindLabel, piezasDe, SOCIAL, type Destino } from '../../marketing/creativos';
+import { DESTINOS, destinoDe, ESTADOS, kindLabel, piezasDe, SOCIAL, type Destino } from '../../marketing/creativos';
+import { EstadoEditor } from '../../marketing/EstadoEditor';
 import { PieceEditor } from '../../marketing/PieceEditor';
 import { PieceThumb, usePieceImages } from '../../marketing/PieceImages';
 import { area, input } from '../../marketing/shared';
@@ -196,6 +197,18 @@ export default function CreativosPage() {
     setOpenId(row.id);
   };
 
+  const crearEstado = async (kind: string, nombre: string) => {
+    setError('');
+    try {
+      const fecha = new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' });
+      const row = await pieces.add({ title: `Estado · ${nombre} · ${fecha}`, kind, destino: 'estados', stage: 'idea', network: def.red });
+      setFormato('');
+      setOpenId(row.id);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const chip = (valor: string, texto: string) => (
     <button key={valor} type="button" aria-pressed={formato === valor} onClick={() => setFormato(valor)} style={{ ...soft, borderRadius: 999, fontSize: 12, fontWeight: 700, padding: '6px 12px', ...(formato === valor ? { background: '#081134', border: '1px solid #081134', color: '#fff' } : {}) }}>
       {texto}
@@ -221,12 +234,12 @@ export default function CreativosPage() {
                 <span style={{ ...tag, justifySelf: 'start', marginTop: 4 }}>{n} {n === 1 ? 'pieza' : 'piezas'}</span>
               </span>
             </button>
-              {canEdit && d.id !== 'social' ? (
+              {canEdit && d.id !== 'social' && d.id !== 'estados' ? (
                 <button type="button" aria-label={`Crear creativo de ${d.nombre}`} onClick={() => { setDestino(d.id); setFormato(''); setSocial(''); setNuevo(true); }} style={{ ...soft, justifyContent: 'center', fontWeight: 700 }}>
                   <IconPlus size={15} aria-hidden /> Crear
                 </button>
               ) : canEdit ? (
-                <span style={{ ...soft, justifyContent: 'center', cursor: 'default', color: ds.textSecondary, fontSize: 12.5 }}>Elige el contenido abajo</span>
+                <span style={{ ...soft, justifyContent: 'center', cursor: 'default', color: ds.textSecondary, fontSize: 12.5 }}>{d.id === 'social' ? 'Elige el contenido abajo' : 'Elige el tipo abajo'}</span>
               ) : null}
             </div>
           );
@@ -262,12 +275,27 @@ export default function CreativosPage() {
         </>
       ) : null}
 
+      {destino === 'estados' ? (
+        <>
+          <h2 style={{ margin: 0, fontSize: 17, color: ds.textPrimary }}>¿Qué estado vas a crear?</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
+            {ESTADOS.map((t) => (
+              <button key={t.kind} type="button" className="kv-destino" disabled={!canEdit} onClick={() => void crearEstado(t.kind, t.nombre)} style={{ textAlign: 'left', background: ds.bgCard, border: `2px solid ${ds.borderCard}`, borderRadius: 16, padding: 14, cursor: 'pointer', display: 'grid', gap: 4, fontFamily: ds.font }}>
+                <b style={{ color: ds.textPrimary, fontSize: 14 }}>{t.nombre}</b>
+                <span style={{ fontSize: 12, color: ds.textSecondary }}>{t.descripcion}</span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: def.color, marginTop: 4 }}>+ Crear</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
       {verTablero ? (
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <h2 style={{ margin: '0 6px 0 0', fontSize: 17, color: ds.textPrimary }}>Tablero · {tipo ? tipo.nombre : def.nombre}</h2>
         {formatos.length > 1 ? chip('', 'Todos') : null}
         {formatos.length > 1 ? formatos.map((f) => chip(f, kindLabel(f))) : null}
-        {canEdit ? (
+        {canEdit && destino !== 'estados' ? (
           <button type="button" style={{ ...primary, marginLeft: 'auto' }} onClick={() => setNuevo(true)}>
             <IconPlus size={15} aria-hidden /> Nuevo creativo
           </button>
@@ -299,7 +327,7 @@ export default function CreativosPage() {
                       <span style={tag}>{kindLabel(p.kind)}</span>
                       {p.segment ? <span style={tag}>{p.segment}</span> : null}
                     </div>
-                    {canEdit && !p.script ? (
+                    {canEdit && !p.script && destino !== 'estados' ? (
                       <button type="button" onClick={() => setOpenId(p.id)} style={{ ...primary, justifyContent: 'center', fontSize: 12, padding: '7px 9px' }}>
                         <IconSparkles size={14} aria-hidden /> Generar texto
                       </button>
@@ -318,6 +346,17 @@ export default function CreativosPage() {
         ) : null}
         {opened ? (
           <div key={`ficha-${opened.id}`} ref={ficha}>
+          {opened.destino === 'estados' ? (
+            <EstadoEditor
+              key={opened.id}
+              piece={opened}
+              images={imgs.byPiece.get(opened.id)}
+              onImages={() => Promise.all([imgs.reload(), pieces.reload()])}
+              onSave={async (p) => void (await pieces.change(opened.id, p))}
+              onDelete={() => pieces.remove(opened.id)}
+              onClose={() => setOpenId(null)}
+            />
+          ) : (
           <PieceEditor
             key={opened.id}
             piece={opened}
@@ -331,6 +370,7 @@ export default function CreativosPage() {
             onDelete={() => pieces.remove(opened.id)}
             onClose={() => setOpenId(null)}
           />
+          )}
           </div>
         ) : null}
       </Loading>

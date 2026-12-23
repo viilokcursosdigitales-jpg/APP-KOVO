@@ -13,6 +13,7 @@
 
 const express = require('express');
 const imagenes = require('../motor/imagenes');
+const videos = require('../motor/videos');
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const YM = /^\d{4}-\d{2}$/;
@@ -20,8 +21,8 @@ const MAX_AMOUNT = 1e12;
 const STEPS = ['investigacion', 'segmento', 'oferta', 'mecanismo', 'mensaje', 'meta', 'traspaso'];
 const STEP_STATUS = ['pendiente', 'en_curso', 'listo'];
 const TYPES = ['organico', 'pago', 'hibrido', 'referido'];
-const KINDS = ['reel', 'carrusel', 'historia', 'anuncio', 'pagina', 'video', 'otro', 'anuncio_imagen', 'anuncio_video', 'mensajes', 'seccion_web', 'vsl', 'carta_tsl', 'anuncio_vsl'];
-const DESTINOS = ['social', 'whatsapp', 'web', 'tsl_vsl'];
+const KINDS = ['reel', 'carrusel', 'historia', 'anuncio', 'pagina', 'video', 'otro', 'anuncio_imagen', 'anuncio_video', 'mensajes', 'seccion_web', 'vsl', 'carta_tsl', 'anuncio_vsl', 'estado_imagen', 'estado_varias', 'estado_video'];
+const DESTINOS = ['social', 'whatsapp', 'web', 'tsl_vsl', 'estados'];
 const STAGES = ['idea', 'guion', 'edicion', 'revision', 'publicada'];
 const FUNNEL = ['atraer', 'nutrir', 'cerrar', 'conectar'];
 const NETWORKS = ['instagram', 'facebook', 'tiktok', 'youtube'];
@@ -379,9 +380,31 @@ module.exports = function createMarketingRouter({ pool, verifyToken, scopeToOrga
       if (!id) return res.status(400).json({ error: 'Registro no válido' });
       const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body && req.body.data_url) || ''));
       if (!m) return res.status(400).json({ error: 'El archivo tiene que ser una imagen PNG, JPG o WebP' });
-      res.status(201).json(await imagenes.guardar(pool, req.organizationId, id, Buffer.from(m[1], 'base64')));
+      res.status(201).json(await imagenes.guardar(pool, req.organizationId, id, Buffer.from(m[1], 'base64'), req.body.slot));
     } catch (e) {
       imgFail(res, 'piece-images POST', e, 'No se pudo subir la imagen');
+    }
+  });
+
+  router.get('/pieces/:id/video', async (req, res) => {
+    try {
+      const id = intIn(req.params.id, 1, 2147483647);
+      const f = id ? await videos.archivo(pool, req.organizationId, id) : null;
+      if (!f) return res.status(404).json({ error: 'Esta pieza no tiene video' });
+      res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(f.data);
+    } catch (e) {
+      fail(res, 'pieces video GET', e, 'No se pudo leer el video');
+    }
+  });
+
+  router.post('/pieces/:id/video', admin, express.raw({ type: 'video/*', limit: videos.MAX_BYTES }), async (req, res) => {
+    try {
+      const id = intIn(req.params.id, 1, 2147483647);
+      if (!id || !videos.tipoDe(req.body)) return res.status(400).json({ error: 'El archivo tiene que ser un video MP4 o MOV' });
+      if (!(await videos.guardar(pool, req.organizationId, id, req.body))) return res.status(404).json({ error: 'Esa pieza ya no existe' });
+      res.status(201).json({ ok: true });
+    } catch (e) {
+      fail(res, 'pieces video POST', e, 'No se pudo subir el video');
     }
   });
 

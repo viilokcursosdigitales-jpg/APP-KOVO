@@ -24,7 +24,10 @@ function tipoDe(buf) {
   return null;
 }
 
-async function guardar(pool, orgId, pieceId, buf) {
+const MAX_POSICIONES = 6;
+const posicion = (v) => Math.min(MAX_POSICIONES, Math.max(1, Math.trunc(Number(v)) || 1));
+
+async function guardar(pool, orgId, pieceId, buf, slot = 1) {
   const mime = tipoDe(buf);
   if (!mime) throw new ImagenError('El archivo tiene que ser una imagen PNG, JPG o WebP');
   if (buf.length > MAX_BYTES) throw new ImagenError('La imagen pesa más de 4 MB. Súbela más liviana', 413);
@@ -37,9 +40,9 @@ async function guardar(pool, orgId, pieceId, buf) {
     const n = await client.query('SELECT COUNT(*)::int AS n, COALESCE(MAX(version), 0)::int AS v FROM mk_piece_images WHERE piece_id=$1', [pieceId]);
     if (n.rows[0].n >= MAX_VERSIONES) throw new ImagenError(`Esta pieza ya tiene ${MAX_VERSIONES} imágenes`);
     const q = await client.query(
-      `INSERT INTO mk_piece_images (organization_id, piece_id, version, mime, data) VALUES ($1,$2,$3,$4,$5)
-       RETURNING id, piece_id, version, status, comment, created_at`,
-      [orgId, pieceId, n.rows[0].v + 1, mime, buf],
+      `INSERT INTO mk_piece_images (organization_id, piece_id, version, mime, data, slot) VALUES ($1,$2,$3,$4,$5,$6)
+       RETURNING id, piece_id, slot, version, status, comment, created_at`,
+      [orgId, pieceId, n.rows[0].v + 1, mime, buf, posicion(slot)],
     );
     await client.query('COMMIT');
     return q.rows[0];
@@ -54,7 +57,7 @@ async function guardar(pool, orgId, pieceId, buf) {
 /** Todas las versiones de la empresa sin los bytes, de la más nueva a la más vieja. */
 async function listar(pool, orgId, pieceIds = null) {
   const q = await pool.query(
-    `SELECT id, piece_id, version, status, comment, created_at FROM mk_piece_images
+    `SELECT id, piece_id, slot, version, status, comment, created_at FROM mk_piece_images
       WHERE organization_id=$1 AND ($2::int[] IS NULL OR piece_id = ANY($2::int[]))
       ORDER BY piece_id, version DESC`,
     [orgId, pieceIds],
@@ -101,4 +104,4 @@ async function revisar(pool, orgId, id, aprobar, comentario) {
   }
 }
 
-module.exports = { guardar, listar, archivo, revisar, tipoDe, ImagenError, MAX_BYTES };
+module.exports = { posicion, guardar, listar, archivo, revisar, tipoDe, ImagenError, MAX_BYTES };

@@ -8,7 +8,7 @@ import { sendJson } from '../fisico/data';
 import { Notice, Pill } from '../fisico/ui';
 import { area } from './shared';
 
-export type PieceImage = { id: number; piece_id: number; version: number; status: 'pendiente' | 'aprobada' | 'cambios'; comment: string; created_at: string };
+export type PieceImage = { id: number; piece_id: number; slot?: number; version: number; status: 'pendiente' | 'aprobada' | 'cambios'; comment: string; created_at: string };
 
 const STATUS: Record<PieceImage['status'], { label: string; tone: 'good' | 'warn' | 'bad' }> = {
   pendiente: { label: 'Por aprobar', tone: 'warn' },
@@ -46,7 +46,8 @@ function principal(list: PieceImage[]) {
 }
 
 /** La imagen pide sesión, así que se baja con apiFetch y se muestra como blob. */
-function useImageUrl(id: number | undefined) {
+// eslint-disable-next-line react-refresh/only-export-components
+export function useImageUrl(id: number | undefined) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     if (!id) return;

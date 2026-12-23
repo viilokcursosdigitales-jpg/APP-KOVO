@@ -1,7 +1,7 @@
 /** Módulo Creativos: por dónde se va a vender y qué formatos tiene cada camino. Usa las mismas piezas de Producción creativa. */
 import type { Funnel, Piece, Stage } from './api';
 
-export type Destino = 'social' | 'whatsapp' | 'web' | 'tsl_vsl';
+export type Destino = 'social' | 'whatsapp' | 'web' | 'tsl_vsl' | 'estados';
 
 export const KINDS: [string, string][] = [
   ['reel', 'Reel'],
@@ -17,6 +17,9 @@ export const KINDS: [string, string][] = [
   ['vsl', 'Video VSL'],
   ['carta_tsl', 'Carta TSL'],
   ['anuncio_vsl', 'Anuncio al VSL'],
+  ['estado_imagen', 'Estado de 1 imagen'],
+  ['estado_varias', 'Estado de varias imágenes'],
+  ['estado_video', 'Estado en video'],
   ['otro', 'Otro'],
 ];
 export const kindLabel = (k: string) => KINDS.find(([v]) => v === k)?.[1] || k;
@@ -29,9 +32,16 @@ export const DESTINOS: { id: Destino; nombre: string; descripcion: string; color
   { id: 'whatsapp', nombre: 'Venta directa por WhatsApp', descripcion: 'Anuncios que abren el chat', color: '#0e9f6e', foto: '/img/agentico/whatsapp.jpg', formatos: ['anuncio_imagen', 'anuncio_video', 'mensajes'], columnas: columnas('Producción', 'En campaña'), red: '' },
   { id: 'web', nombre: 'Venta directa por sitio web', descripcion: 'Anuncio que lleva a tu página', color: '#e8a33d', foto: '/img/agentico/web.jpg', formatos: ['anuncio_imagen', 'anuncio_video', 'seccion_web'], columnas: columnas('Producción', 'En campaña'), red: '' },
   { id: 'tsl_vsl', nombre: 'TSL / VSL', descripcion: 'Carta o video de ventas', color: '#c2410c', foto: '/img/agentico/tsl_vsl.jpg', formatos: ['vsl', 'carta_tsl', 'anuncio_vsl'], columnas: columnas('Grabación y edición', 'Publicado'), red: '' },
+  { id: 'estados', nombre: 'Estados de WhatsApp', descripcion: 'Para vender a quienes ya tienen tu número', color: '#128c7e', foto: '/img/agentico/estados.svg', formatos: ['estado_imagen', 'estado_varias', 'estado_video'], columnas: columnas('Producción', 'Publicado'), red: 'whatsapp' },
 ];
 
 export const destinoDe = (id: string) => DESTINOS.find((d) => d.id === id) || null;
+
+export const ESTADOS: { kind: string; nombre: string; descripcion: string }[] = [
+  { kind: 'estado_imagen', nombre: '1 imagen', descripcion: 'Un solo estado' },
+  { kind: 'estado_varias', nombre: 'Varias imágenes', descripcion: 'Secuencia de estados en orden' },
+  { kind: 'estado_video', nombre: 'Video', descripcion: 'Subes uno o lo creas a partir de una foto' },
+];
 
 /** Social selling se trabaja en cuatro tipos de contenido; cada uno se guarda en el «tipo de contenido» de la pieza. */
 export const SOCIAL: { id: Funnel; nombre: string; descripcion: string; color: string; foto: string; formatos: string[] }[] = [

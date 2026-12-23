@@ -8,8 +8,11 @@
 const { MotorError } = require('./datos');
 const { cifrar, descifrar, claveDeCifrado } = require('./ia');
 const imagenes = require('./imagenes');
+const videos = require('./videos');
 
 const API = 'https://api.kie.ai/api/v1';
+/** Donde KIE recibe los archivos propios (los borra a las 24 horas). */
+const SUBIDA = 'https://kieai.redpandaai.co/api/file-base64-upload';
 const FORMATOS = ['9:16', '1:1', '16:9'];
 const TOPE_INICIAL = 20;
 /** USD aproximados según kie.ai/pricing (diciembre 2026). */
@@ -42,6 +45,25 @@ function createKie({ pool, fetchImpl = globalThis.fetch }) {
     return j.data;
   }
 
+  /** Sube a KIE una imagen de la empresa para que sirva de partida. */
+  async function subir(llave, orgId, img) {
+    let j = {};
+    try {
+      const r = await fetchImpl(SUBIDA, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${llave}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ base64Data: `data:${img.mime};base64,${img.data.toString('base64')}`, uploadPath: `kovo/${orgId}`, fileName: `${img.id}.${img.mime.split('/')[1]}` }),
+        signal: AbortSignal.timeout(60_000),
+      });
+      j = await r.json();
+    } catch {
+      throw new MotorError('KIE.ai no recibió la imagen. Intenta otra vez.');
+    }
+    const url = String(j?.data?.downloadUrl || '');
+    if (j.code !== 200 || !/^https:\/\//i.test(url)) throw new MotorError('KIE.ai no recibió la imagen. Intenta otra vez.');
+    return url;
+  }
+
   const fila = async (orgId) => (await pool.query('SELECT key_enc, last4, cap_usd FROM mk_kie_keys WHERE organization_id=$1', [orgId])).rows[0] || {};
   const gastoMes = async (orgId) =>
     Number((await pool.query("SELECT COALESCE(SUM(cost_usd),0) AS gasto FROM mk_kie_jobs WHERE organization_id=$1 AND status<>'fallo' AND created_at >= date_trunc('month', now())", [orgId])).rows[0].gasto);
@@ -59,11 +81,20 @@ function createKie({ pool, fetchImpl = globalThis.fetch }) {
     return descifrar(f.key_enc, orgId);
   }
 
-  async function guardarImagen(orgId, pieceId, url) {
+  async function guardarImagen(orgId, pieceId, url, slot) {
     if (!/^https:\/\//i.test(url)) throw new Error('enlace no válido');
     const r = await fetchImpl(url, { signal: AbortSignal.timeout(60_000) });
     if (!r.ok || Number(r.headers?.get?.('content-length') || 0) > imagenes.MAX_BYTES) throw new Error('no se pudo descargar');
-    await imagenes.guardar(pool, orgId, pieceId, Buffer.from(await r.arrayBuffer()));
+    await imagenes.guardar(pool, orgId, pieceId, Buffer.from(await r.arrayBuffer()), slot);
+  }
+
+  /** El video de un estado se guarda en la pieza; si pesa demasiado queda solo el enlace. */
+  async function guardarVideo(orgId, pieceId, url) {
+    const r = await fetchImpl(url, { signal: AbortSignal.timeout(120_000) });
+    if (!r.ok || Number(r.headers?.get?.('content-length') || 0) > videos.MAX_BYTES) throw new Error('no se pudo descargar');
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > videos.MAX_BYTES || !videos.tipoDe(buf)) throw new Error('video no válido');
+    await videos.guardar(pool, orgId, pieceId, buf);
   }
 
   /** Pregunta a KIE por un trabajo sin terminar y lo cierra. Solo una petición a la vez guarda el resultado. */
@@ -81,9 +112,18 @@ function createKie({ pool, fetchImpl = globalThis.fetch }) {
     if (!/^https:\/\//i.test(url)) return marcar('fallo', '', 'KIE.ai no devolvió el archivo');
     const tomado = await pool.query("UPDATE mk_kie_jobs SET status='guardando', updated_at=now() WHERE id=$1 AND organization_id=$2 AND (status='creando' OR (status='guardando' AND updated_at < now() - interval '5 minutes')) RETURNING id", [t.id, orgId]);
     if (!tomado.rows.length) return null;
-    if (t.kind === 'video') return marcar('listo', url, '');
+    if (t.kind === 'video') {
+      if (t.destino === 'estados') {
+        try {
+          await guardarVideo(orgId, t.piece_id, url);
+        } catch {
+          return marcar('listo', url, 'No se pudo guardar en la tarjeta: descárgalo del enlace.');
+        }
+      }
+      return marcar('listo', url, '');
+    }
     try {
-      await guardarImagen(orgId, t.piece_id, url);
+      await guardarImagen(orgId, t.piece_id, url, t.slot);
       return await marcar('listo', url, '');
     } catch (e) {
       // El enlace queda a la vista para descargarla a mano.
@@ -137,17 +177,23 @@ function createKie({ pool, fetchImpl = globalThis.fetch }) {
       const costo = precio(tipo, duracion, sonido);
       const tope = Number(f.cap_usd ?? TOPE_INICIAL);
       if ((await gastoMes(orgId)) + costo > tope) throw new MotorError(`Con este pedido pasarías tu tope de KIE.ai de este mes (${tope} USD). Súbelo en Integraciones.`);
+      let partida = '';
+      if (b.base) {
+        const q = await pool.query('SELECT id, mime, data FROM mk_piece_images WHERE id=$1 AND piece_id=$2 AND organization_id=$3', [Number(b.base) || 0, p.rows[0].id, orgId]);
+        if (!q.rows[0]) throw new MotorError('No encontré la imagen de partida.');
+        partida = await subir(llave, orgId, q.rows[0]);
+      }
       const d = await llamar(llave, '/jobs/createTask', tipo === 'imagen'
-        ? { model: 'nano-banana-2', input: { prompt, aspect_ratio: formato, resolution: '1K', output_format: 'jpg' } }
-        : { model: 'kling-3.0/video', input: { prompt, aspect_ratio: formato, duration: String(duracion), mode: 'std', sound: sonido, multi_shots: false } });
+        ? { model: 'nano-banana-2', input: { prompt, aspect_ratio: partida ? 'auto' : formato, resolution: '1K', output_format: 'jpg', ...(partida ? { image_input: [partida] } : {}) } }
+        : { model: 'kling-3.0/video', input: { prompt, ...(partida ? { image_urls: [partida] } : { aspect_ratio: formato }), duration: String(duracion), mode: 'std', sound: sonido, multi_shots: false } });
       if (!d?.taskId) throw new MotorError('KIE.ai no pudo hacer el pedido. Intenta otra vez.');
-      await pool.query('INSERT INTO mk_kie_jobs (organization_id, piece_id, task_id, kind, cost_usd) VALUES ($1,$2,$3,$4,$5)', [orgId, p.rows[0].id, String(d.taskId), tipo, costo]);
+      await pool.query('INSERT INTO mk_kie_jobs (organization_id, piece_id, task_id, kind, cost_usd, slot, prompt) VALUES ($1,$2,$3,$4,$5,$6,$7)', [orgId, p.rows[0].id, String(d.taskId), tipo, costo, imagenes.posicion(b.slot), prompt]);
       return { ok: true };
     },
 
     /** Los últimos trabajos de una pieza, poniéndolos al día con KIE. */
     async trabajos(orgId, pieceId) {
-      const leerFilas = () => pool.query('SELECT id, piece_id, task_id, kind, status, result_url, error, created_at FROM mk_kie_jobs WHERE organization_id=$1 AND piece_id=$2 ORDER BY id DESC LIMIT 6', [orgId, Number(pieceId) || 0]);
+      const leerFilas = () => pool.query('SELECT j.id, j.piece_id, j.task_id, j.kind, j.slot, j.prompt, j.status, j.result_url, j.error, j.created_at, p.destino FROM mk_kie_jobs j JOIN mk_pieces p ON p.id = j.piece_id WHERE j.organization_id=$1 AND j.piece_id=$2 ORDER BY j.id DESC LIMIT 20', [orgId, Number(pieceId) || 0]);
       let filas = (await leerFilas()).rows;
       const pendientes = filas.filter((t) => t.status === 'creando' || t.status === 'guardando');
       if (pendientes.length) {
@@ -155,7 +201,7 @@ function createKie({ pool, fetchImpl = globalThis.fetch }) {
         for (const t of pendientes) await actualizar(orgId, llave, t).catch((e) => console.error('[kie] estado', String(e.message).slice(0, 120)));
         filas = (await leerFilas()).rows;
       }
-      return filas.map((t) => ({ id: Number(t.id), tipo: t.kind, estado: t.status, url: t.result_url, error: t.error, creado: t.created_at }));
+      return filas.map((t) => ({ id: Number(t.id), tipo: t.kind, slot: t.slot, prompt: t.prompt, estado: t.status, url: t.result_url, error: t.error, creado: t.created_at }));
     },
   };
 }
